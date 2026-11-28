@@ -76,7 +76,19 @@ export interface EvaluatorApplicantDetail {
   pastScholarships?: EvaluatorPastScholarshipRecord[];
 }
 
-/** โครงสร้างเกณฑ์ย่อยที่ฝังในแต่ละข้อของแบบประเมิน (ไม่มี rubric) [FR-EVL-04] [FR-CRT-13] */
+/**
+ * ตัวเลือกคะแนน (dropdown) ของเกณฑ์ย่อย — Feature 1
+ * ⚠️ Spec deviation: FR-CRT-13 / คำตัดสิน E1 ไม่ให้เก็บ rubric แต่ทีมอนุมัติตัวเลือกนี้
+ *    (ดู report.md "spec deviations") — คืน [] เมื่อเกณฑ์ย่อยไม่มีตัวเลือก
+ */
+export interface SubCriteriaOptionView {
+  id: number;
+  label: string;
+  score: number;
+  sortOrder: number;
+}
+
+/** โครงสร้างเกณฑ์ย่อยที่ฝังในแต่ละข้อของแบบประเมิน [FR-EVL-04] (มีตัวเลือกคะแนน feature 1) */
 export interface EmbeddedSubCriteria {
   id: number;
   title: string;
@@ -84,6 +96,7 @@ export interface EmbeddedSubCriteria {
   maxScore: number | null;
   allowComment: boolean;
   sortOrder: number;
+  options: SubCriteriaOptionView[];
 }
 
 /** ผลประเมิน 1 ข้อ (OpenAPI `MyEvaluationItemDetailDto`) */
@@ -93,6 +106,8 @@ export interface MyEvaluationItemView {
   score: number | null;
   comment: string | null;
   textValue: string | null;
+  /** ตัวเลือกที่เลือกไว้ (feature 1) — null = ยังไม่เลือก/เกณฑ์ย่อยไม่มีตัวเลือก */
+  optionId: number | null;
   subCriteria: EmbeddedSubCriteria;
 }
 
@@ -293,7 +308,7 @@ export class EvaluationReadService {
     evaluatorUser: User,
   ): Promise<MyEvaluationView> {
     // 1) ผู้สมัคร + สถานะรอบ + เกณฑ์ย่อยของรอบ (เรียงตาม sortOrder) ใน query เดียว
-    //    ไม่มีฟิลด์ rubric อยู่แล้วใน schema [FR-CRT-13]
+    //    ฝังตัวเลือกคะแนนของแต่ละข้อมาด้วย (nested select -> ไม่มี N+1) [Feature 1]
     const applicant = await this.prismaService.applicant.findUnique({
       where: { id: applicantId },
       select: {
@@ -312,6 +327,15 @@ export class EvaluationReadService {
                     maxScore: true,
                     allowComment: true,
                     sortOrder: true,
+                    options: {
+                      orderBy: { sortOrder: 'asc' },
+                      select: {
+                        id: true,
+                        label: true,
+                        score: true,
+                        sortOrder: true,
+                      },
+                    },
                   },
                 },
               },
@@ -348,6 +372,7 @@ export class EvaluationReadService {
             score: true,
             comment: true,
             textValue: true,
+            optionId: true,
           },
         },
       },
@@ -375,6 +400,7 @@ export class EvaluationReadService {
         score: savedItem === undefined ? null : savedItem.score,
         comment: savedItem === undefined ? null : savedItem.comment,
         textValue: savedItem === undefined ? null : savedItem.textValue,
+        optionId: savedItem === undefined ? null : savedItem.optionId,
         subCriteria: {
           id: subCriteria.id,
           title: subCriteria.title,
@@ -382,6 +408,7 @@ export class EvaluationReadService {
           maxScore: subCriteria.maxScore,
           allowComment: subCriteria.allowComment,
           sortOrder: subCriteria.sortOrder,
+          options: subCriteria.options,
         },
       };
     });

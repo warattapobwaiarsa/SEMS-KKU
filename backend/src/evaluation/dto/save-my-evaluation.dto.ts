@@ -39,6 +39,18 @@ export class EvaluationItemScoreDto {
   @IsOptional()
   @IsString()
   textValue?: string | null;
+
+  /**
+   * ตัวเลือกคะแนนที่เลือก (feature 1) — เฉพาะเกณฑ์ย่อยที่มี options เท่านั้น
+   * - server คำนวณ score จาก option เอง ค่า score ที่ client ส่งมาถูกเพิกเฉย
+   * - null = ล้างคำตอบ (score เป็น null คู่กัน), ไม่ส่ง = ไม่แตะคะแนน
+   * - เกณฑ์ย่อยที่ไม่มีตัวเลือก: ฟิลด์นี้ถูกเพิกเฉย พฤติกรรมกรอกคะแนนเหมือนเดิม
+   * [BR-EVL-03]
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  optionId?: number | null;
 }
 
 /**
