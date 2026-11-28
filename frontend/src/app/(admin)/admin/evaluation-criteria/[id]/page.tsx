@@ -20,6 +20,11 @@ import {
   Sliders,
 } from 'lucide-react';
 import { Button } from '@/components/ui';
+import {
+  CriteriaOptionsEditor,
+  SubCriteriaOptionDraft,
+  validateSubCriteriaOptions,
+} from '@/components/admin/criteria-options-editor';
 
 interface SubCriteriaRow {
   id?: number;
@@ -29,6 +34,7 @@ interface SubCriteriaRow {
   type: SubCriteriaType;
   maxScore: number;
   allowComment: boolean;
+  options: SubCriteriaOptionDraft[];
 }
 
 export default function EditOrViewCriteriaPage() {
@@ -63,6 +69,10 @@ export default function EditOrViewCriteriaPage() {
           type: sub.type,
           maxScore: sub.maxScore || 0,
           allowComment: sub.allowComment || false,
+          options: (sub.options ?? []).map((opt) => ({
+            label: opt.label,
+            score: opt.score,
+          })),
         })),
       );
     } catch (err: unknown) {
@@ -90,6 +100,9 @@ export default function EditOrViewCriteriaPage() {
   const hasValidMaxScores = subCriteria
     .filter((r) => r.type === 'SCORED')
     .every((r) => r.maxScore >= 1 && r.maxScore <= targetScore);
+  const hasValidOptions = subCriteria
+    .filter((r) => r.type === 'SCORED')
+    .every((r) => validateSubCriteriaOptions(r.options, r.maxScore) === null);
 
   const isFormValid =
     name.trim().length > 0 &&
@@ -97,6 +110,7 @@ export default function EditOrViewCriteriaPage() {
     hasAtLeastOneScored &&
     hasAllTitles &&
     hasValidMaxScores &&
+    hasValidOptions &&
     !isLocked;
 
   const handleAddScoredRow = () => {
@@ -111,6 +125,7 @@ export default function EditOrViewCriteriaPage() {
         type: 'SCORED',
         maxScore: 10,
         allowComment: false,
+        options: [],
       },
     ]);
   };
@@ -127,6 +142,7 @@ export default function EditOrViewCriteriaPage() {
         type: 'TEXT',
         maxScore: 0,
         allowComment: false,
+        options: [],
       },
     ]);
   };
@@ -191,7 +207,15 @@ export default function EditOrViewCriteriaPage() {
   const handleUpdateRow = (tempId: string, updates: Partial<SubCriteriaRow>) => {
     if (isLocked) return;
     setSubCriteria(
-      subCriteria.map((row) => (row.tempId === tempId ? { ...row, ...updates } : row)),
+      subCriteria.map((row) => {
+        if (row.tempId !== tempId) return row;
+        const nextType = updates.type ?? row.type;
+        return {
+          ...row,
+          ...updates,
+          options: nextType === 'TEXT' ? [] : (updates.options ?? row.options),
+        };
+      }),
     );
   };
 
@@ -225,6 +249,15 @@ export default function EditOrViewCriteriaPage() {
       setErrorMessage(`ผลรวมคะแนนต้องเท่ากับ ${targetScore} คะแนนพอดี (ปัจจุบัน: ${totalScore} คะแนน)`);
       return;
     }
+    for (const row of subCriteria) {
+      if (row.type === 'SCORED') {
+        const optionError = validateSubCriteriaOptions(row.options, row.maxScore);
+        if (optionError) {
+          setErrorMessage(`ข้อที่ ${row.sortOrder} (${row.title.trim() || 'ไม่มีชื่อ'}): ${optionError}`);
+          return;
+        }
+      }
+    }
     if (saving) return;
 
     try {
@@ -241,6 +274,13 @@ export default function EditOrViewCriteriaPage() {
           type: row.type,
           maxScore: row.type === 'SCORED' ? Number(row.maxScore) : undefined,
           allowComment: row.type === 'SCORED' ? row.allowComment : false,
+          options:
+            row.type === 'SCORED'
+              ? row.options.map((opt) => ({
+                  label: opt.label.trim(),
+                  score: Number(opt.score),
+                }))
+              : undefined,
         })),
       };
 
@@ -510,22 +550,30 @@ export default function EditOrViewCriteriaPage() {
                       </div>
 
                       {row.type === 'SCORED' && (
-                        <div className="flex items-center gap-2 pt-1">
-                          <input
-                            id={`comment-${row.tempId}`}
-                            type="checkbox"
+                        <>
+                          <div className="flex items-center gap-2 pt-1">
+                            <input
+                              id={`comment-${row.tempId}`}
+                              type="checkbox"
+                              disabled={isLocked}
+                              checked={row.allowComment}
+                              onChange={(e) => handleUpdateRow(row.tempId, { allowComment: e.target.checked })}
+                              className="h-4 w-4 rounded border-border text-primary focus:ring-primary/20 disabled:cursor-not-allowed"
+                            />
+                            <label
+                              htmlFor={`comment-${row.tempId}`}
+                              className="text-xs text-muted-foreground select-none"
+                            >
+                              อนุญาตให้กรรมการกรอกความคิดเห็นเพิ่มเติมในข้อนี้
+                            </label>
+                          </div>
+                          <CriteriaOptionsEditor
+                            options={row.options}
+                            maxScore={row.maxScore}
                             disabled={isLocked}
-                            checked={row.allowComment}
-                            onChange={(e) => handleUpdateRow(row.tempId, { allowComment: e.target.checked })}
-                            className="h-4 w-4 rounded border-border text-primary focus:ring-primary/20 disabled:cursor-not-allowed"
+                            onChange={(next) => handleUpdateRow(row.tempId, { options: next })}
                           />
-                          <label
-                            htmlFor={`comment-${row.tempId}`}
-                            className="text-xs text-muted-foreground select-none"
-                          >
-                            อนุญาตให้กรรมการกรอกความคิดเห็นเพิ่มเติมในข้อนี้
-                          </label>
-                        </div>
+                        </>
                       )}
                     </div>
 

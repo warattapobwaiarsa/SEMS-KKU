@@ -1,6 +1,19 @@
 export type SubCriteriaType = 'SCORED' | 'TEXT';
 export type RoundStatus = 'DRAFT' | 'OPEN' | 'CLOSED';
 
+export interface SubCriteriaOption {
+  id?: number;
+  subCriteriaId?: number;
+  label: string;
+  score: number;
+  sortOrder?: number;
+}
+
+export interface SubCriteriaOptionInput {
+  label: string;
+  score: number;
+}
+
 export interface SubCriteria {
   id?: number;
   criteriaId?: number;
@@ -9,6 +22,7 @@ export interface SubCriteria {
   type: SubCriteriaType;
   maxScore?: number | null;
   allowComment?: boolean;
+  options?: SubCriteriaOption[];
 }
 
 export interface RoundUsageItem {
@@ -38,6 +52,7 @@ export interface CreateCriteriaPayload {
     type: SubCriteriaType;
     maxScore?: number;
     allowComment?: boolean;
+    options?: SubCriteriaOptionInput[];
   }[];
 }
 
@@ -51,6 +66,7 @@ export interface UpdateCriteriaPayload {
     type: SubCriteriaType;
     maxScore?: number;
     allowComment?: boolean;
+    options?: SubCriteriaOptionInput[];
   }[];
 }
 

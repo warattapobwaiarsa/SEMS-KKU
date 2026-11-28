@@ -25,6 +25,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
   EXCEL_NO_VALID_ROWS: 'ไม่มีแถวที่ผ่านการตรวจสอบ ไม่สามารถนำเข้าได้',
   EXCEL_INVALID_ROWS_ACK_REQUIRED: 'มี {count} แถวที่ไม่ผ่านการตรวจสอบและจะไม่ถูกนำเข้า กรุณากดรับทราบ',
   SCORE_OUT_OF_RANGE: 'คะแนนต้องเป็นจำนวนเต็มตั้งแต่ 0 ถึง {max}',
+  OPTION_MISMATCH: 'ตัวเลือกคะแนนที่เลือกไม่ตรงกับเกณฑ์ย่อยนี้',
+  OPTIONS_ONLY_ON_SCORED: 'เกณฑ์ย่อยแบบข้อความไม่รองรับตัวเลือกคะแนน',
   SCORES_INCOMPLETE: 'ยังกรอกคะแนนไม่ครบ ขาดหัวข้อ: {items}',
   ALREADY_EVALUATED: 'คุณประเมินผู้สมัครรายนี้ในรอบทุนนี้แล้ว',
   EVALUATOR_EXPIRED_NEW_APPLICANT: 'บัญชีของคุณหมดอายุแล้ว สามารถแก้ไขและส่งได้เฉพาะผลการประเมิน Draft เดิมเท่านั้น',
