@@ -3,10 +3,15 @@
  * แยกออกมาจากหน้า split-screen เพื่อให้ทดสอบได้โดยไม่ต้อง render หน้าเต็ม
  *
  * คะแนนรวม/validation อิงกติกาเดิมทุกข้อ [FR-EVL-05] [BR-EVL-03] [FR-SCR-02] [BR-SCR-02]
- * Feature 1: เกณฑ์ย่อยที่มีตัวเลือกคะแนน ใช้ optionId เป็นตัวกำหนดคะแนน
+ * Feature 1: เกณฑ์ย่อยที่มีตัวเลือกคะแนน — ตัวเลือกเป็น preset ของช่องคะแนน
+ * ผู้ประเมินเลือกตัวเลือกเพื่อเติมคะแนน แล้วแก้ตัวเลขเองได้เสมอ (score เป็นค่าหลัก)
  * (Intentional spec deviation from FR-CRT-13 / decision E1 — approved)
  */
-import type { MyEvaluationItem, SaveEvaluationItem } from '@/types/evaluation';
+import type {
+  EvaluationSubCriteriaOption,
+  MyEvaluationItem,
+  SaveEvaluationItem,
+} from '@/types/evaluation';
 import type {
   ScoreFormValue,
   ScoreFormValues,
@@ -23,6 +28,38 @@ export function hasScoreOptions(item: MyEvaluationItem): boolean {
     item.subCriteria.type === 'SCORED' &&
     (item.subCriteria.options?.length ?? 0) > 0
   );
+}
+
+/**
+ * หา option ที่ตรงกับคะแนนที่กรอก เพื่อใช้แสดง selected ใน dropdown (deterministic)
+ * กติกา:
+ *  1. คะแนนว่าง/ไม่ใช่จำนวนเต็ม -> '' (ยังไม่เลือก)
+ *  2. มี option ที่คะแนนตรงกันเพียงตัวเดียว -> เลือก option นั้น
+ *  3. มีหลาย option คะแนนเท่ากัน และ optionId ที่เลือกไว้อยู่ในกลุ่มนั้น -> คงตัวเดิม
+ *     (กัน dropdown กระพริบเปลี่ยนตัวเลือกเองเมื่อคะแนนตรงกับหลาย option)
+ *  4. นอกนั้น -> '' = "กำหนดเอง" (คะแนนไม่ตรงกับ option ใด หรือกำกวม)
+ * ค่านี้ยังใช้ตัดสิน optionId ที่จะส่งใน payload ด้วย จึงตรงกับที่เห็นบนจอเสมอ
+ */
+export function matchOptionId(
+  score: string,
+  options: EvaluationSubCriteriaOption[],
+  selectedOptionId: string,
+): string {
+  const trimmed = score.trim();
+  if (trimmed === '') return '';
+  const numberValue = Number(trimmed);
+  if (!Number.isInteger(numberValue)) return '';
+
+  const matches = options.filter((option) => option.score === numberValue);
+  if (matches.length === 1) return String(matches[0].id);
+  if (
+    matches.length > 1 &&
+    selectedOptionId !== '' &&
+    matches.some((option) => String(option.id) === selectedOptionId)
+  ) {
+    return selectedOptionId;
+  }
+  return '';
 }
 
 // สร้างค่าฟอร์มเริ่มต้นจากผลประเมินที่โหลดมา (null -> ค่าว่าง) [FR-EVL-07]
@@ -51,14 +88,7 @@ export function validateScores(
     const val = values[item.subCriteriaId];
 
     if (isScored) {
-      // มีตัวเลือกคะแนน: ต้องเลือก 1 ตัวเลือก (server derive score จาก optionId)
-      if (hasScoreOptions(item)) {
-        if ((val?.optionId ?? '') === '' && requireFilled) {
-          errors[item.subCriteriaId] = 'กรุณาเลือกตัวเลือกคะแนนในข้อนี้';
-        }
-        continue;
-      }
-
+      // ทุกข้อ SCORED (มีหรือไม่มีตัวเลือก) ใช้ช่องคะแนนเดียวกัน: ต้องกรอกจำนวนเต็ม 0..maxScore
       const raw = val?.score ?? '';
       const max = item.subCriteria.maxScore;
 
@@ -119,11 +149,16 @@ export function buildPayload(
       subCriteriaId: item.subCriteriaId,
     };
     if (item.subCriteria.type === 'SCORED') {
+      // ส่ง score เป็นค่าหลักเสมอ (ว่าง = null = ล้างค่า) [BR-EVL-03]
+      payload.score = value.score === '' ? null : Number(value.score);
       if (hasScoreOptions(item)) {
-        // ส่งเฉพาะ optionId — server คำนวณ score เอง; null = ล้างคำตอบ
-        payload.optionId = value.optionId === '' ? null : Number(value.optionId);
-      } else {
-        payload.score = value.score === '' ? null : Number(value.score);
+        // optionId เป็น hint: ส่งเฉพาะเมื่อคะแนนตรงกับ option (ตรงกับที่ dropdown แสดง)
+        const matched = matchOptionId(
+          value.score,
+          item.subCriteria.options ?? [],
+          value.optionId,
+        );
+        payload.optionId = matched === '' ? null : Number(matched);
       }
     } else {
       payload.textValue = value.textValue === '' ? null : value.textValue;

@@ -1,7 +1,8 @@
 /**
  * แถวเดียวของเกณฑ์ย่อยในฟอร์มประเมิน (ฝั่งขวา)
  * - แบบ SCORED: ช่องกรอกคะแนน + "เต็ม {maxScore}" + ตรวจค่า 0 ถึง maxScore [FR-EVL-05] [BR-EVL-03]
- *   ถ้าเกณฑ์ย่อยมีตัวเลือกคะแนน -> ใช้ dropdown "label (N คะแนน)" แทนช่องตัวเลข (Feature 1)
+ *   ถ้าเกณฑ์ย่อยมีตัวเลือกคะแนน -> มี dropdown "label (N คะแนน)" เป็น preset อยู่ข้างๆ
+ *   เลือกแล้วเติมคะแนนให้ แต่ผู้ประเมินแก้ตัวเลขเองต่อได้เสมอ (Feature 1)
  * - แบบ TEXT: ช่องกรอกข้อความ
  * - ช่องคอมเมนต์ แสดงเฉพาะข้อที่ allowComment = true [FR-EVL-06] [BR-EVL-04]
  */
@@ -10,6 +11,7 @@
 import React from 'react';
 import type { MyEvaluationItem } from '@/types/evaluation';
 import { CustomSelect } from '@/components/ui/select';
+import { matchOptionId } from '@/lib/evaluator-score-form';
 import { MessageSquare, Check } from 'lucide-react';
 
 // ค่าในฟอร์มของ 1 ข้อ (เก็บเป็น string เพื่อให้พิมพ์ได้อิสระว่าง) [FR-EVL-07]
@@ -50,10 +52,18 @@ export function ScoreInputRow({
   const options = sub.options ?? [];
   const hasOptions = isScored && options.length > 0;
   const isFilled = isScored
-    ? hasOptions
-      ? (value.optionId ?? '') !== '' && !scoreError
-      : value.score.trim() !== '' && !scoreError
+    ? value.score.trim() !== '' && !scoreError
     : value.textValue.trim() !== '';
+  // ค่าที่แสดงใน dropdown มาจากคะแนนจริง (ไม่ใช่ optionId ที่ค้างอยู่ใน state)
+  const matchedOptionId = hasOptions
+    ? matchOptionId(value.score, options, value.optionId)
+    : '';
+  const optionSelectValue: number | 'custom' | '' =
+    value.score.trim() === ''
+      ? ''
+      : matchedOptionId !== ''
+        ? Number(matchedOptionId)
+        : 'custom';
 
   return (
     <div
@@ -87,40 +97,8 @@ export function ScoreInputRow({
 
       {isScored ? (
         <div className="space-y-1.5">
-          {hasOptions ? (
-            /* มีตัวเลือกคะแนน: dropdown "label (N คะแนน)" — server คำนวณ score จาก optionId */
-            <div className="flex items-center gap-2.5">
-              <CustomSelect<number | ''>
-                id={`score-input-${item.subCriteriaId}`}
-                value={value.optionId === '' ? '' : Number(value.optionId)}
-                onChange={(next) => {
-                  if (next === '') return;
-                  const option = options.find((row) => row.id === next);
-                  if (option) {
-                    onOptionChange?.(
-                      item.subCriteriaId,
-                      String(option.id),
-                      String(option.score),
-                    );
-                  }
-                }}
-                options={options.map((option) => ({
-                  value: option.id,
-                  label: `${option.label} (${option.score} คะแนน)`,
-                }))}
-                placeholder="เลือกตัวเลือกคะแนน..."
-                disabled={readOnly}
-                className="w-full max-w-xl"
-              />
-              {sub.maxScore !== null && (
-                <span className="shrink-0 text-xs sm:text-sm text-muted-foreground">
-                  / {sub.maxScore} คะแนน
-                </span>
-              )}
-            </div>
-          ) : (
-          /* ไม่มีตัวเลือก: ช่องกรอกคะแนน (จำนวนเต็ม >= 0) เหมือนเดิม */
-          <div className="flex items-center gap-2.5">
+          {/* ช่องคะแนนมีเสมอ (ค่าที่บันทึกจริง) + dropdown preset เมื่อเกณฑ์ย่อยมีตัวเลือก */}
+          <div className="flex flex-wrap items-center gap-2.5">
             <input
               id={`score-input-${item.subCriteriaId}`}
               type="number"
@@ -150,8 +128,40 @@ export function ScoreInputRow({
             <span className="text-sm sm:text-base font-medium text-muted-foreground">
               {sub.maxScore ? `/ ${sub.maxScore} คะแนน` : 'คะแนน'}
             </span>
+
+            {hasOptions && (
+              <CustomSelect<number | 'custom' | ''>
+                id={`score-option-${item.subCriteriaId}`}
+                value={optionSelectValue}
+                onChange={(next) => {
+                  if (next === '') return;
+                  if (next === 'custom') {
+                    // เลือกกำหนดเอง: คงคะแนนที่พิมพ์ไว้ ล้าง optionId
+                    onOptionChange?.(item.subCriteriaId, '', value.score);
+                    return;
+                  }
+                  const option = options.find((row) => row.id === next);
+                  if (option) {
+                    onOptionChange?.(
+                      item.subCriteriaId,
+                      String(option.id),
+                      String(option.score),
+                    );
+                  }
+                }}
+                options={[
+                  ...options.map((option) => ({
+                    value: option.id,
+                    label: `${option.label} (${option.score} คะแนน)`,
+                  })),
+                  { value: 'custom' as const, label: 'กำหนดเอง' },
+                ]}
+                placeholder="เลือกตัวเลือกสำเร็จรูป..."
+                disabled={readOnly}
+                className="w-full max-w-xl"
+              />
+            )}
           </div>
-          )}
 
           {/* ข้อผิดพลาดของคะแนน (เช่น ค่าเกินเต็ม หรือไม่ใช่จำนวนเต็ม หรือยังไม่ได้กรอก) */}
           {scoreError && (
