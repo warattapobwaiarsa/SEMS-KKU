@@ -44,6 +44,8 @@ export interface SeedData {
   applicants: Row[];
   criteria: Row[];
   subCriteria: Row[];
+  /** ตัวเลือกคะแนนของเกณฑ์ย่อย (feature 1) — ค่าเริ่มต้นว่างเพื่อไม่ให้ test เดิมกระทบ */
+  subCriteriaOptions: Row[];
   evaluations: Row[];
   evaluationItems: Row[];
   auditLogs: Row[];
@@ -136,6 +138,7 @@ export function createSeedData(): SeedData {
       },
     ],
     subCriteria,
+    subCriteriaOptions: [],
     evaluations: [],
     evaluationItems: [],
     auditLogs: [],
@@ -319,6 +322,7 @@ export interface SeedEvaluationInput {
     score: number | null;
     comment?: string | null;
     textValue?: string | null;
+    optionId?: number | null;
   }>;
   totalScore?: number | null;
   submittedAt?: Date | null;
@@ -394,6 +398,7 @@ export class FakePrisma {
     this.data.applicants = fresh.applicants;
     this.data.criteria = fresh.criteria;
     this.data.subCriteria = fresh.subCriteria;
+    this.data.subCriteriaOptions = fresh.subCriteriaOptions;
     this.data.evaluations = fresh.evaluations;
     this.data.evaluationItems = fresh.evaluationItems;
     this.data.auditLogs = fresh.auditLogs;
@@ -424,6 +429,7 @@ export class FakePrisma {
         score: item.score,
         comment: item.comment ?? null,
         textValue: item.textValue ?? null,
+        optionId: item.optionId ?? null,
       });
     }
     return id;
@@ -620,6 +626,7 @@ export class FakePrisma {
       score: create['score'] ?? null,
       comment: create['comment'] ?? null,
       textValue: create['textValue'] ?? null,
+      optionId: create['optionId'] ?? null,
     };
     this.data.evaluationItems.push(item);
     return item;
@@ -637,7 +644,11 @@ export class FakePrisma {
 
   // --- helper ----------------------------------------------------------------------
 
-  /** ชุดเกณฑ์ (criteria id แรก) พร้อม subCriteria เรียงตาม sortOrder */
+  /**
+   * ชุดเกณฑ์ (criteria id แรก) พร้อม subCriteria เรียงตาม sortOrder
+   * + ตัวเลือกคะแนนของแต่ละข้อ (feature 1) เรียงตาม sortOrder
+   * ค่า select จะถูก project ทับใน project() — ถ้า service ไม่ขอ options ก็จะไม่คืน
+   */
   private buildCriteria(): Row | null {
     const criteria = this.data.criteria[0];
     if (criteria === undefined) {
@@ -645,7 +656,12 @@ export class FakePrisma {
     }
     return {
       ...criteria,
-      subCriteria: [...this.data.subCriteria],
+      subCriteria: [...this.data.subCriteria].map((sub) => ({
+        ...sub,
+        options: this.data.subCriteriaOptions
+          .filter((option) => option['subCriteriaId'] === sub['id'])
+          .sort((a, b) => Number(a['sortOrder']) - Number(b['sortOrder'])),
+      })),
     };
   }
 
