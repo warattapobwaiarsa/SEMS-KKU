@@ -826,6 +826,45 @@ describe('CriteriaService', () => {
       });
     });
 
+    it('update โดยไม่ส่ง options = คงตัวเลือกเดิมไว้ (ไม่ลบ)', async () => {
+      mockPrismaService.criteria.findUnique
+        .mockResolvedValueOnce({
+          id: 1,
+          name: 'เกณฑ์เดิม',
+          rounds: [],
+          subCriteria: [
+            {
+              id: 101,
+              title: 'ข้อเดิม',
+              type: SubCriteriaType.SCORED,
+              maxScore: 10,
+            },
+          ],
+        })
+        .mockResolvedValueOnce({
+          id: 1,
+          name: 'เกณฑ์เดิม',
+          rounds: [],
+          subCriteria: [],
+        });
+
+      await service.update(1, {
+        name: 'เกณฑ์เดิม',
+        subCriteria: [
+          {
+            id: 101,
+            sortOrder: 1,
+            title: 'ข้อเดิม',
+            type: SubCriteriaType.SCORED,
+            maxScore: 10,
+          },
+        ],
+      });
+
+      const updateArgs = mockPrismaService.subCriteria.update.mock.calls[0][0];
+      expect(updateArgs.data.options).toBeUndefined();
+    });
+
     it('findOne ส่ง include options เรียงตาม sortOrder (ไม่แตะ rule CRITERIA_LOCKED)', async () => {
       mockPrismaService.criteria.findUnique.mockResolvedValueOnce({
         id: 1,

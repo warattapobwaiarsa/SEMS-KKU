@@ -518,16 +518,22 @@ export class CriteriaService {
           sortOrder: optionIdx + 1,
         }));
 
+        // undefined = ไม่ได้ส่งมา -> คงตัวเลือกเดิมไว้ (ห้ามลบ)
+        // [] = ตั้งใจล้างทั้งหมด -> แทนด้วยชุดว่าง
+        // [..] = แทนชุดเดิมทั้งหมด (ลบเก่าแล้วสร้างใหม่ใน tx เดียว)
+        const optionsUpdate =
+          sub.options === undefined
+            ? {}
+            : optionRows.length > 0
+              ? { options: { deleteMany: {}, create: optionRows } }
+              : { options: { deleteMany: {} } };
+
         if (sub.id && existingSubIds.has(sub.id)) {
           await tx.subCriteria.update({
             where: { id: sub.id },
             data: {
               ...payload,
-              // แทนชุดตัวเลือกเดิมทั้งหมดของข้อนี้ (ลบเก่าแล้วสร้างใหม่ใน tx เดียว)
-              options:
-                optionRows.length > 0
-                  ? { deleteMany: {}, create: optionRows }
-                  : { deleteMany: {} },
+              ...optionsUpdate,
             },
           });
         } else {
