@@ -49,9 +49,10 @@ interface StoredItemRow {
 }
 
 /**
- * ค่าที่ server คำนวณจาก option ที่ผู้ประเมินเลือก (feature 1)
- * - score มาจาก option.score เสมอ (ค่า score ที่ client ส่งถูกเพิกเฉย)
- * - optionId = null หมายถึงล้างคำตอบ (score เป็น null คู่กันเสมอ)
+ * ค่าคะแนน/ตัวเลือกที่ server จะบันทึกของเกณฑ์ย่อยที่มีตัวเลือก (feature 1)
+ * - score คือค่าที่ client ส่งมา (authoritative) หรือค่าที่ derive จาก option
+ *   เมื่อ client ส่งมาเฉพาะ optionId
+ * - optionId = id ของ option เมื่อคะแนนตรงกับ option นั้นเท่านั้น ไม่งั้น null
  */
 interface DerivedOptionValue {
   score: number | null;
@@ -263,8 +264,8 @@ export class EvaluationWriteService {
           textValue?: string | null;
           optionId?: number | null;
         } = {};
-        // เกณฑ์ย่อยที่มีตัวเลือก: ค่า score/optionId มาจาก option ที่เลือกเสมอ
-        // (ค่า score ที่ client ส่งมาถูกเพิกเฉย) — score กับ optionId คู่กันเสมอ [BR-EVL-03]
+        // เกณฑ์ย่อยที่มีตัวเลือก: ใช้ score ที่ client ส่ง (หรือค่าที่ derive จาก optionId)
+        // พร้อม optionId ที่ตรงกับคะแนนเท่านั้น [BR-EVL-03]
         const derived = derivedOptions.get(item.subCriteriaId);
         if (derived !== undefined) {
           updateData.score = derived.score;
@@ -546,49 +547,11 @@ export class EvaluationWriteService {
         });
       }
 
-      // (ญ) เกณฑ์ย่อยที่มีตัวเลือก (feature 1): optionId เป็นตัวกำหนดคะแนนทั้งหมด
-      //     - ส่ง optionId -> score มาจาก option เสมอ (ค่า score ที่ client ส่งถูกเพิกเฉย)
-      //     - ส่ง optionId: null -> ล้างคำตอบ (score เป็น null คู่กัน)
-      //     - ส่งคะแนนโดยไม่ส่ง optionId / optionId ไม่ได้อยู่ในเกณฑ์ย่อยนี้
-      //       -> 422 OPTION_MISMATCH [BR-EVL-03]
-      //     - ไม่ส่งทั้งคู่ (เช่นส่งเฉพาะ comment) -> ไม่แตะคะแนน
-      //     ข้อที่ไม่มีตัวเลือก: ฟิลด์ optionId ถูกเพิกเฉย (ไม่เข้าบล็อกนี้)
-      const options = subCriteria.options;
-      let derived: DerivedOptionValue | undefined;
-      if (options.length > 0) {
-        const optionId = item.optionId;
-        if (optionId === undefined) {
-          if (item.score !== undefined && item.score !== null) {
-            throw new AppException(
-              'OPTION_MISMATCH',
-              HttpStatus.UNPROCESSABLE_ENTITY,
-              { subCriteriaId: item.subCriteriaId },
-            );
-          }
-        } else if (optionId === null) {
-          derived = { score: null, optionId: null };
-        } else {
-          const option = options.find((row) => row.id === optionId);
-          if (option === undefined) {
-            throw new AppException(
-              'OPTION_MISMATCH',
-              HttpStatus.UNPROCESSABLE_ENTITY,
-              { subCriteriaId: item.subCriteriaId, optionId: optionId },
-            );
-          }
-          derived = { score: option.score, optionId: option.id };
-        }
-        if (derived !== undefined) {
-          derivedById.set(item.subCriteriaId, derived);
-        }
-      }
-
-      // (ง) score ต้องเป็นจำนวนเต็ม 0 ถึง maxScore ไม่งั้น 422 SCORE_OUT_OF_RANGE
-      //     ครอบคลุมค่าติดลบ ทศนิยม ไม่ใช่ตัวเลข และค่าเกินคะแนนเต็ม [FR-EVL-05] [BR-EVL-03] (MSG-15)
-      //     ตรวจเฉพาะข้อที่ "ไม่มีตัวเลือก" — ข้อที่มีตัวเลือกใช้ค่าที่ derive จาก
-      //     option (ตรวจช่วงคะแนนตอน admin สร้างตัวเลือกแล้ว) และค่า score ฝั่ง client ถูกเพิกเฉย
+      // (ง) score ที่ client ส่งมาเป็นค่าที่ใช้บันทึกจริง (authoritative) [BR-EVL-03]
+      //     ต้องเป็นจำนวนเต็ม 0 ถึง maxScore ไม่งั้น 422 SCORE_OUT_OF_RANGE
+      //     ครอบคลุมค่าติดลบ ทศนิยม ไม่ใช่ตัวเลข และค่าเกินคะแนนเต็ม (MSG-15)
+      //     ตรวจทุกข้อ SCORED ไม่ว่าจะมีตัวเลือกหรือไม่
       if (
-        derived === undefined &&
         item.score !== undefined &&
         item.score !== null &&
         subCriteria.type === SubCriteriaType.SCORED
@@ -606,6 +569,60 @@ export class EvaluationWriteService {
             HttpStatus.UNPROCESSABLE_ENTITY,
             { max: maxScore },
           );
+        }
+      }
+
+      // (จ) เกณฑ์ย่อยที่มีตัวเลือก (feature 1): ตัวเลือกเป็น preset ของช่องคะแนน
+      //     ไม่ใช่ตัวกำหนดคะแนนเพียงอย่างเดียว — score จาก client ยังเป็นค่าหลัก
+      //     - optionId ที่ส่งมา (ไม่ null) ต้องเป็นของเกณฑ์ย่อยนี้ ไม่งั้น 422 OPTION_MISMATCH
+      //     - ส่ง score: บันทึกตามที่ส่ง; เก็บ optionId เฉพาะเมื่อ score ตรงกับ option นั้น
+      //     - ไม่ส่ง score แต่ส่ง optionId: derive score จาก option (รองรับ frontend เดิม)
+      //     - optionId: null = ล้างคำตอบ (score เป็น null คู่กัน)
+      //     - ไม่ส่งทั้งคู่ (เช่นส่งเฉพาะ comment) -> ไม่แตะคะแนน
+      //     - ส่ง score โดยไม่ส่ง optionId: เก็บ optionId ก็ต่อเมื่อมี option ที่คะแนน
+      //       ตรงกันเพียงตัวเดียว (หลายตัวเลือกคะแนนเท่ากัน = กำกวม -> null)
+      //     ข้อที่ไม่มีตัวเลือก: ฟิลด์ optionId ถูกเพิกเฉย (ไม่เข้าบล็อกนี้)
+      const options = subCriteria.options;
+      if (options.length > 0 && subCriteria.type === SubCriteriaType.SCORED) {
+        let hintedOption: SubCriteriaOptionRow | undefined;
+        if (item.optionId !== undefined && item.optionId !== null) {
+          hintedOption = options.find((row) => row.id === item.optionId);
+          if (hintedOption === undefined) {
+            throw new AppException(
+              'OPTION_MISMATCH',
+              HttpStatus.UNPROCESSABLE_ENTITY,
+              { subCriteriaId: item.subCriteriaId, optionId: item.optionId },
+            );
+          }
+        }
+
+        let resolved: DerivedOptionValue | undefined;
+        if (item.score !== undefined) {
+          // score มาก่อนเสมอ: null = ล้างคำตอบ, ตัวเลข = บันทึกตามที่ส่ง
+          if (item.score === null) {
+            resolved = { score: null, optionId: null };
+          } else {
+            let optionId: number | null = null;
+            if (hintedOption !== undefined) {
+              // ส่ง optionId มาด้วย: เก็บเฉพาะเมื่อคะแนนตรงกับตัวเลือกนั้น
+              optionId =
+                hintedOption.score === item.score ? hintedOption.id : null;
+            } else if (item.optionId === undefined) {
+              const matches = options.filter((row) => row.score === item.score);
+              optionId = matches.length === 1 ? matches[0].id : null;
+            }
+            resolved = { score: item.score, optionId };
+          }
+        } else if (item.optionId !== undefined) {
+          // ไม่ส่ง score: optionId เป็นตัวกำหนดคะแนน (เข้ากันได้กับ frontend เดิม)
+          // optionId: null -> hintedOption เป็น undefined -> ล้างคำตอบ
+          resolved =
+            hintedOption === undefined
+              ? { score: null, optionId: null }
+              : { score: hintedOption.score, optionId: hintedOption.id };
+        }
+        if (resolved !== undefined) {
+          derivedById.set(item.subCriteriaId, resolved);
         }
       }
 
@@ -629,8 +646,8 @@ export class EvaluationWriteService {
   /**
    * ตรวจว่า payload มีฟิลด์ไหนเปลี่ยนจากที่บันทึกไว้หรือไม่
    * ฟิลด์ที่ "ไม่ได้ส่งมา" ถือว่าไม่เปลี่ยน (ส่งเฉพาะส่วนที่แก้ก็ได้)
-   * ข้อที่มีตัวเลือกเทียบ "ค่าที่ derive" (score จาก option + optionId) —
-   * ค่า score ที่ client ส่งมาถูกเพิกเฉยจึงไม่นับเป็นการเปลี่ยนแปลง
+   * ข้อที่มีตัวเลือกเทียบ "ค่าที่จะบันทึก" (score + optionId ที่ตรงกับคะแนน)
+   * ซึ่ง derive มาจาก score/optionId ที่ client ส่งมาแล้ว
    */
   private hasChanges(
     storedItems: StoredItemRow[],
@@ -680,7 +697,7 @@ export class EvaluationWriteService {
   /**
    * รวมค่าที่บันทึกไว้เดิมกับค่าใน payload เพื่อสร้าง response
    * ข้อที่ไม่ได้ส่งมาคงค่าเดิม ข้อที่ส่งมาใช้ค่าใหม่ (รายการซ้ำ รายการหลังชนะ)
-   * ข้อที่มีตัวเลือกใช้ค่าที่ derive จาก option (score + optionId คู่กันเสมอ)
+   * ข้อที่มีตัวเลือกใช้ค่าที่จะบันทึกจริง (score + optionId ที่ตรงกัน)
    */
   private mergeItems(
     subCriteriaList: SubCriteriaRow[],

@@ -601,11 +601,11 @@ describe('EvaluationWriteService', () => {
       return call[0];
     }
 
-    it('server คำนวณ score จาก optionId และเพิกเฉยต่อ score ที่ client ส่งมา', async () => {
+    it('score ตรงกับ option ที่ส่ง hint มาด้วย -> บันทึก score ตามที่ส่ง + เก็บ optionId', async () => {
       evaluationFindUniqueMock.mockResolvedValue(null);
 
       const result = await service.saveMyEvaluation(1, createEvaluatorUser(), {
-        items: [{ subCriteriaId: 1, optionId: 12, score: 999 }],
+        items: [{ subCriteriaId: 1, optionId: 12, score: 25 }],
       });
 
       expect(evaluationItemUpsertMock).toHaveBeenCalledTimes(1);
@@ -618,12 +618,81 @@ describe('EvaluationWriteService', () => {
       expect(result.items[0].optionId).toBe(12);
     });
 
-    it('optionId ไม่ได้อยู่ในเกณฑ์ย่อยนี้ -> 422 OPTION_MISMATCH และไม่เขียนอะไร', async () => {
+    it('score ที่ตรงกับ option เพียงตัวเดียว (ไม่ส่ง optionId) -> เก็บ optionId ให้เอง', async () => {
+      evaluationFindUniqueMock.mockResolvedValue(null);
+
+      const result = await service.saveMyEvaluation(1, createEvaluatorUser(), {
+        items: [{ subCriteriaId: 1, score: 25 }],
+      });
+
+      const upsertArgs = firstUpsertArgs();
+      expect(upsertArgs.update).toEqual({ score: 25, optionId: 12 });
+      expect(result.items[0].score).toBe(25);
+      expect(result.items[0].optionId).toBe(12);
+    });
+
+    it('คะแนนกำหนดเองที่ไม่ตรงกับ option ไหน -> บันทึก score ตามที่ส่ง และ optionId = null', async () => {
+      evaluationFindUniqueMock.mockResolvedValue(null);
+
+      const result = await service.saveMyEvaluation(1, createEvaluatorUser(), {
+        items: [{ subCriteriaId: 1, score: 27 }],
+      });
+
+      const upsertArgs = firstUpsertArgs();
+      expect(upsertArgs.update).toEqual({ score: 27, optionId: null });
+      expect(upsertArgs.create).toEqual(
+        expect.objectContaining({ score: 27, optionId: null }),
+      );
+      expect(result.items[0].score).toBe(27);
+      expect(result.items[0].optionId).toBeNull();
+    });
+
+    it('score ไม่ตรงกับ option ที่ส่ง hint มา -> บันทึก score ตามที่ส่ง แต่ optionId = null', async () => {
+      evaluationFindUniqueMock.mockResolvedValue(null);
+
+      const result = await service.saveMyEvaluation(1, createEvaluatorUser(), {
+        items: [{ subCriteriaId: 1, optionId: 12, score: 27 }],
+      });
+
+      const upsertArgs = firstUpsertArgs();
+      expect(upsertArgs.update).toEqual({ score: 27, optionId: null });
+      expect(result.items[0].score).toBe(27);
+      expect(result.items[0].optionId).toBeNull();
+    });
+
+    it('ส่งเฉพาะ optionId -> derive score จาก option (รองรับ frontend เดิม)', async () => {
+      evaluationFindUniqueMock.mockResolvedValue(null);
+
+      const result = await service.saveMyEvaluation(1, createEvaluatorUser(), {
+        items: [{ subCriteriaId: 1, optionId: 13 }],
+      });
+
+      const upsertArgs = firstUpsertArgs();
+      expect(upsertArgs.update).toEqual({ score: 40, optionId: 13 });
+      expect(result.items[0].score).toBe(40);
+      expect(result.items[0].optionId).toBe(13);
+    });
+
+    it('คะแนนเกิน maxScore บนข้อที่มีตัวเลือก -> 422 SCORE_OUT_OF_RANGE และไม่เขียนอะไร', async () => {
       evaluationFindUniqueMock.mockResolvedValue(null);
 
       const error = await catchError(() =>
         service.saveMyEvaluation(1, createEvaluatorUser(), {
-          items: [{ subCriteriaId: 1, optionId: 999 }],
+          items: [{ subCriteriaId: 1, optionId: 12, score: 41 }],
+        }),
+      );
+
+      expectAppException(error, 'SCORE_OUT_OF_RANGE', 422);
+      expect((error as AppException).params).toEqual({ max: 40 });
+      expectNoWrites();
+    });
+
+    it('optionId ที่ไม่ได้อยู่ในเกณฑ์ย่อยนี้ -> 422 OPTION_MISMATCH และไม่เขียนอะไร', async () => {
+      evaluationFindUniqueMock.mockResolvedValue(null);
+
+      const error = await catchError(() =>
+        service.saveMyEvaluation(1, createEvaluatorUser(), {
+          items: [{ subCriteriaId: 1, optionId: 999, score: 25 }],
         }),
       );
 
@@ -631,12 +700,33 @@ describe('EvaluationWriteService', () => {
       expectNoWrites();
     });
 
-    it('ส่งคะแนนโดยไม่ส่ง optionId ไปข้อที่มีตัวเลือก -> 422 OPTION_MISMATCH', async () => {
+    it('optionId ของเกณฑ์ย่อยอื่น -> 422 OPTION_MISMATCH', async () => {
+      // ให้ข้อ 2 มีตัวเลือกของตัวเอง (id 21, 22) เพื่อทดสอบการข้ามเกณฑ์ย่อย
+      const subCriteriaWithTwoOptionGroups = [
+        SUB_CRITERIA_WITH_OPTIONS[0],
+        {
+          ...SUB_CRITERIA_LIST[1],
+          options: [
+            { id: 21, label: 'ดีมาก', score: 20, sortOrder: 1 },
+            { id: 22, label: 'ปานกลาง', score: 10, sortOrder: 2 },
+          ],
+        },
+        ...SUB_CRITERIA_LIST.slice(2),
+      ];
+      applicantFindUniqueMock.mockResolvedValue({
+        id: 1,
+        roundId: 2,
+        round: {
+          status: RoundStatus.OPEN,
+          criteria: { subCriteria: subCriteriaWithTwoOptionGroups },
+        },
+      });
       evaluationFindUniqueMock.mockResolvedValue(null);
 
+      // optionId 12 เป็นของข้อ 1 ไม่ใช่ของข้อ 2
       const error = await catchError(() =>
         service.saveMyEvaluation(1, createEvaluatorUser(), {
-          items: [{ subCriteriaId: 1, score: 25 }],
+          items: [{ subCriteriaId: 2, optionId: 12, score: 20 }],
         }),
       );
 
@@ -657,7 +747,7 @@ describe('EvaluationWriteService', () => {
       expect(result.items[1].optionId).toBeNull();
     });
 
-    it('สลับตัวเลือก = score และ optionId เปลี่ยนคู่กันเสมอ', async () => {
+    it('เปลี่ยนตัวเลือก = score และ optionId เปลี่ยนตามตัวเลือกใหม่', async () => {
       evaluationFindUniqueMock.mockResolvedValue({
         id: 501,
         status: EvaluationStatus.DRAFT,
@@ -685,7 +775,7 @@ describe('EvaluationWriteService', () => {
       expect(result.items[0].optionId).toBe(13);
     });
 
-    it('ส่ง optionId: null = ล้างคำตอบ (score และ optionId เป็น null คู่กัน)', async () => {
+    it('ส่ง optionId: null = ล้างคำตอบ (score และ optionId เป็น null)', async () => {
       evaluationFindUniqueMock.mockResolvedValue({
         id: 501,
         status: EvaluationStatus.DRAFT,

@@ -42,7 +42,11 @@ export class EvaluationItemScoreDto {
 
   /**
    * ตัวเลือกคะแนนที่เลือก (feature 1) — เฉพาะเกณฑ์ย่อยที่มี options เท่านั้น
-   * - server คำนวณ score จาก option เอง ค่า score ที่ client ส่งมาถูกเพิกเฉย
+   * เป็น "hint" ของช่องคะแนน ไม่ใช่ตัวกำหนดคะแนนเพียงอย่างเดียว
+   * - ต้องเป็น option ของเกณฑ์ย่อยนี้เท่านั้น ไม่งั้น 422 OPTION_MISMATCH
+   * - ถ้าส่ง score ด้วย: score คือค่าที่บันทึก; server เก็บ optionId เมื่อ score
+   *   ตรงกับ option นั้นเท่านั้น ไม่งั้นเก็บเป็น null
+   * - ถ้าส่งเฉพาะ optionId: server derive score จาก option (รองรับ frontend เดิม)
    * - null = ล้างคำตอบ (score เป็น null คู่กัน), ไม่ส่ง = ไม่แตะคะแนน
    * - เกณฑ์ย่อยที่ไม่มีตัวเลือก: ฟิลด์นี้ถูกเพิกเฉย พฤติกรรมกรอกคะแนนเหมือนเดิม
    * [BR-EVL-03]
