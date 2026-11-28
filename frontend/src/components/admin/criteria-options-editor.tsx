@@ -99,7 +99,7 @@ export function CriteriaOptionsEditor({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
           <ListChecks className="h-3.5 w-3.5 text-primary" />
-          <span>ตัวเลือกคะแนน (Dropdown)</span>
+          <span>ตัวเลือกคะแนนแนะนำ (Dropdown)</span>
           <span className="font-normal text-muted-foreground">
             ({options.length} รายการ)
           </span>
@@ -116,9 +116,14 @@ export function CriteriaOptionsEditor({
         )}
       </div>
 
+      <p className="text-[11px] text-muted-foreground">
+        ตัวเลือกเหล่านี้เป็นเพียงคะแนนแนะนำ (preset): ผู้ประเมินเลือกเพื่อเติมคะแนน
+        แล้วยังแก้ไขตัวเลขเองได้เสมอก่อนบันทึก
+      </p>
+
       {options.length === 0 ? (
         <p className="text-[11px] text-muted-foreground">
-          ไม่มีตัวเลือกคะแนน — ผู้ประเมินจะกรอกคะแนนเป็นตัวเลข 0–{maxScore || 0} โดยตรง
+          ไม่มีตัวเลือกคะแนน — ผู้ประเมินจะกรอกคะแนนเองเป็นตัวเลข 0–{maxScore || 0}
         </p>
       ) : (
         <div className="space-y-2">
