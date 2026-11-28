@@ -218,6 +218,7 @@ export default function CreateScholarshipRoundPage() {
         type: string;
         maxScore?: number | null;
         allowComment?: boolean;
+        options?: Array<{ label: string; score: number }>;
       }>
     ) => {
       setCustomTargetScore(targetScore || 100);
@@ -229,6 +230,15 @@ export default function CreateScholarshipRoundPage() {
           type: s.type as 'SCORED' | 'TEXT',
           maxScore: s.type === 'SCORED' ? (s.maxScore ?? null) : null,
           allowComment: s.allowComment ?? true,
+          // Feature 1: คัดลอกตัวเลือกคะแนนไปด้วย ห้ามทำหลุดตอนสร้างรอบ
+          ...(s.type === 'SCORED' && s.options && s.options.length > 0
+            ? {
+                options: s.options.map((option) => ({
+                  label: option.label,
+                  score: option.score,
+                })),
+              }
+            : {}),
         }))
       );
       clearFieldError('customCriteriaName');
