@@ -1,6 +1,7 @@
 /**
  * แถวเดียวของเกณฑ์ย่อยในฟอร์มประเมิน (ฝั่งขวา)
  * - แบบ SCORED: ช่องกรอกคะแนน + "เต็ม {maxScore}" + ตรวจค่า 0 ถึง maxScore [FR-EVL-05] [BR-EVL-03]
+ *   ถ้าเกณฑ์ย่อยมีตัวเลือกคะแนน -> ใช้ dropdown "label (N คะแนน)" แทนช่องตัวเลข (Feature 1)
  * - แบบ TEXT: ช่องกรอกข้อความ
  * - ช่องคอมเมนต์ แสดงเฉพาะข้อที่ allowComment = true [FR-EVL-06] [BR-EVL-04]
  */
@@ -8,6 +9,7 @@
 
 import React from 'react';
 import type { MyEvaluationItem } from '@/types/evaluation';
+import { CustomSelect } from '@/components/ui/select';
 import { MessageSquare, Check } from 'lucide-react';
 
 // ค่าในฟอร์มของ 1 ข้อ (เก็บเป็น string เพื่อให้พิมพ์ได้อิสระว่าง) [FR-EVL-07]
@@ -15,6 +17,8 @@ export interface ScoreFormValue {
   score: string;
   comment: string;
   textValue: string;
+  /** id ของตัวเลือกที่เลือก ('' = ยังไม่เลือก) — Feature 1 [BR-EVL-03] */
+  optionId: string;
 }
 
 // ค่าทั้งฟอร์ม: key = subCriteriaId
@@ -28,6 +32,8 @@ interface ScoreInputRowProps {
   scoreError: string | null;
   readOnly: boolean;
   onChange: (subCriteriaId: number, field: keyof ScoreFormValue, value: string) => void;
+  /** เลือกตัวเลือกคะแนน: ต้องอัปเดต optionId + score พร้อมกัน (Feature 1) */
+  onOptionChange?: (subCriteriaId: number, optionId: string, score: string) => void;
 }
 
 export function ScoreInputRow({
@@ -37,11 +43,16 @@ export function ScoreInputRow({
   scoreError,
   readOnly,
   onChange,
+  onOptionChange,
 }: ScoreInputRowProps) {
   const sub = item.subCriteria;
   const isScored = sub.type === 'SCORED';
+  const options = sub.options ?? [];
+  const hasOptions = isScored && options.length > 0;
   const isFilled = isScored
-    ? value.score.trim() !== '' && !scoreError
+    ? hasOptions
+      ? (value.optionId ?? '') !== '' && !scoreError
+      : value.score.trim() !== '' && !scoreError
     : value.textValue.trim() !== '';
 
   return (
@@ -76,7 +87,39 @@ export function ScoreInputRow({
 
       {isScored ? (
         <div className="space-y-1.5">
-          {/* ช่องกรอกคะแนน (จำนวนเต็ม >= 0) */}
+          {hasOptions ? (
+            /* มีตัวเลือกคะแนน: dropdown "label (N คะแนน)" — server คำนวณ score จาก optionId */
+            <div className="flex items-center gap-2.5">
+              <CustomSelect<number | ''>
+                id={`score-input-${item.subCriteriaId}`}
+                value={value.optionId === '' ? '' : Number(value.optionId)}
+                onChange={(next) => {
+                  if (next === '') return;
+                  const option = options.find((row) => row.id === next);
+                  if (option) {
+                    onOptionChange?.(
+                      item.subCriteriaId,
+                      String(option.id),
+                      String(option.score),
+                    );
+                  }
+                }}
+                options={options.map((option) => ({
+                  value: option.id,
+                  label: `${option.label} (${option.score} คะแนน)`,
+                }))}
+                placeholder="เลือกตัวเลือกคะแนน..."
+                disabled={readOnly}
+                className="w-full max-w-xl"
+              />
+              {sub.maxScore !== null && (
+                <span className="shrink-0 text-xs sm:text-sm text-muted-foreground">
+                  / {sub.maxScore} คะแนน
+                </span>
+              )}
+            </div>
+          ) : (
+          /* ไม่มีตัวเลือก: ช่องกรอกคะแนน (จำนวนเต็ม >= 0) เหมือนเดิม */
           <div className="flex items-center gap-2.5">
             <input
               id={`score-input-${item.subCriteriaId}`}
@@ -108,6 +151,7 @@ export function ScoreInputRow({
               {sub.maxScore ? `/ ${sub.maxScore} คะแนน` : 'คะแนน'}
             </span>
           </div>
+          )}
 
           {/* ข้อผิดพลาดของคะแนน (เช่น ค่าเกินเต็ม หรือไม่ใช่จำนวนเต็ม หรือยังไม่ได้กรอก) */}
           {scoreError && (

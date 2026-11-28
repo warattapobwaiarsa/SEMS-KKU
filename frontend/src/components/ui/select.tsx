@@ -14,6 +14,7 @@ export interface SelectOption<T = string | number> {
 }
 
 export interface CustomSelectProps<T = string | number> {
+  id?: string;
   value: T;
   onChange: (value: T) => void;
   options: SelectOption<T>[];
@@ -26,6 +27,7 @@ export interface CustomSelectProps<T = string | number> {
 }
 
 export function CustomSelect<T extends string | number>({
+  id,
   value,
   onChange,
   options,
@@ -120,6 +122,7 @@ export function CustomSelect<T extends string | number>({
     <div className={cn('relative inline-block', className)}>
       <button
         ref={triggerRef}
+        id={id}
         type="button"
         disabled={disabled}
         onClick={handleToggle}

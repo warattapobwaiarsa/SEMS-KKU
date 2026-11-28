@@ -185,6 +185,16 @@ export interface AdminApplicantHistoryResponse {
   records: AdminApplicantHistoryRecord[];
 }
 
+// ตัวเลือกคะแนน (dropdown) ของเกณฑ์ย่อยแบบ SCORED — Feature 1 [BR-EVL-03]
+// Intentional spec deviation from FR-CRT-13 / decision E1 (no rubric):
+// approved to store selectable score options per SCORED sub-criterion.
+export interface EvaluationSubCriteriaOption {
+  id: number;
+  label: string;
+  score: number;
+  sortOrder: number;
+}
+
 // เกณฑ์ย่อยที่ฝังมาในแต่ละข้อของแบบประเมิน [FR-EVL-04]
 export interface EmbeddedSubCriteria {
   id: number;
@@ -193,6 +203,8 @@ export interface EmbeddedSubCriteria {
   maxScore: number | null;
   allowComment: boolean;
   sortOrder: number;
+  /** ว่าง = เกณฑ์ย่อยนี้ไม่มีตัวเลือก ใช้ช่องกรอกตัวเลขเหมือนเดิม (Feature 1) */
+  options: EvaluationSubCriteriaOption[];
 }
 
 // 1 ข้อของแบบประเมิน (ยังไม่กรอก = null เสมอ ไม่ใช่ 0) [FR-EVL-07]
@@ -201,6 +213,8 @@ export interface MyEvaluationItem {
   score: number | null;
   comment: string | null;
   textValue: string | null;
+  /** ตัวเลือกที่เลือกไว้ (Feature 1) — null = ยังไม่เลือก/เกณฑ์ย่อยไม่มีตัวเลือก */
+  optionId: number | null;
   subCriteria: EmbeddedSubCriteria;
 }
 
@@ -226,6 +240,11 @@ export interface SaveEvaluationItem {
   comment?: string | null;
   /** ส่งเฉพาะเกณฑ์ย่อยแบบ TEXT */
   textValue?: string | null;
+  /**
+   * ตัวเลือกคะแนน (Feature 1) — ส่งเฉพาะเกณฑ์ย่อยที่มี options
+   * server คำนวณ score จาก optionId เอง; null = ล้างคำตอบ
+   */
+  optionId?: number | null;
 }
 
 /**
