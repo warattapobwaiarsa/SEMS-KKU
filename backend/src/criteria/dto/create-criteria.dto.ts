@@ -12,6 +12,7 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { SubCriteriaType } from '@prisma/client';
+import { SubCriteriaOptionDto } from './sub-criteria-option.dto';
 
 export class CreateSubCriteriaDto {
   @IsInt()
@@ -34,6 +35,15 @@ export class CreateSubCriteriaDto {
   @IsOptional()
   @IsBoolean()
   allowComment?: boolean = false;
+
+  /**
+   * ตัวเลือกคะแนน (feature 1) — เฉพาะ type = SCORED เท่านั้น
+   * ลำดับเรียงตาม array (sortOrder = ลำดับใน array) ตรวจที่ service [BR-EVL-03]
+   */
+  @IsOptional()
+  @ValidateNested({ each: true })
+  @Type(() => SubCriteriaOptionDto)
+  options?: SubCriteriaOptionDto[];
 }
 
 export class CreateCriteriaDto {

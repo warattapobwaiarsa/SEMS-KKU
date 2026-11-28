@@ -12,6 +12,7 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { SubCriteriaType } from '@prisma/client';
+import { SubCriteriaOptionDto } from './sub-criteria-option.dto';
 
 export class UpdateSubCriteriaDto {
   @IsOptional()
@@ -38,6 +39,15 @@ export class UpdateSubCriteriaDto {
   @IsOptional()
   @IsBoolean()
   allowComment?: boolean = false;
+
+  /**
+   * ตัวเลือกคะแนน (feature 1) — เฉพาะ type = SCORED เท่านั้น
+   * update จะ "แทนชุดตัวเลือกเดิมทั้งหมด" (deleteMany + create) ใน tx เดิม
+   */
+  @IsOptional()
+  @ValidateNested({ each: true })
+  @Type(() => SubCriteriaOptionDto)
+  options?: SubCriteriaOptionDto[];
 }
 
 export class UpdateCriteriaDto {
