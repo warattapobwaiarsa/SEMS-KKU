@@ -113,6 +113,15 @@ export class ScholarshipTypesService {
                 maxScore: true,
                 allowComment: true,
                 sortOrder: true,
+                options: {
+                  orderBy: { sortOrder: 'asc' },
+                  select: {
+                    id: true,
+                    label: true,
+                    score: true,
+                    sortOrder: true,
+                  },
+                },
               },
             },
           },
@@ -252,6 +261,17 @@ export class ScholarshipTypesService {
                   sub.type === SubCriteriaType.SCORED
                     ? (sub.allowComment ?? false)
                     : false,
+                ...(sub.options && sub.options.length > 0
+                  ? {
+                      options: {
+                        create: sub.options.map((option, optionIdx) => ({
+                          label: option.label.trim(),
+                          score: option.score,
+                          sortOrder: optionIdx + 1,
+                        })),
+                      },
+                    }
+                  : {}),
               })),
             },
           },
@@ -281,6 +301,15 @@ export class ScholarshipTypesService {
                   maxScore: true,
                   allowComment: true,
                   sortOrder: true,
+                  options: {
+                    orderBy: { sortOrder: 'asc' },
+                    select: {
+                      id: true,
+                      label: true,
+                      score: true,
+                      sortOrder: true,
+                    },
+                  },
                 },
               },
             },
@@ -460,16 +489,32 @@ export class ScholarshipTypesService {
                   : false,
             };
 
+            // undefined = ไม่ได้ส่งมา -> คงตัวเลือกเดิม, [] = ล้าง, [..] = แทนทั้งชุด
+            const optionRows = (sub.options ?? []).map((option, optionIdx) => ({
+              label: option.label.trim(),
+              score: option.score,
+              sortOrder: optionIdx + 1,
+            }));
+            const optionsUpdate =
+              sub.options === undefined
+                ? {}
+                : optionRows.length > 0
+                  ? { options: { deleteMany: {}, create: optionRows } }
+                  : { options: { deleteMany: {} } };
+
             if (sub.id && existingSubIds.has(sub.id)) {
               await tx.subCriteria.update({
                 where: { id: sub.id },
-                data: payload,
+                data: { ...payload, ...optionsUpdate },
               });
             } else {
               await tx.subCriteria.create({
                 data: {
                   ...payload,
                   criteriaId: existing.defaultCriteriaId,
+                  ...(optionRows.length > 0
+                    ? { options: { create: optionRows } }
+                    : {}),
                 },
               });
             }
@@ -500,6 +545,17 @@ export class ScholarshipTypesService {
                     sub.type === SubCriteriaType.SCORED
                       ? (sub.allowComment ?? false)
                       : false,
+                  ...(sub.options && sub.options.length > 0
+                    ? {
+                        options: {
+                          create: sub.options.map((option, optionIdx) => ({
+                            label: option.label.trim(),
+                            score: option.score,
+                            sortOrder: optionIdx + 1,
+                          })),
+                        },
+                      }
+                    : {}),
                 })),
               },
             },
@@ -526,6 +582,15 @@ export class ScholarshipTypesService {
                   maxScore: true,
                   allowComment: true,
                   sortOrder: true,
+                  options: {
+                    orderBy: { sortOrder: 'asc' },
+                    select: {
+                      id: true,
+                      label: true,
+                      score: true,
+                      sortOrder: true,
+                    },
+                  },
                 },
               },
             },

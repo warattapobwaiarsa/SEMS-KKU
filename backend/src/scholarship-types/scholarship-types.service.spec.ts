@@ -7,7 +7,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ScholarshipTypesService } from './scholarship-types.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { BusinessException } from '../common/http-exception.filter';
-import { AuditAction } from '@prisma/client';
+import { AuditAction, SubCriteriaType } from '@prisma/client';
 
 describe('ScholarshipTypesService', () => {
   let service: ScholarshipTypesService;
@@ -27,6 +27,7 @@ describe('ScholarshipTypesService', () => {
     },
     criteria: {
       findUnique: jest.fn(),
+      create: jest.fn(),
     },
     auditLog: {
       create: jest.fn(),
@@ -158,6 +159,44 @@ describe('ScholarshipTypesService', () => {
         const error = err as BusinessException;
         expect(error.errorCode).toBe('SCHOLARSHIP_TYPE_NAME_EXISTS');
       }
+    });
+
+    it('should carry score options when creating default criteria', async () => {
+      mockPrismaService.scholarshipType.findFirst.mockResolvedValue(null);
+      mockPrismaService.criteria.findUnique.mockResolvedValueOnce(null);
+      mockPrismaService.criteria.create.mockResolvedValueOnce({
+        id: 5,
+        name: 'เกณฑ์กิจกรรม',
+      });
+      mockPrismaService.scholarshipType.create.mockResolvedValueOnce({
+        id: 1,
+        name: 'ทุนกิจกรรม',
+        defaultCriteriaId: 5,
+        isActive: true,
+      });
+
+      await service.create({
+        name: 'ทุนกิจกรรม',
+        criteria: {
+          name: 'เกณฑ์กิจกรรม',
+          targetScore: 100,
+          subCriteria: [
+            {
+              sortOrder: 1,
+              title: 'จิตอาสา',
+              type: SubCriteriaType.SCORED,
+              maxScore: 100,
+              options: [{ label: 'ดีมาก', score: 100 }],
+            },
+          ],
+        },
+      });
+
+      const criteriaCreateArgs =
+        mockPrismaService.criteria.create.mock.calls[0][0];
+      expect(
+        criteriaCreateArgs.data.subCriteria.create[0].options.create,
+      ).toEqual([{ label: 'ดีมาก', score: 100, sortOrder: 1 }]);
     });
 
     it('should throw NotFoundException if defaultCriteriaId does not exist', async () => {
