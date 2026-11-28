@@ -101,6 +101,8 @@ export function CriteriaBuilderRow({
                     type: newType,
                     maxScore: newType === 'SCORED' ? (item.maxScore || 10) : null,
                     allowComment: newType === 'SCORED' ? Boolean(item.allowComment) : false,
+                    // TEXT ห้ามมีตัวเลือกคะแนน (backend: OPTIONS_ONLY_ON_SCORED)
+                    options: newType === 'SCORED' ? item.options : undefined,
                   });
                 }}
                 className="text-xs bg-background border border-border rounded-lg px-2.5 py-1 text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
