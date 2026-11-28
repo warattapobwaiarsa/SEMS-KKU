@@ -42,6 +42,7 @@ describe('RoundsService', () => {
     },
     criteria: {
       findUnique: jest.fn(),
+      create: jest.fn(),
     },
     scholarshipType: {
       findUnique: jest.fn(),
@@ -327,6 +328,55 @@ describe('RoundsService', () => {
         }),
       );
       expect(result.criteriaId).toBe(10);
+    });
+
+    it('should carry score options when creating a round-specific criteria', async () => {
+      mockPrismaService.criteria.findUnique.mockResolvedValueOnce(null);
+      mockPrismaService.criteria.create.mockResolvedValueOnce({
+        id: 77,
+        name: 'เกณฑ์เฉพาะรอบ',
+        targetScore: 100,
+      });
+      mockPrismaService.scholarshipRound.create.mockResolvedValueOnce({
+        id: 5,
+        name: 'ทุนทั่วไป 2569/1',
+        academicYear: 2569,
+        semester: 1,
+        status: RoundStatus.DRAFT,
+        scholarshipTypeId: null,
+        criteriaId: 77,
+        criteria: { id: 77, name: 'เกณฑ์เฉพาะรอบ' },
+        scholarshipType: null,
+        createdAt: new Date(),
+        openedAt: null,
+        closedAt: null,
+        updatedAt: new Date(),
+      });
+
+      await service.create({
+        name: 'ทุนทั่วไป 2569/1',
+        academicYear: 2569,
+        semester: 1,
+        criteria: {
+          name: 'เกณฑ์เฉพาะรอบ',
+          targetScore: 100,
+          subCriteria: [
+            {
+              sortOrder: 1,
+              title: 'จิตอาสา',
+              type: SubCriteriaType.SCORED,
+              maxScore: 100,
+              options: [{ label: 'ดีมาก', score: 100 }],
+            },
+          ],
+        },
+      });
+
+      const criteriaCreateArgs =
+        mockPrismaService.criteria.create.mock.calls[0][0];
+      expect(
+        criteriaCreateArgs.data.subCriteria.create[0].options.create,
+      ).toEqual([{ label: 'ดีมาก', score: 100, sortOrder: 1 }]);
     });
   });
 

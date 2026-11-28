@@ -124,6 +124,7 @@ export class RoundsService {
           include: {
             subCriteria: {
               orderBy: { sortOrder: 'asc' },
+              include: { options: { orderBy: { sortOrder: 'asc' } } },
             },
           },
         },
@@ -288,6 +289,18 @@ export class RoundsService {
                   sub.type === SubCriteriaType.SCORED
                     ? (sub.allowComment ?? false)
                     : false,
+                // Feature 1: คงตัวเลือกคะแนนไว้เมื่อคัดลอกเกณฑ์เข้าสู่รอบใหม่
+                ...(sub.options && sub.options.length > 0
+                  ? {
+                      options: {
+                        create: sub.options.map((option, optionIdx) => ({
+                          label: option.label.trim(),
+                          score: option.score,
+                          sortOrder: optionIdx + 1,
+                        })),
+                      },
+                    }
+                  : {}),
               })),
             },
           },
