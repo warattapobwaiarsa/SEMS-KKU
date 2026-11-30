@@ -1,22 +1,14 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { useParams } from 'next/navigation';
-import Link from 'next/link';
 import {
   Users,
   Search,
   FileSpreadsheet,
   History,
   RefreshCw,
-  ArrowLeft,
-  Sliders,
-  AlertCircle,
-  X,
 } from 'lucide-react';
 import {
-  PageHeader,
-  StatusBadge,
   Pagination,
   Select,
   Button,
@@ -31,25 +23,32 @@ import {
   TableHead,
   TableCell,
 } from '@/components/ui';
-import { RoundStageIndicator } from '@/components/rounds/round-stage-indicator';
-import { fetchRoundById } from '@/services/rounds.service';
 import { fetchApplicants } from '@/services/applicants.service';
-import type { ScholarshipRoundDetail } from '@/types/rounds';
 import type { ApplicantListItem } from '@/types/applicants';
-import { ImportApplicantModal } from '@/components/applicants/import-modal';
+import type { ScholarshipRoundDetail } from '@/types/rounds';
 import { ImportHistoryModal } from '@/components/applicants/import-history-modal';
 import { ApplicantHistoryModal } from '@/components/applicants/applicant-history-modal';
 import { useDebounce } from '@/lib/use-debounce';
 
-export default function RoundApplicantsDetailPage() {
-  const params = useParams();
-  const roundId = Number(params?.id);
+interface RoundApplicantsTabProps {
+  roundId: number;
+  roundName: string;
+  roundStatus: ScholarshipRoundDetail['status'];
+  refreshTrigger?: number;
+  onOpenImportModal: () => void;
+}
 
-  // Round Context State
-  const [round, setRound] = useState<ScholarshipRoundDetail | null>(null);
-  const [loadingRound, setLoadingRound] = useState(true);
-
-  // Applicants State
+/**
+ * Displays the searchable, filterable list of applicants for a scholarship round,
+ * along with Excel import history and cross-round applicant history modals.
+ */
+export function RoundApplicantsTab({
+  roundId,
+  roundName,
+  roundStatus,
+  refreshTrigger = 0,
+  onOpenImportModal,
+}: RoundApplicantsTabProps) {
   const [applicants, setApplicants] = useState<ApplicantListItem[]>([]);
   const [loadingApplicants, setLoadingApplicants] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -67,30 +66,10 @@ export default function RoundApplicantsDetailPage() {
   });
 
   // Modals State
-  const [showImportModal, setShowImportModal] = useState(false);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [historyStudentCode, setHistoryStudentCode] = useState<string | null>(null);
   const [showStudentHistoryModal, setShowStudentHistoryModal] = useState(false);
 
-  // 1. Load Round Detail
-  const loadRound = useCallback(async () => {
-    if (!roundId || isNaN(roundId)) return;
-    try {
-      setLoadingRound(true);
-      const res = await fetchRoundById(roundId);
-      setRound(res.data);
-    } catch (err: unknown) {
-      console.warn('Failed to load round details:', err);
-    } finally {
-      setLoadingRound(false);
-    }
-  }, [roundId]);
-
-  useEffect(() => {
-    void loadRound();
-  }, [loadRound]);
-
-  // 2. Load Applicants List
   const loadApplicants = useCallback(async () => {
     if (!roundId || isNaN(roundId)) return;
     try {
@@ -116,7 +95,7 @@ export default function RoundApplicantsDetailPage() {
 
   useEffect(() => {
     void loadApplicants();
-  }, [loadApplicants]);
+  }, [loadApplicants, refreshTrigger]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -135,7 +114,6 @@ export default function RoundApplicantsDetailPage() {
     setPage(1);
   };
 
-  // Derive unique faculties from applicant list for filter dropdown
   const facultyOptions = useMemo(() => {
     const set = new Set<string>();
     applicants.forEach((a) => {
@@ -144,21 +122,26 @@ export default function RoundApplicantsDetailPage() {
     return Array.from(set);
   }, [applicants]);
 
-  const isRoundDraft = round?.status === 'DRAFT';
+  const isRoundDraft = roundStatus === 'DRAFT';
 
   return (
-    <div className="flex flex-col gap-6 w-full max-w-7xl mx-auto pb-12">
-      {/* 1. Top Navigation Bar with Back Link and Quick Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border/70 pb-5">
-        <Link
-          href="/admin/applicants"
-          className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground transition hover:-translate-x-0.5"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          <span>กลับสู่หน้ารายการรอบทุน</span>
-        </Link>
+    <div className="flex flex-col gap-5">
+      {/* Action Bar */}
+      <Card className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="space-y-0.5">
+          <h3 className="text-base font-bold text-foreground flex items-center gap-2">
+            <Users className="h-4 w-4 text-primary" />
+            รายชื่อผู้สมัครในรอบทุน
+          </h3>
+          <p className="text-xs text-muted-foreground">
+            ทั้งหมด <span className="font-mono font-semibold text-foreground">{meta.total}</span> รายการ
+            {!isRoundDraft && (
+              <span> • รอบ{roundStatus === 'OPEN' ? 'เปิดรับสมัครแล้ว' : 'ปิดรอบแล้ว'} (ไม่สามารถนำเข้าข้อมูลใหม่ได้)</span>
+            )}
+          </p>
+        </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <Button
             type="button"
             variant="outline"
@@ -169,96 +152,30 @@ export default function RoundApplicantsDetailPage() {
             ประวัตินำเข้า
           </Button>
 
-          {isRoundDraft ? (
+          {isRoundDraft && (
             <Button
               type="button"
               variant="primary"
               size="sm"
-              onClick={() => setShowImportModal(true)}
+              onClick={onOpenImportModal}
               leftIcon={<FileSpreadsheet className="h-3.5 w-3.5" />}
             >
               {meta.total > 0 ? 'นำเข้าข้อมูลใหม่ (แทนที่)' : 'นำเข้าไฟล์ Excel'}
             </Button>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-muted-foreground/70 bg-muted/30 border border-border/40 rounded-xl cursor-not-allowed">
-              <FileSpreadsheet className="h-3.5 w-3.5 text-muted-foreground/50" />
-              <span>ไม่สามารถนำเข้าได้ (รอบ{round?.status === 'OPEN' ? 'เปิดแล้ว' : 'ปิดแล้ว'})</span>
-            </span>
           )}
-        </div>
-      </div>
-
-      {/* 2. Hero Card: ข้อมูลทั่วไปของรอบทุนการศึกษา (Consistent SEMS Standard) */}
-      <Card className="p-6 space-y-5 shadow-xs">
-        <div className="flex items-center justify-between border-b border-border/60 pb-3">
-          <h3 className="text-base font-bold text-foreground flex items-center gap-2">
-            <Sliders className="h-4 w-4 text-primary" />
-            ข้อมูลรอบทุนการศึกษา
-          </h3>
-          <div className="flex items-center gap-2">
-            {round?.status === 'OPEN' ? (
-              <StatusBadge variant="open" label="เปิดรับสมัคร (Open)" />
-            ) : round?.status === 'CLOSED' ? (
-              <StatusBadge variant="closed" label="ปิดรอบแล้ว (Closed)" />
-            ) : (
-              <StatusBadge variant="draft" label="แบบร่าง (Draft)" />
-            )}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-1">
-          <div className="p-4 rounded-xl bg-muted/20 border border-border/60">
-            <span className="text-xs text-muted-foreground font-medium block">ชื่อรอบทุน</span>
-            <span className="font-bold text-foreground text-sm mt-1 block">
-              {loadingRound ? 'กำลังโหลด...' : round?.name || `รอบทุน #${roundId}`}
-            </span>
-          </div>
-
-          <div className="p-4 rounded-xl bg-muted/20 border border-border/60">
-            <span className="text-xs text-muted-foreground font-medium block">ปีการศึกษา / ภาคเรียน</span>
-            <span className="font-bold text-foreground text-sm mt-1 block">
-              {round?.academicYear ? `ปีการศึกษา ${round.academicYear} (ภาคเรียนที่ ${round.semester})` : '-'}
-            </span>
-          </div>
-
-          <div className="p-4 rounded-xl bg-muted/20 border border-border/60">
-            <span className="text-xs text-muted-foreground font-medium block">ประเภททุนการศึกษา</span>
-            <span className="font-bold text-foreground text-sm mt-1 block">
-              {round?.scholarshipType?.name || 'ทุนการศึกษาทั่วไป'}
-            </span>
-          </div>
-
-          <div className="p-4 rounded-xl bg-muted/20 border border-border/60">
-            <span className="text-xs text-muted-foreground font-medium block">ชุดเกณฑ์การประเมินที่ใช้</span>
-            <span className="font-bold text-foreground text-sm mt-1 block">
-              {round?.criteria?.name || 'เกณฑ์มาตรฐาน (100 คะแนน)'}
-            </span>
-          </div>
-
-          <div className="p-4 rounded-xl bg-muted/20 border border-border/60">
-            <span className="text-xs text-muted-foreground font-medium block">จำนวนผู้สมัครในรอบ</span>
-            <span className="font-bold font-mono text-foreground text-sm mt-1 flex items-center gap-1.5">
-              <Users className="h-4 w-4 text-blue-600" />
-              {meta.total} คน
-            </span>
-          </div>
-
-          <div className="p-4 rounded-xl bg-muted/20 border border-border/60">
-            <span className="text-xs text-muted-foreground font-medium block">สถานะกระบวนการ</span>
-            <div className="mt-1">
-              <RoundStageIndicator status={round?.status || 'DRAFT'} />
-            </div>
-          </div>
         </div>
       </Card>
 
-      {/* 3. Search and Faculty Filter Bar */}
+      {/* Search and Faculty Filter Bar */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-card border border-border/80 rounded-2xl p-3 shadow-xs">
         <form onSubmit={handleSearchSubmit} className="relative flex-1 w-full">
           <Input
             leftIcon={<Search className="h-4 w-4" />}
             value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            onChange={(e) => {
+              setSearchTerm(e.target.value);
+              setPage(1);
+            }}
             placeholder="ค้นหาชื่อ, สกุล, รหัสนักศึกษา..."
           />
         </form>
@@ -295,14 +212,17 @@ export default function RoundApplicantsDetailPage() {
           <Button
             type="button"
             variant="secondary"
-            onClick={() => { setPage(1); void loadApplicants(); }}
+            onClick={() => {
+              setPage(1);
+              void loadApplicants();
+            }}
           >
             ค้นหา
           </Button>
         </div>
       </div>
 
-      {/* 4. Error Banner */}
+      {/* Error Banner */}
       {error && (
         <Alert variant="destructive">
           <div className="flex items-center justify-between gap-3">
@@ -319,7 +239,7 @@ export default function RoundApplicantsDetailPage() {
         </Alert>
       )}
 
-      {/* 5. Main Applicants Card Container */}
+      {/* Main Applicants Table / Cards */}
       <div className="bg-card border border-border/80 rounded-2xl overflow-hidden shadow-xs">
         {loadingApplicants ? (
           <div className="p-16 text-center">
@@ -355,7 +275,7 @@ export default function RoundApplicantsDetailPage() {
               ) : isRoundDraft ? (
                 <Button
                   size="sm"
-                  onClick={() => setShowImportModal(true)}
+                  onClick={onOpenImportModal}
                   leftIcon={<FileSpreadsheet className="h-4 w-4" />}
                 >
                   นำเข้าไฟล์ Excel ตอนนี้
@@ -490,7 +410,7 @@ export default function RoundApplicantsDetailPage() {
               </Table>
             </div>
 
-            {/* Standard SEMS Pagination Bar */}
+            {/* Pagination Bar */}
             <Pagination
               page={meta.page}
               totalPages={meta.totalPages}
@@ -503,31 +423,17 @@ export default function RoundApplicantsDetailPage() {
       </div>
 
       {/* Modals */}
-      {round && (
-        <>
-          <ImportApplicantModal
-            roundId={roundId}
-            roundName={round.name}
-            isOpen={showImportModal}
-            onClose={() => setShowImportModal(false)}
-            onSuccess={() => {
-              void loadApplicants();
-              void loadRound();
-            }}
-          />
-          <ImportHistoryModal
-            roundId={roundId}
-            roundName={round.name}
-            isOpen={showHistoryModal}
-            onClose={() => setShowHistoryModal(false)}
-          />
-          <ApplicantHistoryModal
-            isOpen={showStudentHistoryModal}
-            onClose={() => setShowStudentHistoryModal(false)}
-            studentCode={historyStudentCode}
-          />
-        </>
-      )}
+      <ImportHistoryModal
+        roundId={roundId}
+        roundName={roundName}
+        isOpen={showHistoryModal}
+        onClose={() => setShowHistoryModal(false)}
+      />
+      <ApplicantHistoryModal
+        isOpen={showStudentHistoryModal}
+        onClose={() => setShowStudentHistoryModal(false)}
+        studentCode={historyStudentCode}
+      />
     </div>
   );
 }

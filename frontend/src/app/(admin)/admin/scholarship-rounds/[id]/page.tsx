@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { 
   ScholarshipRoundDetail, 
@@ -46,11 +46,26 @@ import {
   Badge,
 } from '@/components/ui';
 import { RoundHeroHeader } from '@/components/rounds/round-hero-header';
+import { RoundApplicantsTab } from '@/components/rounds/round-applicants-tab';
 
 export default function RoundDetailPage() {
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const roundId = Number(params?.id);
+
+  const initialTab = searchParams?.get('tab') === 'applicants' ? 'applicants' : 'overview';
+  const [activeTab, setActiveTab] = useState<'overview' | 'applicants'>(initialTab);
+  const [applicantsRefreshKey, setApplicantsRefreshKey] = useState(0);
+
+  const handleTabChange = (tab: 'overview' | 'applicants') => {
+    setActiveTab(tab);
+    const nextUrl =
+      tab === 'applicants'
+        ? `/admin/scholarship-rounds/${roundId}?tab=applicants`
+        : `/admin/scholarship-rounds/${roundId}`;
+    router.replace(nextUrl, { scroll: false });
+  };
 
   const [round, setRound] = useState<ScholarshipRoundDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -334,8 +349,40 @@ export default function RoundDetailPage() {
         </div>
       )}
 
-      {/* ข้อมูลของรอบทุนการศึกษา (Round Details & Information) */}
-      <div className="flex flex-col gap-6">
+      {/* Tab Navigation Bar */}
+      <div className="flex items-center gap-6 border-b border-border/70 text-sm">
+        <button
+          type="button"
+          onClick={() => handleTabChange('overview')}
+          className={`pb-3 px-1 font-semibold border-b-2 transition-colors cursor-pointer flex items-center gap-2 ${
+            activeTab === 'overview'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <Sliders className="h-4 w-4" />
+          <span>ข้อมูลรอบทุนและเกณฑ์</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => handleTabChange('applicants')}
+          className={`pb-3 px-1 font-semibold border-b-2 transition-colors cursor-pointer flex items-center gap-2 ${
+            activeTab === 'applicants'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <Users className="h-4 w-4" />
+          <span>รายชื่อผู้สมัคร</span>
+          <span className="px-2 py-0.5 rounded-full text-xs font-mono bg-primary/10 text-primary">
+            {round.applicantCount}
+          </span>
+        </button>
+      </div>
+
+      {/* Tab Content */}
+      {activeTab === 'overview' ? (
+        <div className="flex flex-col gap-6">
         {/* Card 1: ข้อมูลทั่วไปของรอบทุน */}
         <Card className="p-6 space-y-5">
           <div className="flex items-center justify-between border-b border-border/60 pb-3">
@@ -414,11 +461,14 @@ export default function RoundDetailPage() {
                 นำเข้าไฟล์ Excel เพิ่มเติม
               </Button>
             )}
-            <Link href={`/admin/applicants/${roundId}`}>
-              <Button size="sm" leftIcon={<Users className="h-3.5 w-3.5" />}>
-                เปิดหน้ารายชื่อผู้สมัคร
-              </Button>
-            </Link>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => handleTabChange('applicants')}
+              leftIcon={<Users className="h-3.5 w-3.5" />}
+            >
+              ดูรายชื่อผู้สมัคร ({round.applicantCount})
+            </Button>
           </div>
         </Card>
 
@@ -504,7 +554,16 @@ export default function RoundDetailPage() {
             </div>
           )}
         </Card>
-      </div>
+        </div>
+      ) : (
+        <RoundApplicantsTab
+          roundId={round.id}
+          roundName={round.name}
+          roundStatus={round.status}
+          refreshTrigger={applicantsRefreshKey}
+          onOpenImportModal={() => setShowImportModal(true)}
+        />
+      )}
 
       {/* Modal: Edit Round Info */}
       <Modal isOpen={showEditModal} onClose={() => setShowEditModal(false)} size="lg">
@@ -785,6 +844,7 @@ export default function RoundDetailPage() {
           onClose={() => setShowImportModal(false)}
           onSuccess={() => {
             void loadData();
+            setApplicantsRefreshKey((k) => k + 1);
           }}
         />
       )}
