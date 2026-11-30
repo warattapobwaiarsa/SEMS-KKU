@@ -51,6 +51,7 @@ import {
   Badge,
 } from '@/components/ui';
 import { CriteriaBuilder } from '@/components/scholarship-types/criteria-builder';
+import { validateSubCriteriaOptions } from '@/components/admin/criteria-options-editor';
 import { QuickCreateScholarshipTypeModal } from '@/components/scholarship-types/quick-create-scholarship-type-modal';
 
 type CriteriaMode = 'DEFAULT' | 'CUSTOM';
@@ -63,6 +64,7 @@ export interface FormFieldErrors {
   customCriteriaName?: string;
   criteriaScoreSum?: string;
   subCriteriaTitles?: string;
+  criteriaOptions?: string;
   file?: string;
   general?: string;
 }
@@ -134,6 +136,7 @@ export default function CreateScholarshipRoundPage() {
       { key: 'customCriteriaName', elementId: 'criteriaName' },
       { key: 'criteriaScoreSum', elementId: 'field-criteriaScore' },
       { key: 'subCriteriaTitles', elementId: 'field-criteriaScore' },
+      { key: 'criteriaOptions', elementId: 'field-criteriaScore' },
       { key: 'file', elementId: 'field-applicantFile' },
     ];
 
@@ -195,6 +198,19 @@ export default function CreateScholarshipRoundPage() {
         setEmptyRowIndices(emptyIndices);
       } else {
         setEmptyRowIndices([]);
+      }
+
+      // Feature 1: ตรวจตัวเลือกคะแนน (dropdown) ด้วยกฎเดียวกับ backend
+      for (const s of customSubCriteria) {
+        if (s.type !== 'SCORED') continue;
+        const optionError = validateSubCriteriaOptions(
+          s.options ?? [],
+          Number(s.maxScore) || 0,
+        );
+        if (optionError) {
+          errors.criteriaOptions = `ข้อ "${s.title.trim() || 'ไม่มีชื่อ'}": ${optionError}`;
+          break;
+        }
       }
     } else {
       setEmptyRowIndices([]);
@@ -924,6 +940,12 @@ export default function CreateScholarshipRoundPage() {
                       <span>{fieldErrors.subCriteriaTitles}</span>
                     </div>
                   )}
+                  {fieldErrors.criteriaOptions && (
+                    <div className="p-3.5 rounded-xl bg-destructive/10 border border-destructive/30 text-destructive text-xs font-semibold flex items-center gap-2 shadow-xs">
+                      <AlertCircle className="w-4 h-4 shrink-0" />
+                      <span>{fieldErrors.criteriaOptions}</span>
+                    </div>
+                  )}
 
                   <CriteriaBuilder
                     scholarshipTypeName={selectedType?.name || 'ทุนการศึกษา'}
@@ -944,6 +966,7 @@ export default function CreateScholarshipRoundPage() {
                       setCustomSubCriteria(items);
                       clearFieldError('criteriaScoreSum');
                       clearFieldError('subCriteriaTitles');
+                      clearFieldError('criteriaOptions');
                       setEmptyRowIndices([]);
                     }}
                   />
