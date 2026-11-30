@@ -9,6 +9,7 @@ import type { ScholarshipRoundDetail } from '@/types/rounds';
 vi.mock('next/navigation', () => ({
   useParams: () => ({ id: '1' }),
   useRouter: () => ({ push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 vi.mock('@/services/rounds.service', () => ({
