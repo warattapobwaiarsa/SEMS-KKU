@@ -1,0 +1,148 @@
+import React from 'react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import RoundDetailPage from './page';
+import * as roundsService from '@/services/rounds.service';
+import * as criteriaService from '@/services/criteria.service';
+import type { ScholarshipRoundDetail } from '@/types/rounds';
+
+vi.mock('next/navigation', () => ({
+  useParams: () => ({ id: '1' }),
+  useRouter: () => ({ push: vi.fn() }),
+}));
+
+vi.mock('@/services/rounds.service', () => ({
+  fetchRoundById: vi.fn(),
+  updateRoundCriteriaOptions: vi.fn(),
+  checkOpenReadiness: vi.fn(),
+  openRound: vi.fn(),
+  checkCloseStatus: vi.fn(),
+  closeRound: vi.fn(),
+  updateRound: vi.fn(),
+  linkRoundCriteria: vi.fn(),
+}));
+
+vi.mock('@/services/criteria.service', () => ({
+  fetchCriteriaList: vi.fn(),
+}));
+
+const buildRound = (
+  status: ScholarshipRoundDetail['status'],
+): ScholarshipRoundDetail => ({
+  id: 1,
+  name: 'รอบทดสอบ',
+  academicYear: 2569,
+  semester: 1,
+  scholarshipTypeId: 1,
+  scholarshipTypeName: 'ทุนทดสอบ',
+  scholarshipType: { id: 1, name: 'ทุนทดสอบ' },
+  status,
+  criteriaId: 5,
+  criteriaName: 'เกณฑ์กลาง',
+  criteriaWillClone: true,
+  criteria: {
+    id: 5,
+    name: 'เกณฑ์กลาง',
+    targetScore: 100,
+    subCriteria: [
+      {
+        id: 10,
+        title: 'ผลการเรียน',
+        type: 'SCORED',
+        maxScore: 10,
+        allowComment: true,
+        options: [{ id: 1, label: 'เดิม', score: 5, sortOrder: 1 }],
+      },
+      {
+        id: 11,
+        title: 'หมายเหตุ',
+        type: 'TEXT',
+        maxScore: null,
+        allowComment: false,
+      },
+    ],
+  },
+  applicantCount: 1,
+  lastInvalidRowsCount: 0,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  openedAt: null,
+  closedAt: null,
+  updatedAt: '2026-01-01T00:00:00.000Z',
+});
+
+describe('RoundDetailPage — score options editor (Feature 1)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(roundsService.fetchRoundById).mockResolvedValue({
+      success: true,
+      statusCode: 200,
+      data: buildRound('DRAFT'),
+    });
+    vi.mocked(criteriaService.fetchCriteriaList).mockResolvedValue({
+      success: true,
+      statusCode: 200,
+      data: [],
+    });
+  });
+
+  it('shows the options editor with the linked criteria options in DRAFT', async () => {
+    render(<RoundDetailPage />);
+
+    expect(
+      await screen.findByText('ตัวเลือกคะแนนแนะนำ (Dropdown)'),
+    ).toBeInTheDocument();
+    // read mapping: existing option from GET /scholarship-rounds/:id
+    expect(screen.getByLabelText('ชื่อตัวเลือกที่ 1')).toHaveValue('เดิม');
+    expect(screen.getByLabelText('คะแนนตัวเลือกที่ 1')).toHaveValue(5);
+  });
+
+  it('hides the options editor when the round is not DRAFT', async () => {
+    vi.mocked(roundsService.fetchRoundById).mockResolvedValue({
+      success: true,
+      statusCode: 200,
+      data: buildRound('OPEN'),
+    });
+
+    render(<RoundDetailPage />);
+
+    await screen.findByText('ผลการเรียน');
+    expect(
+      screen.queryByText('ตัวเลือกคะแนนแนะนำ (Dropdown)'),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'บันทึกตัวเลือกคะแนน' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('sends edited options in the save payload', async () => {
+    vi.mocked(roundsService.updateRoundCriteriaOptions).mockResolvedValue({
+      success: true,
+      statusCode: 200,
+      data: buildRound('DRAFT'),
+    });
+
+    render(<RoundDetailPage />);
+
+    const labelInput = await screen.findByLabelText('ชื่อตัวเลือกที่ 1');
+    fireEvent.change(labelInput, { target: { value: 'แก้ไขแล้ว' } });
+
+    // clone notice appears before saving when the criteria is shared/default
+    expect(
+      screen.getByText(
+        'การแก้ไขนี้จะสร้างเกณฑ์เฉพาะรอบนี้ ไม่กระทบรอบอื่น',
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'บันทึกตัวเลือกคะแนน' }),
+    );
+
+    await waitFor(() => {
+      expect(roundsService.updateRoundCriteriaOptions).toHaveBeenCalledWith(1, {
+        subCriteria: [
+          { id: 10, options: [{ label: 'แก้ไขแล้ว', score: 5 }] },
+        ],
+      });
+    });
+  });
+});
