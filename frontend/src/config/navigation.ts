@@ -18,13 +18,6 @@ export const ADMIN_NAV_ITEMS: NavItemConfig[] = [
     group: "การดำเนินงาน (Operations)",
   },
   {
-    title: "ผู้สมัคร",
-    href: "/admin/applicants",
-    iconName: "UserCheck",
-    description: "นำเข้าข้อมูลผู้สมัครผ่านไฟล์ Excel และดูรายชื่อ",
-    group: "การดำเนินงาน (Operations)",
-  },
-  {
     title: "ผลการประเมิน",
     href: "/admin/evaluation-results",
     iconName: "ListOrdered",
