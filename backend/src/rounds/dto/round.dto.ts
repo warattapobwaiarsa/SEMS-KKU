@@ -7,9 +7,11 @@ import {
   IsOptional,
   IsBoolean,
   ValidateNested,
+  ArrayMinSize,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { CreateCriteriaDto } from '../../criteria/dto/create-criteria.dto';
+import { SubCriteriaOptionDto } from '../../criteria/dto/sub-criteria-option.dto';
 
 export class CreateScholarshipRoundDto {
   @IsString()
@@ -71,6 +73,25 @@ export class LinkCriteriaDto {
   @IsOptional()
   @IsInt()
   criteriaId: number | null;
+}
+
+export class UpdateRoundSubCriteriaOptionsDto {
+  @IsInt()
+  @Min(1)
+  id: number;
+
+  /** undefined = ไม่แก้ไข, [] = ล้างตัวเลือกทั้งหมด, [..] = แทนที่ทั้งชุด */
+  @IsOptional()
+  @ValidateNested({ each: true })
+  @Type(() => SubCriteriaOptionDto)
+  options?: SubCriteriaOptionDto[];
+}
+
+export class UpdateRoundCriteriaOptionsDto {
+  @ValidateNested({ each: true })
+  @Type(() => UpdateRoundSubCriteriaOptionsDto)
+  @ArrayMinSize(1)
+  subCriteria: UpdateRoundSubCriteriaOptionsDto[];
 }
 
 export class CloseRoundDto {
