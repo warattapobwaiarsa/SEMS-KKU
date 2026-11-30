@@ -279,7 +279,7 @@ export function ImportApplicantModal({
                 <span>คำแนะนำและโครงสร้างของไฟล์นำเข้า</span>
               </div>
               <ul className="list-disc list-inside space-y-1 pl-1 text-muted-foreground leading-relaxed">
-                <li>ระบบจะอ่านเฉพาะชีตชื่อ <strong className="text-foreground">&quot;Data&quot;</strong> โดยเริ่มอ่านข้อมูลตั้งแต่แถวที่ 3</li>
+                <li>ระบบจะอ่านข้อมูลจากชีตแรกของไฟล์ (หรือชีตชื่อ <strong className="text-foreground">&quot;Data&quot;</strong> หากมีหลายชีต) โดยรองรับหัวตารางในแถวที่ 1 หรือแถวที่ 2</li>
                 <li><strong className="text-foreground">คอลัมน์บังคับ 11 คอลัมน์:</strong> รหัสนักศึกษา, คำนำหน้า, ชื่อ, สกุล, คณะ, สาขา, ชั้นปี, GPA, โทรศัพท์, อีเมล, เลขบัตรประชาชน (ห้ามเว้นว่าง)</li>
                 <li>รหัสนักศึกษาห้ามซ้ำกันภายในไฟล์เดียวกัน</li>
                 <li>GPA ต้องอยู่ในช่วง 0.00–4.00 และเลขบัตรประชาชนต้องเป็นตัวเลข 13 หลัก</li>
