@@ -274,7 +274,7 @@ export default function RoundEvaluationResultsDetailPage() {
               จัดการรอบทุนนี้
             </Button>
           </Link>
-          <Link href={`/admin/applicants/${roundId}`}>
+          <Link href={`/admin/scholarship-rounds/${roundId}?tab=applicants`}>
             <Button
               type="button"
               variant="secondary"
