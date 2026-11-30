@@ -271,22 +271,6 @@ export function ImportApplicantModal({
                 </div>
               )}
             </div>
-
-            {/* Requirement Notes & Guidelines Card */}
-            <div className="p-4 bg-muted/30 border border-border/70 rounded-2xl space-y-2.5 text-xs text-muted-foreground">
-              <div className="flex items-center gap-2 font-bold text-foreground">
-                <Info className="h-4 w-4 text-primary shrink-0" />
-                <span>คำแนะนำและโครงสร้างของไฟล์นำเข้า</span>
-              </div>
-              <ul className="list-disc list-inside space-y-1 pl-1 text-muted-foreground leading-relaxed">
-                <li>ระบบจะอ่านเฉพาะชีตชื่อ <strong className="text-foreground">&quot;Data&quot;</strong> โดยเริ่มอ่านข้อมูลตั้งแต่แถวที่ 3</li>
-                <li><strong className="text-foreground">คอลัมน์บังคับ 11 คอลัมน์:</strong> รหัสนักศึกษา, คำนำหน้า, ชื่อ, สกุล, คณะ, สาขา, ชั้นปี, GPA, โทรศัพท์, อีเมล, เลขบัตรประชาชน (ห้ามเว้นว่าง)</li>
-                <li>รหัสนักศึกษาห้ามซ้ำกันภายในไฟล์เดียวกัน</li>
-                <li>GPA ต้องอยู่ในช่วง 0.00–4.00 และเลขบัตรประชาชนต้องเป็นตัวเลข 13 หลัก</li>
-                <li>เบอร์โทรศัพท์ 9 หลักที่เลข 0 นำหน้าหาย ระบบจะเติม 0 ให้อัตโนมัติ</li>
-                <li><strong className="text-destructive">คำเตือน:</strong> การนำเข้าจะ <strong className="text-destructive">แทนที่ (Replace)</strong> ข้อมูลผู้สมัครเดิมทั้งหมดของรอบนี้</li>
-              </ul>
-            </div>
           </div>
         ) : (
           /* Step 2: Preview & Validation Results */

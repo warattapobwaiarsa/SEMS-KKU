@@ -28,7 +28,6 @@ import {
   ShieldAlert, 
   X, 
   Pencil, 
-  FileSpreadsheet, 
   Users, 
   Sliders,
 } from 'lucide-react';
@@ -450,17 +449,6 @@ export default function RoundDetailPage() {
 
           {/* Quick Actions Bar */}
           <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-border/60">
-            {round.status === 'DRAFT' && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => setShowImportModal(true)}
-                leftIcon={<FileSpreadsheet className="h-3.5 w-3.5 text-primary" />}
-              >
-                นำเข้าไฟล์ Excel เพิ่มเติม
-              </Button>
-            )}
             <Button
               type="button"
               size="sm"
