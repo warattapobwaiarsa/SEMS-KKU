@@ -9,7 +9,7 @@
 ```text
 06-data/
 ├── README.md                      # สารบัญและพจนานุกรมข้อมูล (เอกสารนี้)
-├── import-data-sample.xlsx        # ไฟล์ Excel ตัวอย่างเฉพาะชีต Data (คลีนแล้ว พร้อมสำหรับทดสอบ Import)
+├── new-import-data-sample.xlsx    # ไฟล์ Excel ตัวอย่าง (หัวตารางแถว 1, ข้อมูลเริ่มแถว 2)
 ├── import-data-sample.csv         # ไฟล์ CSV ตัวอย่าง (UTF-8 with BOM)
 ├── import-data-sample.json        # ข้อมูลตัวอย่างรูปแบบ JSON สำหรับ Backend Mocking / Seed Data
 └── legacy/
@@ -22,7 +22,7 @@
 
 | ไฟล์ | รูปแบบ | วัตถุประสงค์การใช้งาน |
 |---|---|---|
-| [import-data-sample.xlsx](file:///d:/SEMS-KKU/docs/06-data/import-data-sample.xlsx) | Excel (.xlsx) | **ไฟล์หลักสำหรับทดสอบระบบ Import:** มีเฉพาะชีต `Data` มีแถวที่ 1 เป็นเลขลำดับคอลัมน์, แถว 2 เป็นหัวตาราง, แถว 3-7 เป็นข้อมูลตัวอย่าง 5 รายการ, และแถว 8 มีเครื่องหมาย `*` ปิดท้ายตามข้อกำหนด `BR-IMP-18` |
+| [new-import-data-sample.xlsx](file:///d:/SEMS-KKU/docs/06-data/new-import-data-sample.xlsx) | Excel (.xlsx) | **ไฟล์หลักสำหรับทดสอบระบบ Import:** มีหัวตารางที่แถว 1, ข้อมูลตัวอย่าง 5 รายการที่แถว 2-6, แถว 7 ว่าง, และแถว 8 มีเครื่องหมาย `*` ปิดท้ายตามข้อกำหนด `BR-IMP-18` (ระบบรองรับทั้งชีตแรกหรือชีต `Data` และหัวตารางแถว 1 หรือ 2) |
 | [import-data-sample.csv](file:///d:/SEMS-KKU/docs/06-data/import-data-sample.csv) | CSV (.csv) | ไฟล์ข้อความคั่นด้วยจุลภาค (เข้ารหัส UTF-8 with BOM ภาษาไทยไม่เพี้ยนใน Windows Excel) เหมาะสำหรับงาน Database Import ทั่วไป |
 | [import-data-sample.json](file:///d:/SEMS-KKU/docs/06-data/import-data-sample.json) | JSON (.json) | ข้อมูลผู้สมัครตัวอย่าง 5 รายการในรูปแบบ Key-Value Array เหมาะสำหรับใส่ใน Prisma Seed (`seed.ts`), Postman Collection หรือ Unit Tests |
 | `legacy/1.ผู้ช่วยศาสตราจารย์กฤษณรัช  นิติสิริ.xlsx` | Excel (.xlsx) | ไฟล์ต้นฉบับจากกระบวนการเดิม เก็บไว้เพื่ออ้างอิงเกณฑ์และรูปแบบดั้งเดิม |
