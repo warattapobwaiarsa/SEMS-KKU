@@ -118,27 +118,8 @@ export class ExcelParserService {
       });
     }
 
-    let worksheet = workbook.getWorksheet('Data');
-    if (!worksheet) {
-      const targetSheet = workbook.worksheets.find(
-        (ws) => ws.name.trim().toLowerCase() === 'data',
-      );
-      if (targetSheet) {
-        worksheet = targetSheet;
-      }
-    }
-
-    if (!worksheet) {
-      throw new BusinessException({
-        errorCode: 'EXCEL_MISSING_SHEET_OR_COLUMNS',
-        statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
-        message: 'ไม่พบชีตชื่อ "Data" ในไฟล์ Excel (BR-IMP-18)',
-        params: { columns: ['ชีต Data'] },
-      });
-    }
-
-    const headerRow = worksheet.getRow(2);
-    const colIndexMap = this.mapHeaderColumns(headerRow);
+    const worksheet = this.resolveWorksheet(workbook);
+    const { headerRowIndex, colIndexMap } = this.detectHeaderRow(worksheet);
 
     const missingColumns: string[] = [];
     for (const col of MANDATORY_COLUMNS) {
@@ -166,7 +147,7 @@ export class ExcelParserService {
     }[] = [];
 
     const rowCount = worksheet.rowCount;
-    for (let r = 3; r <= rowCount; r++) {
+    for (let r = headerRowIndex + 1; r <= rowCount; r++) {
       const row = worksheet.getRow(r);
 
       if (this.isEndingStarRow(row)) {
@@ -230,6 +211,71 @@ export class ExcelParserService {
       validApplicants,
       invalidRowsDetails,
     };
+  }
+
+  /**
+   * Resolves the target worksheet by preferring a sheet named "Data" (case-insensitive)
+   * and falling back to the first worksheet when "Data" is absent.
+   */
+  private resolveWorksheet(workbook: ExcelJS.Workbook): ExcelJS.Worksheet {
+    let worksheet = workbook.getWorksheet('Data');
+    if (!worksheet) {
+      worksheet = workbook.worksheets.find(
+        (ws) => ws.name.trim().toLowerCase() === 'data',
+      );
+    }
+
+    if (!worksheet && workbook.worksheets.length > 0) {
+      worksheet = workbook.worksheets[0];
+    }
+
+    if (!worksheet) {
+      throw new BusinessException({
+        errorCode: 'EXCEL_MISSING_SHEET_OR_COLUMNS',
+        statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+        message: 'ไม่พบชีตข้อมูลในไฟล์ Excel ',
+        params: { columns: ['ชีตข้อมูล'] },
+      });
+    }
+
+    return worksheet;
+  }
+
+  /**
+   * Detects whether the header row is on row 1 (real export) or row 2 (legacy template)
+   * by matching mandatory columns.
+   */
+  private detectHeaderRow(worksheet: ExcelJS.Worksheet): {
+    headerRowIndex: number;
+    colIndexMap: Map<string, number>;
+  } {
+    const candidateRows = [1, 2];
+    let bestMatchCount = -1;
+    let bestResult = {
+      headerRowIndex: 1,
+      colIndexMap: new Map<string, number>(),
+    };
+
+    for (const rowIndex of candidateRows) {
+      const colIndexMap = this.mapHeaderColumns(worksheet.getRow(rowIndex));
+      let matchedCount = 0;
+      for (const col of MANDATORY_COLUMNS) {
+        if (colIndexMap.has(col)) {
+          matchedCount++;
+        }
+      }
+
+      if (matchedCount === MANDATORY_COLUMNS.length) {
+        return { headerRowIndex: rowIndex, colIndexMap };
+      }
+
+      if (matchedCount > bestMatchCount) {
+        bestMatchCount = matchedCount;
+        bestResult = { headerRowIndex: rowIndex, colIndexMap };
+      }
+    }
+
+    return bestResult;
   }
 
   private isEndingStarRow(row: ExcelJS.Row): boolean {
