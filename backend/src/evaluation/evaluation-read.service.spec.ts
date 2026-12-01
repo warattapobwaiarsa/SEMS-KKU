@@ -651,6 +651,7 @@ describe('EvaluationReadService', () => {
         applicantId: 1,
         status: null,
         isLocked: false,
+        canEdit: false,
         totalScore: null,
         submittedAt: null,
         updatedAt: null,
@@ -709,6 +710,83 @@ describe('EvaluationReadService', () => {
       // จำนวน query คงที่ต่อคำขอ (2 ครั้ง) ไม่ขึ้นกับจำนวนเกณฑ์ย่อย -> ไม่มี N+1
       expect(applicantFindUniqueMock).toHaveBeenCalledTimes(2);
       expect(evaluationFindUniqueMock).toHaveBeenCalledTimes(2);
+    });
+
+    // Step 10.4 — canEdit: SUBMITTED + รอบ OPEN + บัญชียังไม่หมดอายุ
+    // ⚠️ Spec deviation: FR-EVL-12 / BR-EVL-09 / BR-EVL-14 (ฝั่ง Evaluator)
+    describe('canEdit (Step 10.4)', () => {
+      const EXPIRED_AT = new Date('2020-01-01T00:00:00.000Z');
+
+      it('SUBMITTED + OPEN + ยังไม่หมดอายุ -> canEdit = true', async () => {
+        applicantFindUniqueMock.mockResolvedValue(
+          createApplicantFormRow(RoundStatus.OPEN),
+        );
+        evaluationFindUniqueMock.mockImplementation(fakeEvaluationTable);
+
+        const result = await service.getMyEvaluation(
+          1,
+          createMockUser({ id: 3 }),
+        );
+
+        expect(result.status).toBe('SUBMITTED');
+        expect(result.canEdit).toBe(true);
+      });
+
+      it('SUBMITTED + CLOSED -> canEdit = false', async () => {
+        applicantFindUniqueMock.mockResolvedValue(
+          createApplicantFormRow(RoundStatus.CLOSED),
+        );
+        evaluationFindUniqueMock.mockImplementation(fakeEvaluationTable);
+
+        const result = await service.getMyEvaluation(
+          1,
+          createMockUser({ id: 3 }),
+        );
+
+        expect(result.canEdit).toBe(false);
+      });
+
+      it('DRAFT + OPEN -> canEdit = false (Draft ใช้ PUT ตามเดิม)', async () => {
+        applicantFindUniqueMock.mockResolvedValue(
+          createApplicantFormRow(RoundStatus.OPEN),
+        );
+        evaluationFindUniqueMock.mockImplementation(fakeEvaluationTable);
+
+        const result = await service.getMyEvaluation(
+          1,
+          createMockUser({ id: 2 }),
+        );
+
+        expect(result.status).toBe('DRAFT');
+        expect(result.canEdit).toBe(false);
+      });
+
+      it('SUBMITTED + OPEN + บัญชีหมดอายุ -> canEdit = false', async () => {
+        applicantFindUniqueMock.mockResolvedValue(
+          createApplicantFormRow(RoundStatus.OPEN),
+        );
+        evaluationFindUniqueMock.mockImplementation(fakeEvaluationTable);
+
+        const result = await service.getMyEvaluation(
+          1,
+          createMockUser({ id: 3, expiresAt: EXPIRED_AT }),
+        );
+
+        expect(result.canEdit).toBe(false);
+      });
+
+      it('ยังไม่มีแถว -> canEdit = false และยังใช้จำนวน query คงที่', async () => {
+        applicantFindUniqueMock.mockResolvedValue(
+          createApplicantFormRow(RoundStatus.OPEN),
+        );
+        evaluationFindUniqueMock.mockResolvedValue(null);
+
+        const result = await service.getMyEvaluation(1, createMockUser({}));
+
+        expect(result.canEdit).toBe(false);
+        expect(applicantFindUniqueMock).toHaveBeenCalledTimes(1);
+        expect(evaluationFindUniqueMock).toHaveBeenCalledTimes(1);
+      });
     });
 
     // =======================================================================

@@ -28,7 +28,7 @@ const EVALUATOR_B_ID = 3;
 const INACTIVE_ID = 4;
 const UNKNOWN_ID = 999;
 
-type HttpMethod = 'get' | 'post' | 'put';
+type HttpMethod = 'get' | 'post' | 'put' | 'patch';
 
 // ค่าลับที่ปูไว้ใน fake — ห้ามปรากฏใน JSON ของอีกฝ่ายเด็ดขาด
 const A_SECRETS = ['A-COMMENT-SECRET', 'A-SUBMITTED-SECRET'];
@@ -116,7 +116,9 @@ function call(
       ? base.get(API + path)
       : method === 'post'
         ? base.post(API + path)
-        : base.put(API + path);
+        : method === 'put'
+          ? base.put(API + path)
+          : base.patch(API + path);
   if (options.userId !== undefined) {
     req.set('X-User-Id', String(options.userId));
   }
@@ -224,6 +226,8 @@ const EVALUATOR_ONLY_MUTATING_ENDPOINTS: Array<{
 }> = [
   { method: 'put', path: '/applicants/1/my-evaluation', body: VALID_BODY },
   { method: 'post', path: '/applicants/1/my-evaluation/submit', body: {} },
+  // Step 10.4: PATCH แก้ผลที่ Submit แล้ว อยู่ภายใต้ guard เดียวกัน
+  { method: 'patch', path: '/applicants/1/my-evaluation', body: VALID_BODY },
 ];
 
 // ---------------------------------------------------------------------------
@@ -949,6 +953,98 @@ describe('Evaluation API (e2e) — privacy & peer-blind', () => {
       ).expect(409);
       expectErrorShape(submitAgainRes, 409, 'ALREADY_EVALUATED');
       expect(fake.data.evaluations).toHaveLength(1); // ไม่มีแถวเพิ่ม
+    });
+  });
+
+  // =========================================================================
+  // Step 10.4 — PATCH แก้ผลที่ Submit แล้ว (spec deviation: FR-EVL-12 / BR-EVL-09)
+  // =========================================================================
+  describe('PATCH my-evaluation — แก้ผลหลัง Submit', () => {
+    it('PATCH สำเร็จ: คง SUBMITTED + submittedAt, คะแนนรวมใหม่, audit EVALUATION_UPDATE 1 แถว', async () => {
+      seedPeerData(fake);
+      const before = fake.data.evaluations.find(
+        (row) =>
+          row['evaluatorId'] === EVALUATOR_A_ID && row['applicantId'] === 2,
+      );
+      const submittedAtBefore = before?.['submittedAt'];
+
+      const res = await call(app, 'patch', '/applicants/2/my-evaluation', {
+        userId: EVALUATOR_A_ID,
+        body: {
+          items: [
+            { subCriteriaId: 1, score: 30 },
+            { subCriteriaId: 2, score: 30 },
+            { subCriteriaId: 3, score: 30 },
+          ],
+        },
+      }).expect(200);
+
+      const body = bodyOf<MyEvalBody & { data: { canEdit?: boolean } }>(res);
+      expect(body.data.status).toBe('SUBMITTED');
+      expect(body.data.totalScore).toBe(90);
+      expect(body.data.submittedAt).toBe(
+        (submittedAtBefore as Date).toISOString(),
+      );
+      // GET/แก้ไขได้อีกในรอบ OPEN
+      expect(body.data.canEdit).toBe(true);
+
+      // audit 1 แถว action EVALUATION_UPDATE [BR-PDP-02]
+      expect(fake.data.auditLogs).toHaveLength(1);
+      expect(fake.data.auditLogs[0]['action']).toBe('EVALUATION_UPDATE');
+
+      // PUT ยังคง 409 ALREADY_EVALUATED (path auto-save ยังกันตามเดิม)
+      const putRes = await call(app, 'put', '/applicants/2/my-evaluation', {
+        userId: EVALUATOR_A_ID,
+        body: { items: [{ subCriteriaId: 1, score: 5 }] },
+      }).expect(409);
+      expectErrorShape(putRes, 409, 'ALREADY_EVALUATED');
+    });
+
+    it('PATCH payload เดิม = no-op: ไม่เพิ่ม audit และคะแนนเท่าเดิม', async () => {
+      seedPeerData(fake);
+
+      const res = await call(app, 'patch', '/applicants/2/my-evaluation', {
+        userId: EVALUATOR_A_ID,
+        body: {
+          items: [
+            { subCriteriaId: 1, score: 40 },
+            { subCriteriaId: 2, score: 30 },
+            { subCriteriaId: 3, score: 30 },
+          ],
+        },
+      }).expect(200);
+
+      expect(bodyOf<MyEvalBody>(res).data.totalScore).toBe(100);
+      expect(fake.data.auditLogs).toHaveLength(0);
+    });
+
+    it('ผู้ประเมินคนอื่น PATCH ผลของ A -> 404 (peer-blind) [BR-SCR-01]', async () => {
+      seedPeerData(fake);
+
+      const res = await call(app, 'patch', '/applicants/2/my-evaluation', {
+        userId: EVALUATOR_B_ID,
+        body: { items: [{ subCriteriaId: 1, score: 1 }] },
+      }).expect(404);
+      expectErrorShape(res, 404, 'NOT_FOUND');
+      expect(fake.data.auditLogs).toHaveLength(0);
+    });
+
+    it('PATCH ผลที่เป็น Draft -> 409 EVALUATION_NOT_SUBMITTED', async () => {
+      seedPeerData(fake);
+
+      const res = await call(app, 'patch', '/applicants/1/my-evaluation', {
+        userId: EVALUATOR_A_ID,
+        body: { items: [{ subCriteriaId: 1, score: 20 }] },
+      }).expect(409);
+      expectErrorShape(res, 409, 'EVALUATION_NOT_SUBMITTED');
+    });
+
+    it('PATCH ขณะรอบ CLOSED -> 409 ROUND_CLOSED', async () => {
+      const res = await call(app, 'patch', '/applicants/4/my-evaluation', {
+        userId: EVALUATOR_B_ID,
+        body: { items: [{ subCriteriaId: 1, score: 1 }] },
+      }).expect(409);
+      expectErrorShape(res, 409, 'ROUND_CLOSED');
     });
   });
 

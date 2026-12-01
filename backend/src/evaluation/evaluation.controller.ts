@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
   Put,
   Req,
@@ -69,6 +70,27 @@ export class EvaluationController {
     // MockAuthGuard แนบ user ไว้แล้วเสมอเมื่อมาถึงตรงนี้
     const evaluatorUser = request.user!;
     return this.evaluationWriteService.saveMyEvaluation(
+      applicantId,
+      evaluatorUser,
+      body,
+    );
+  }
+
+  /**
+   * PATCH /api/v1/applicants/:applicantId/my-evaluation
+   * แก้ไขผลการประเมินที่ Submit แล้วของ "ตัวเอง" ขณะรอบยัง OPEN
+   * body เดียวกับ PUT (SaveMyEvaluationDto)
+   * ⚠️ Spec deviation: FR-EVL-12 / BR-EVL-09 / BR-EVL-14 (Evaluator) — ดู report.md
+   */
+  @Patch('applicants/:applicantId/my-evaluation')
+  editMyEvaluation(
+    @Param('applicantId', ParseIntPipe) applicantId: number,
+    @Body() body: SaveMyEvaluationDto,
+    @Req() request: RequestWithUser,
+  ): Promise<MyEvaluationView> {
+    // MockAuthGuard แนบ user ไว้แล้วเสมอเมื่อมาถึงตรงนี้
+    const evaluatorUser = request.user!;
+    return this.evaluationWriteService.editSubmittedEvaluation(
       applicantId,
       evaluatorUser,
       body,
