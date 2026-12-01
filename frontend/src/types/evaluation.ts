@@ -225,6 +225,12 @@ export interface MyEvaluationView {
   status: EvaluationStatusValue | null;
   /** true = Draft ในรอบที่ปิดแล้ว -> อ่านอย่างเดียว */
   isLocked: boolean;
+  /**
+   * true = แก้ไขผลที่ Submit แล้วได้ (Step 10.4)
+   * ⚠️ Spec deviation: FR-EVL-12 / BR-EVL-09 / BR-EVL-14 เดิมห้ามแก้หลัง Submit
+   *  backend คืนค่าเมื่อ status = SUBMITTED + รอบ OPEN + บัญชียังไม่หมดอายุ
+   */
+  canEdit: boolean;
   totalScore: number | null;
   submittedAt: string | null;
   updatedAt: string | null;
