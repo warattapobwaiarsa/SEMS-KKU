@@ -49,7 +49,7 @@ describe('evaluator-score-form (preset dropdown + free score)', () => {
     };
 
     expect(validateScores(values, [itemWithOptions()], true)[1]).toBe(
-      'กรุณากรอกคะแนนในข้อนี้ (เต็ม 10 คะแนน)',
+      'กรุณาเลือกคะแนนในข้อนี้ (เต็ม 10 คะแนน)',
     );
     expect(validateScores(values, [itemWithOptions()], false)).toEqual({});
   });
