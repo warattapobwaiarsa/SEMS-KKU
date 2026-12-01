@@ -16,6 +16,7 @@ describe('RoundsController', () => {
     create: jest.fn(),
     update: jest.fn(),
     linkCriteria: jest.fn(),
+    updateCriteriaOptions: jest.fn(),
     checkOpenReadiness: jest.fn(),
     openRound: jest.fn(),
     checkCloseStatus: jest.fn(),
@@ -176,6 +177,29 @@ describe('RoundsController', () => {
       const result = await controller.linkCriteria(1, dto);
 
       expect(mockRoundsService.linkCriteria).toHaveBeenCalledWith(1, dto);
+      expect(result).toBe(mockResult);
+    });
+  });
+
+  describe('updateCriteriaOptions', () => {
+    it('should delegate to roundsService.updateCriteriaOptions with id, dto and actorId', async () => {
+      const dto = {
+        subCriteria: [{ id: 10, options: [{ label: 'ดี', score: 9 }] }],
+      };
+      const mockResult = { id: 1, criteriaId: 5 };
+      mockRoundsService.updateCriteriaOptions.mockResolvedValueOnce(mockResult);
+
+      const result = await controller.updateCriteriaOptions(
+        1,
+        dto,
+        mockRequest('ADMIN'),
+      );
+
+      expect(mockRoundsService.updateCriteriaOptions).toHaveBeenCalledWith(
+        1,
+        dto,
+        undefined,
+      );
       expect(result).toBe(mockResult);
     });
   });

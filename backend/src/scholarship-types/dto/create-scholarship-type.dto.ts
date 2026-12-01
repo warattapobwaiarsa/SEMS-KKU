@@ -10,6 +10,7 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { SubCriteriaType } from '@prisma/client';
+import { SubCriteriaOptionDto } from '../../criteria/dto/sub-criteria-option.dto';
 
 export class NestedSubCriteriaDto {
   @IsOptional()
@@ -36,6 +37,12 @@ export class NestedSubCriteriaDto {
   @IsOptional()
   @IsBoolean()
   allowComment?: boolean = false;
+
+  /** ตัวเลือกคะแนน (feature 1) — ต้องคงไว้เมื่อคัดลอกเกณฑ์ของประเภททุน */
+  @IsOptional()
+  @ValidateNested({ each: true })
+  @Type(() => SubCriteriaOptionDto)
+  options?: SubCriteriaOptionDto[];
 }
 
 export class NestedCriteriaDto {

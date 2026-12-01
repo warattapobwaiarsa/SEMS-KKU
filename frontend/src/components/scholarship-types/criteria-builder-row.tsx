@@ -3,6 +3,7 @@
 import React from 'react';
 import { Trash2, GripVertical, Award, FileText, MessageSquare, AlertCircle } from 'lucide-react';
 import { NestedSubCriteriaItem } from '@/types/scholarship-type';
+import { CriteriaOptionsEditor } from '@/components/admin/criteria-options-editor';
 
 interface CriteriaBuilderRowProps {
   index: number;
@@ -101,6 +102,8 @@ export function CriteriaBuilderRow({
                     type: newType,
                     maxScore: newType === 'SCORED' ? (item.maxScore || 10) : null,
                     allowComment: newType === 'SCORED' ? Boolean(item.allowComment) : false,
+                    // TEXT ห้ามมีตัวเลือกคะแนน (backend: OPTIONS_ONLY_ON_SCORED)
+                    options: newType === 'SCORED' ? item.options : undefined,
                   });
                 }}
                 className="text-xs bg-background border border-border rounded-lg px-2.5 py-1 text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
@@ -196,6 +199,15 @@ export function CriteriaBuilderRow({
                 <span>เปิดให้กรรมการบันทึกความคิดเห็นหรือคำแนะนำเพิ่มเติมในหัวข้อนี้</span>
               </label>
             </div>
+          )}
+
+          {/* Feature 1: ตัวเลือกคะแนน (dropdown) เฉพาะเกณฑ์ย่อยแบบมีคะแนน */}
+          {isScored && (
+            <CriteriaOptionsEditor
+              options={item.options ?? []}
+              maxScore={Number(item.maxScore) || 0}
+              onChange={(next) => onChange({ ...item, options: next })}
+            />
           )}
         </div>
       </div>

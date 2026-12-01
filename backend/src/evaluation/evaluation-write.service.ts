@@ -20,6 +20,14 @@ import {
 import { sumScoredTotal } from './score-total';
 
 /** เกณฑ์ย่อยของรอบที่โหลดมาเพื่อใช้ตรวจ body และสร้าง response */
+interface SubCriteriaOptionRow {
+  id: number;
+  label: string;
+  score: number;
+  sortOrder: number;
+}
+
+/** เกณฑ์ย่อยของรอบที่โหลดมาเพื่อใช้ตรวจ body และสร้าง response */
 interface SubCriteriaRow {
   id: number;
   title: string;
@@ -27,6 +35,8 @@ interface SubCriteriaRow {
   maxScore: number | null;
   allowComment: boolean;
   sortOrder: number;
+  /** ตัวเลือกคะแนน (feature 1) — [] เมื่อไม่มีตัวเลือก */
+  options: SubCriteriaOptionRow[];
 }
 
 /** ค่าที่บันทึกไว้แล้วใน evaluation_items */
@@ -35,6 +45,18 @@ interface StoredItemRow {
   score: number | null;
   comment: string | null;
   textValue: string | null;
+  optionId: number | null;
+}
+
+/**
+ * ค่าคะแนน/ตัวเลือกที่ server จะบันทึกของเกณฑ์ย่อยที่มีตัวเลือก (feature 1)
+ * - score คือค่าที่ client ส่งมา (authoritative) หรือค่าที่ derive จาก option
+ *   เมื่อ client ส่งมาเฉพาะ optionId
+ * - optionId = id ของ option เมื่อคะแนนตรงกับ option นั้นเท่านั้น ไม่งั้น null
+ */
+interface DerivedOptionValue {
+  score: number | null;
+  optionId: number | null;
 }
 
 /** แถว evaluations ที่ใช้สร้าง response */
@@ -116,6 +138,16 @@ export class EvaluationWriteService {
                     maxScore: true,
                     allowComment: true,
                     sortOrder: true,
+                    // ตัวเลือกคะแนน (feature 1) — nested select ไม่มี N+1
+                    options: {
+                      orderBy: { sortOrder: 'asc' },
+                      select: {
+                        id: true,
+                        label: true,
+                        score: true,
+                        sortOrder: true,
+                      },
+                    },
                   },
                 },
               },
@@ -152,6 +184,7 @@ export class EvaluationWriteService {
             score: true,
             comment: true,
             textValue: true,
+            optionId: true,
           },
         },
       },
@@ -181,16 +214,25 @@ export class EvaluationWriteService {
     }
 
     // 6) ตรวจค่า items ทุกข้อก่อนเขียนอะไรทั้งนั้น (all-or-nothing)
-    this.validateItems(dto.items, subCriteriaList);
+    //    คืนค่าที่ derive จาก option (feature 1) ไว้ใช้ตอนเขียน/ตอบกลับ
+    const derivedOptions = this.validateItems(dto.items, subCriteriaList);
 
     // 7) No-op: payload ตรงกับ DB ทุกฟิลด์ -> ตอบ 200 โดยไม่เขียน DB
     //    และไม่ขยับ updatedAt (ตาม spec Module 6; ตรงกับ BR-EVL-06 ที่เรียกซ้ำได้)
-    if (existing !== null && !this.hasChanges(existing.items, dto.items)) {
+    if (
+      existing !== null &&
+      !this.hasChanges(existing.items, dto.items, derivedOptions)
+    ) {
       return this.buildView(
         applicantId,
         existing,
         subCriteriaList,
-        this.mergeItems(subCriteriaList, existing.items, dto.items),
+        this.mergeItems(
+          subCriteriaList,
+          existing.items,
+          dto.items,
+          derivedOptions,
+        ),
         roundStatus,
       );
     }
@@ -220,9 +262,16 @@ export class EvaluationWriteService {
           score?: number | null;
           comment?: string | null;
           textValue?: string | null;
+          optionId?: number | null;
         } = {};
-        // ฟิลด์ที่ "ไม่ได้ส่ง" (undefined) ห้ามแตะ ส่วน null = ล้างค่า
-        if (item.score !== undefined) {
+        // เกณฑ์ย่อยที่มีตัวเลือก: ใช้ score ที่ client ส่ง (หรือค่าที่ derive จาก optionId)
+        // พร้อม optionId ที่ตรงกับคะแนนเท่านั้น [BR-EVL-03]
+        const derived = derivedOptions.get(item.subCriteriaId);
+        if (derived !== undefined) {
+          updateData.score = derived.score;
+          updateData.optionId = derived.optionId;
+        } else if (item.score !== undefined) {
+          // ฟิลด์ที่ "ไม่ได้ส่ง" (undefined) ห้ามแตะ ส่วน null = ล้างค่า
           updateData.score = item.score ?? null; // null ไม่ใช่ 0 [BR-EVL-07]
         }
         if (item.comment !== undefined) {
@@ -249,6 +298,7 @@ export class EvaluationWriteService {
             score: updateData.score ?? null,
             comment: updateData.comment ?? null,
             textValue: updateData.textValue ?? null,
+            optionId: updateData.optionId ?? null,
           },
           update: updateData,
         });
@@ -263,7 +313,7 @@ export class EvaluationWriteService {
       applicantId,
       evaluation,
       subCriteriaList,
-      this.mergeItems(subCriteriaList, storedItems, dto.items),
+      this.mergeItems(subCriteriaList, storedItems, dto.items, derivedOptions),
       roundStatus,
     );
   }
@@ -314,6 +364,16 @@ export class EvaluationWriteService {
                   maxScore: true,
                   allowComment: true,
                   sortOrder: true,
+                  // ตัวเลือกคะแนน (feature 1) — nested select ไม่มี N+1
+                  options: {
+                    orderBy: { sortOrder: 'asc' },
+                    select: {
+                      id: true,
+                      label: true,
+                      score: true,
+                      sortOrder: true,
+                    },
+                  },
                 },
               },
             },
@@ -342,6 +402,7 @@ export class EvaluationWriteService {
               score: true,
               comment: true,
               textValue: true,
+              optionId: true,
             },
           },
         },
@@ -442,14 +503,18 @@ export class EvaluationWriteService {
    * ตรวจค่า items ทุกข้อก่อนเขียนข้อมูล (โยนข้อแรกที่เจอ)
    * กรณีที่ spec ไม่มี errorCode กำกับใช้ 400 BAD_REQUEST + params.messages
    * ตามแนวทางเดียวกับ ValidationPipe ใน Step 2
+   *
+   * @returns map subCriteriaId -> ค่า score/optionId ที่ server คำนวณจาก option
+   *   ที่เลือก (feature 1) — ข้อที่ไม่มีตัวเลือกจะไม่อยู่ใน map (พฤติกรรมเดิม)
    */
   private validateItems(
     items: EvaluationItemScoreDto[],
     subCriteriaList: SubCriteriaRow[],
-  ): void {
+  ): Map<number, DerivedOptionValue> {
     const subCriteriaById = new Map(
       subCriteriaList.map((subCriteria) => [subCriteria.id, subCriteria]),
     );
+    const derivedById = new Map<number, DerivedOptionValue>();
 
     for (const item of items) {
       // (ก) id ที่ไม่อยู่ในเกณฑ์ของรอบนี้ -> 400 (spec ไม่มีรหัสเฉพาะ)
@@ -482,8 +547,10 @@ export class EvaluationWriteService {
         });
       }
 
-      // (ง) score ต้องเป็นจำนวนเต็ม 0 ถึง maxScore ไม่งั้น 422 SCORE_OUT_OF_RANGE
-      //     ครอบคลุมค่าติดลบ ทศนิยม ไม่ใช่ตัวเลข และค่าเกินคะแนนเต็ม [FR-EVL-05] [BR-EVL-03] (MSG-15)
+      // (ง) score ที่ client ส่งมาเป็นค่าที่ใช้บันทึกจริง (authoritative) [BR-EVL-03]
+      //     ต้องเป็นจำนวนเต็ม 0 ถึง maxScore ไม่งั้น 422 SCORE_OUT_OF_RANGE
+      //     ครอบคลุมค่าติดลบ ทศนิยม ไม่ใช่ตัวเลข และค่าเกินคะแนนเต็ม (MSG-15)
+      //     ตรวจทุกข้อ SCORED ไม่ว่าจะมีตัวเลือกหรือไม่
       if (
         item.score !== undefined &&
         item.score !== null &&
@@ -505,6 +572,60 @@ export class EvaluationWriteService {
         }
       }
 
+      // (จ) เกณฑ์ย่อยที่มีตัวเลือก (feature 1): ตัวเลือกเป็น preset ของช่องคะแนน
+      //     ไม่ใช่ตัวกำหนดคะแนนเพียงอย่างเดียว — score จาก client ยังเป็นค่าหลัก
+      //     - optionId ที่ส่งมา (ไม่ null) ต้องเป็นของเกณฑ์ย่อยนี้ ไม่งั้น 422 OPTION_MISMATCH
+      //     - ส่ง score: บันทึกตามที่ส่ง; เก็บ optionId เฉพาะเมื่อ score ตรงกับ option นั้น
+      //     - ไม่ส่ง score แต่ส่ง optionId: derive score จาก option (รองรับ frontend เดิม)
+      //     - optionId: null = ล้างคำตอบ (score เป็น null คู่กัน)
+      //     - ไม่ส่งทั้งคู่ (เช่นส่งเฉพาะ comment) -> ไม่แตะคะแนน
+      //     - ส่ง score โดยไม่ส่ง optionId: เก็บ optionId ก็ต่อเมื่อมี option ที่คะแนน
+      //       ตรงกันเพียงตัวเดียว (หลายตัวเลือกคะแนนเท่ากัน = กำกวม -> null)
+      //     ข้อที่ไม่มีตัวเลือก: ฟิลด์ optionId ถูกเพิกเฉย (ไม่เข้าบล็อกนี้)
+      const options = subCriteria.options;
+      if (options.length > 0 && subCriteria.type === SubCriteriaType.SCORED) {
+        let hintedOption: SubCriteriaOptionRow | undefined;
+        if (item.optionId !== undefined && item.optionId !== null) {
+          hintedOption = options.find((row) => row.id === item.optionId);
+          if (hintedOption === undefined) {
+            throw new AppException(
+              'OPTION_MISMATCH',
+              HttpStatus.UNPROCESSABLE_ENTITY,
+              { subCriteriaId: item.subCriteriaId, optionId: item.optionId },
+            );
+          }
+        }
+
+        let resolved: DerivedOptionValue | undefined;
+        if (item.score !== undefined) {
+          // score มาก่อนเสมอ: null = ล้างคำตอบ, ตัวเลข = บันทึกตามที่ส่ง
+          if (item.score === null) {
+            resolved = { score: null, optionId: null };
+          } else {
+            let optionId: number | null = null;
+            if (hintedOption !== undefined) {
+              // ส่ง optionId มาด้วย: เก็บเฉพาะเมื่อคะแนนตรงกับตัวเลือกนั้น
+              optionId =
+                hintedOption.score === item.score ? hintedOption.id : null;
+            } else if (item.optionId === undefined) {
+              const matches = options.filter((row) => row.score === item.score);
+              optionId = matches.length === 1 ? matches[0].id : null;
+            }
+            resolved = { score: item.score, optionId };
+          }
+        } else if (item.optionId !== undefined) {
+          // ไม่ส่ง score: optionId เป็นตัวกำหนดคะแนน (เข้ากันได้กับ frontend เดิม)
+          // optionId: null -> hintedOption เป็น undefined -> ล้างคำตอบ
+          resolved =
+            hintedOption === undefined
+              ? { score: null, optionId: null }
+              : { score: hintedOption.score, optionId: hintedOption.id };
+        }
+        if (resolved !== undefined) {
+          derivedById.set(item.subCriteriaId, resolved);
+        }
+      }
+
       // (จ) ห้ามส่ง textValue ไปที่เกณฑ์ย่อยแบบ SCORED [FR-EVL-06]
       if (
         item.textValue !== undefined &&
@@ -518,15 +639,20 @@ export class EvaluationWriteService {
         });
       }
     }
+
+    return derivedById;
   }
 
   /**
    * ตรวจว่า payload มีฟิลด์ไหนเปลี่ยนจากที่บันทึกไว้หรือไม่
    * ฟิลด์ที่ "ไม่ได้ส่งมา" ถือว่าไม่เปลี่ยน (ส่งเฉพาะส่วนที่แก้ก็ได้)
+   * ข้อที่มีตัวเลือกเทียบ "ค่าที่จะบันทึก" (score + optionId ที่ตรงกับคะแนน)
+   * ซึ่ง derive มาจาก score/optionId ที่ client ส่งมาแล้ว
    */
   private hasChanges(
     storedItems: StoredItemRow[],
     items: EvaluationItemScoreDto[],
+    derivedById: Map<number, DerivedOptionValue>,
   ): boolean {
     const storedById = new Map(
       storedItems.map((item) => [item.subCriteriaId, item]),
@@ -538,7 +664,18 @@ export class EvaluationWriteService {
       const currentComment = stored?.comment ?? null;
       const currentTextValue = stored?.textValue ?? null;
 
-      if (item.score !== undefined && (item.score ?? null) !== currentScore) {
+      const derived = derivedById.get(item.subCriteriaId);
+      if (derived !== undefined) {
+        if (
+          derived.score !== currentScore ||
+          (derived.optionId ?? null) !== (stored?.optionId ?? null)
+        ) {
+          return true;
+        }
+      } else if (
+        item.score !== undefined &&
+        (item.score ?? null) !== currentScore
+      ) {
         return true;
       }
       if (
@@ -560,11 +697,13 @@ export class EvaluationWriteService {
   /**
    * รวมค่าที่บันทึกไว้เดิมกับค่าใน payload เพื่อสร้าง response
    * ข้อที่ไม่ได้ส่งมาคงค่าเดิม ข้อที่ส่งมาใช้ค่าใหม่ (รายการซ้ำ รายการหลังชนะ)
+   * ข้อที่มีตัวเลือกใช้ค่าที่จะบันทึกจริง (score + optionId ที่ตรงกัน)
    */
   private mergeItems(
     subCriteriaList: SubCriteriaRow[],
     storedItems: StoredItemRow[],
     items: EvaluationItemScoreDto[],
+    derivedById: Map<number, DerivedOptionValue>,
   ): StoredItemRow[] {
     const storedById = new Map(
       storedItems.map((item) => [item.subCriteriaId, item]),
@@ -579,9 +718,26 @@ export class EvaluationWriteService {
         score: stored?.score ?? null,
         comment: stored?.comment ?? null,
         textValue: stored?.textValue ?? null,
+        optionId: stored?.optionId ?? null,
       };
       if (sent === undefined) {
         return merged;
+      }
+      const derived = derivedById.get(subCriteria.id);
+      if (derived !== undefined) {
+        return {
+          subCriteriaId: subCriteria.id,
+          score: derived.score,
+          optionId: derived.optionId,
+          comment:
+            sent.comment === undefined
+              ? merged.comment
+              : normalizeText(sent.comment),
+          textValue:
+            sent.textValue === undefined
+              ? merged.textValue
+              : normalizeText(sent.textValue),
+        };
       }
       return {
         subCriteriaId: subCriteria.id,
@@ -594,6 +750,7 @@ export class EvaluationWriteService {
           sent.textValue === undefined
             ? merged.textValue
             : normalizeText(sent.textValue),
+        optionId: merged.optionId,
       };
     });
   }
@@ -619,6 +776,7 @@ export class EvaluationWriteService {
         maxScore: subCriteria.maxScore,
         allowComment: subCriteria.allowComment,
         sortOrder: subCriteria.sortOrder,
+        options: subCriteria.options,
       };
       return {
         subCriteriaId: subCriteria.id,
@@ -626,6 +784,7 @@ export class EvaluationWriteService {
         score: stored?.score ?? null,
         comment: stored?.comment ?? null,
         textValue: stored?.textValue ?? null,
+        optionId: stored?.optionId ?? null,
         subCriteria: embedded,
       };
     });

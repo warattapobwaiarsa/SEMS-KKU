@@ -4,6 +4,7 @@ import {
   CreateScholarshipRoundDto,
   UpdateScholarshipRoundDto,
   LinkCriteriaDto,
+  UpdateRoundCriteriaOptionsDto,
   CloseRoundDto,
 } from './dto/round.dto';
 import { BusinessException } from '../common/http-exception.filter';
@@ -16,6 +17,7 @@ import {
   Prisma,
 } from '@prisma/client';
 import { SetBudgetDto, SaveAllocationsDto } from './dto/allocation.dto';
+import { validateSubCriteriaOptions } from '../criteria/sub-criteria-options.util';
 
 @Injectable()
 export class RoundsService {
@@ -124,6 +126,11 @@ export class RoundsService {
           include: {
             subCriteria: {
               orderBy: { sortOrder: 'asc' },
+              include: { options: { orderBy: { sortOrder: 'asc' } } },
+            },
+            // ใช้ตัดสินว่าจะ clone เกณฑ์หรือแก้ในที่เดิมเมื่อบันทึกตัวเลือกคะแนน
+            _count: {
+              select: { rounds: true, scholarshipTypes: true },
             },
           },
         },
@@ -155,6 +162,18 @@ export class RoundsService {
 
     const latestBatch = round.importBatches[0];
 
+    // บอกหน้าจอว่าจะเกิดการ clone เกณฑ์หรือไม่ก่อนบันทึกตัวเลือกคะแนน
+    let criteriaWillClone = false;
+    let criteriaResponse = round.criteria;
+    if (round.criteria) {
+      const { _count: criteriaCounts, ...criteriaFields } = round.criteria;
+      criteriaWillClone =
+        (criteriaCounts?.rounds ?? 1) > 1 ||
+        (criteriaCounts?.scholarshipTypes ?? 0) > 0;
+      // ไม่ส่ง _count ภายใน criteria ออกไปใน response
+      criteriaResponse = criteriaFields as typeof round.criteria;
+    }
+
     return {
       id: round.id,
       name: round.name,
@@ -165,7 +184,8 @@ export class RoundsService {
       scholarshipType: round.scholarshipType,
       status: round.status,
       criteriaId: round.criteriaId,
-      criteria: round.criteria,
+      criteria: criteriaResponse,
+      criteriaWillClone,
       applicantCount: round._count.applicants,
       lastInvalidRowsCount: latestBatch ? latestBatch.invalidRows : 0,
       createdAt: round.createdAt,
@@ -288,6 +308,18 @@ export class RoundsService {
                   sub.type === SubCriteriaType.SCORED
                     ? (sub.allowComment ?? false)
                     : false,
+                // Feature 1: คงตัวเลือกคะแนนไว้เมื่อคัดลอกเกณฑ์เข้าสู่รอบใหม่
+                ...(sub.options && sub.options.length > 0
+                  ? {
+                      options: {
+                        create: sub.options.map((option, optionIdx) => ({
+                          label: option.label.trim(),
+                          score: option.score,
+                          sortOrder: optionIdx + 1,
+                        })),
+                      },
+                    }
+                  : {}),
               })),
             },
           },
@@ -477,6 +509,227 @@ export class RoundsService {
     });
 
     return this.findOne(id);
+  }
+
+  /**
+   * แก้ไขตัวเลือกคะแนน (dropdown) ของเกณฑ์ที่ผูกกับรอบ — Feature 1 [BR-EVL-03]
+   *
+   * ทำทั้งหมดใน transaction เดียว:
+   * - ถ้าเกณฑ์ถูกใช้เฉพาะรอบนี้ และไม่ใช่ defaultCriteriaId ของประเภททุนใด
+   *   -> แก้ไขในที่เดิม (undefined = คงเดิม, [] = ล้าง, [..] = แทนที่)
+   * - มิฉะนั้น -> clone เป็นเกณฑ์เฉพาะรอบ (ชื่อไม่ซ้ำ) แล้วผูกกลับเข้ารอบ
+   *   เพื่อไม่กระทบรอบหรือประเภททุนอื่น
+   *
+   * รอบต้องเป็น DRAFT เท่านั้น (เกณฑ์ที่ถูกใช้ในรอบ OPEN/CLOSED จะไม่ถูกแก้ในที่เดิม
+   * เพราะจะถูก clone แทน จึงคงความหมายของ CRITERIA_LOCKED ไว้)
+   */
+  async updateCriteriaOptions(
+    id: number,
+    dto: UpdateRoundCriteriaOptionsDto,
+    actorId?: number,
+  ) {
+    await this.prisma.$transaction(async (tx) => {
+      const round = await tx.scholarshipRound.findUnique({
+        where: { id },
+        include: {
+          criteria: {
+            include: {
+              subCriteria: {
+                orderBy: { sortOrder: 'asc' },
+                include: { options: { orderBy: { sortOrder: 'asc' } } },
+              },
+            },
+          },
+        },
+      });
+
+      if (!round) {
+        throw new NotFoundException({
+          errorCode: 'NOT_FOUND',
+          message: `ไม่พบรอบทุนการศึกษารหัส ${id}`,
+        });
+      }
+
+      if (round.status !== RoundStatus.DRAFT) {
+        throw new BusinessException({
+          errorCode: 'INVALID_ROUND_STATUS',
+          statusCode: HttpStatus.CONFLICT,
+          message: 'แก้ไขตัวเลือกคะแนนได้เฉพาะรอบในสถานะร่าง (Draft) เท่านั้น',
+          params: { status: round.status, action: 'update_criteria_options' },
+        });
+      }
+
+      if (!round.criteria) {
+        throw new BusinessException({
+          errorCode: 'CRITERIA_NOT_LINKED',
+          statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+          message: 'รอบทุนนี้ยังไม่ได้เชื่อมโยงเกณฑ์การประเมิน',
+        });
+      }
+
+      const criteria = round.criteria;
+      const subCriteriaById = new Map(
+        criteria.subCriteria.map((sub) => [sub.id, sub]),
+      );
+
+      const requested = new Map<
+        number,
+        { label: string; score: number }[] | undefined
+      >();
+      for (const item of dto.subCriteria) {
+        if (!subCriteriaById.has(item.id)) {
+          throw new BusinessException({
+            errorCode: 'SUBCRITERIA_NOT_FOUND',
+            statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+            message: `ไม่พบเกณฑ์ย่อยรหัส ${item.id} ในชุดเกณฑ์ของรอบนี้`,
+          });
+        }
+        requested.set(item.id, item.options);
+      }
+
+      // ใช้กฎเดียวกับ CriteriaService ทุกประการ
+      validateSubCriteriaOptions(
+        criteria.subCriteria.map((sub) => ({
+          title: sub.title,
+          type: sub.type,
+          maxScore: sub.maxScore ?? undefined,
+          options: requested.has(sub.id) ? requested.get(sub.id) : undefined,
+        })),
+      );
+
+      const [roundUsageCount, defaultUsageCount] = await Promise.all([
+        tx.scholarshipRound.count({ where: { criteriaId: criteria.id } }),
+        tx.scholarshipType.count({
+          where: { defaultCriteriaId: criteria.id },
+        }),
+      ]);
+      const mustClone = roundUsageCount > 1 || defaultUsageCount > 0;
+
+      const changedSubIds = criteria.subCriteria
+        .filter((sub) => requested.has(sub.id))
+        .map((sub) => sub.id);
+
+      if (!mustClone) {
+        for (const sub of criteria.subCriteria) {
+          const incoming = requested.get(sub.id);
+          if (incoming === undefined) continue;
+
+          const optionRows = incoming.map((option, optionIdx) => ({
+            label: option.label.trim(),
+            score: option.score,
+            sortOrder: optionIdx + 1,
+          }));
+
+          await tx.subCriteria.update({
+            where: { id: sub.id },
+            data:
+              optionRows.length > 0
+                ? { options: { deleteMany: {}, create: optionRows } }
+                : { options: { deleteMany: {} } },
+          });
+        }
+
+        await tx.auditLog.create({
+          data: {
+            actorId: actorId ?? null,
+            action: AuditAction.CRITERIA_UPDATE,
+            entityType: 'Criteria',
+            entityId: String(criteria.id),
+            roundId: id,
+            oldValue: { criteriaId: criteria.id, name: criteria.name },
+            newValue: { criteriaId: criteria.id, name: criteria.name },
+            detail: {
+              mode: 'in_place',
+              subCriteriaIds: changedSubIds,
+            },
+          },
+        });
+      } else {
+        const baseName = `${criteria.name} (เฉพาะรอบ ${round.name})`;
+        const cloneName = await this.buildUniqueCriteriaName(tx, baseName);
+
+        const clone = await tx.criteria.create({
+          data: {
+            name: cloneName,
+            targetScore: criteria.targetScore ?? 100,
+            subCriteria: {
+              create: criteria.subCriteria.map((sub) => {
+                const incoming = requested.get(sub.id);
+                const sourceOptions =
+                  incoming === undefined
+                    ? sub.options.map((option) => ({
+                        label: option.label,
+                        score: option.score,
+                      }))
+                    : incoming;
+                const optionRows = sourceOptions.map((option, optionIdx) => ({
+                  label: option.label.trim(),
+                  score: option.score,
+                  sortOrder: optionIdx + 1,
+                }));
+
+                return {
+                  sortOrder: sub.sortOrder,
+                  title: sub.title,
+                  type: sub.type,
+                  maxScore:
+                    sub.type === SubCriteriaType.SCORED ? sub.maxScore : null,
+                  allowComment:
+                    sub.type === SubCriteriaType.SCORED
+                      ? sub.allowComment
+                      : false,
+                  ...(optionRows.length > 0
+                    ? { options: { create: optionRows } }
+                    : {}),
+                };
+              }),
+            },
+          },
+        });
+
+        await tx.scholarshipRound.update({
+          where: { id },
+          data: { criteriaId: clone.id },
+        });
+
+        await tx.auditLog.create({
+          data: {
+            actorId: actorId ?? null,
+            action: AuditAction.CRITERIA_CREATE,
+            entityType: 'Criteria',
+            entityId: String(clone.id),
+            roundId: id,
+            oldValue: { criteriaId: criteria.id, name: criteria.name },
+            newValue: { criteriaId: clone.id, name: clone.name },
+            detail: {
+              mode: 'cloned',
+              sourceCriteriaId: criteria.id,
+              subCriteriaIds: changedSubIds,
+            },
+          },
+        });
+      }
+    });
+
+    return this.findOne(id);
+  }
+
+  /** หาชื่อเกณฑ์ที่ไม่ซ้ำ โดยเติมเลขลำดับท้ายชื่อเมื่อจำเป็น */
+  private async buildUniqueCriteriaName(
+    tx: Prisma.TransactionClient,
+    baseName: string,
+  ): Promise<string> {
+    let candidate = baseName;
+    let suffix = 2;
+    while (true) {
+      const existing = await tx.criteria.findUnique({
+        where: { name: candidate },
+        select: { id: true },
+      });
+      if (!existing) return candidate;
+      candidate = `${baseName} (${suffix})`;
+      suffix += 1;
+    }
   }
 
   async checkOpenReadiness(id: number) {

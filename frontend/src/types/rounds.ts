@@ -1,4 +1,4 @@
-import { RoundStatus } from './criteria';
+import { RoundStatus, SubCriteriaOption } from './criteria';
 import { NestedCriteriaPayload } from './scholarship-type';
 
 export interface ScholarshipRoundListItem {
@@ -34,8 +34,12 @@ export interface ScholarshipRoundDetail extends ScholarshipRoundListItem {
       type: string;
       maxScore?: number | null;
       allowComment?: boolean;
+      /** ตัวเลือกคะแนน (feature 1) */
+      options?: SubCriteriaOption[];
     }[];
   } | null;
+  /** true = การบันทึกตัวเลือกคะแนนจะ clone เกณฑ์เฉพาะรอบนี้ */
+  criteriaWillClone?: boolean;
   lastInvalidRowsCount: number;
 }
 

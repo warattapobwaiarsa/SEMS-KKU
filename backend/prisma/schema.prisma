@@ -57,6 +57,7 @@ enum AuditAction {
   SCHOLARSHIP_TYPE_ACTIVATE
   SCHOLARSHIP_TYPE_DEACTIVATE
   VIEW_APPLICANT_HISTORY
+  EVALUATION_UPDATE
 }
 
 model User {
@@ -125,8 +126,25 @@ model SubCriteria {
   sortOrder  Int
   criteria Criteria         @relation(fields: [criteriaId], references: [id])
   items    EvaluationItem[]
+  options  SubCriteriaOption[]
   @@index([criteriaId, sortOrder])
   @@map("sub_criteria")
+}
+
+// ตัวเลือกคะแนน (dropdown) สำหรับเกณฑ์ย่อยแบบ SCORED — Feature 1 [BR-EVL-03]
+// ⚠️ Spec deviation: docs FR-CRT-13 / คำตัดสิน E1 ระบุว่า "ไม่เก็บ rubric ในเกณฑ์ย่อย"
+//    แต่ทีมตัดสินใจเพิ่มตัวเลือกคะแนนนี้ (ดู report.md "spec deviations")
+//    ข้อกำหนด: label ไม่ว่าง, score = integer 0..maxScore, ห้ามซ้ำ label ในเกณฑ์ย่อยเดียวกัน
+model SubCriteriaOption {
+  id             Int             @id @default(autoincrement())
+  subCriteriaId  Int
+  label          String
+  score          Int
+  sortOrder      Int
+  subCriteria    SubCriteria     @relation(fields: [subCriteriaId], references: [id], onDelete: Cascade)
+  evaluationItems EvaluationItem[]
+  @@unique([subCriteriaId, sortOrder])
+  @@map("sub_criteria_options")
 }
 
 model ScholarshipRound {
@@ -266,8 +284,11 @@ model EvaluationItem {
   score         Int?
   comment       String?
   textValue     String?
-  evaluation  Evaluation  @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
-  subCriteria SubCriteria @relation(fields: [subCriteriaId], references: [id])
+  /// ตัวเลือกที่ผู้ประเมินเลือก (feature 1) — score ยังเป็น snapshot ของ option.score เสมอ
+  optionId      Int?
+  evaluation  Evaluation       @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
+  subCriteria  SubCriteria      @relation(fields: [subCriteriaId], references: [id])
+  option       SubCriteriaOption? @relation(fields: [optionId], references: [id], onDelete: SetNull)
   @@unique([evaluationId, subCriteriaId])
   @@index([subCriteriaId])
   @@map("evaluation_items")
