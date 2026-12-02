@@ -234,6 +234,7 @@ export class EvaluationWriteService {
           derivedOptions,
         ),
         roundStatus,
+        evaluatorUser,
       );
     }
 
@@ -315,6 +316,7 @@ export class EvaluationWriteService {
       subCriteriaList,
       this.mergeItems(subCriteriaList, storedItems, dto.items, derivedOptions),
       roundStatus,
+      evaluatorUser,
     );
   }
 
@@ -490,6 +492,258 @@ export class EvaluationWriteService {
         subCriteriaList,
         evaluation.items,
         RoundStatus.OPEN,
+        evaluatorUser,
+      );
+    });
+  }
+
+  /**
+   * PATCH /applicants/:applicantId/my-evaluation — แก้ไขผลที่ Submitted แล้ว (Step 10.4)
+   *
+   * ⚠️ Spec deviation: FR-EVL-12 / BR-EVL-09 / BR-EVL-14 (ฝั่ง Evaluator) และ
+   * หมายเหตุ ALREADY_EVALUATED เดิมห้ามแก้หลัง Submit — ทีมอนุมัติให้ Evaluator
+   * แก้ผลของ "ตัวเอง" ได้ตราบที่รอบยัง OPEN (Admin ยังแกไขหรือ submit แทนไม่ได้)
+   *
+   * ลำดับตรวจใน transaction เดียว พร้อม lock แถวรอบแบบ FOR SHARE (เหมือน submit):
+   *  1. ผู้สมัครไม่มี / รอบ DRAFT            -> 404 (IDOR)
+   *  2. รอบไม่ใช่ OPEN                       -> 409 ROUND_CLOSED
+   *  3. ยังไม่มีแถวผลประเมิน                    -> 404
+   *  4. แถวยังเป็น DRAFT                     -> 409 EVALUATION_NOT_SUBMITTED
+   *  5. บัญชีหมดอายุ                          -> 422 EVALUATOR_EXPIRED
+   *  6. validateItems (score เป็นหลัก + กติกา optionId เหมือน save)
+   *     + กรอก SCORED ครบทุกข้อ               -> 422 SCORES_INCOMPLETE
+   *  7. payload เท่ากับ DB = no-op (200, ไม่เขียน ไม่มี audit)
+   *  8. เขียนจริง: upsert items + totalScore ใหม่ + AuditLog EVALUATION_UPDATE
+   *     (status ยังเป็น SUBMITTED และ submittedAt ไม่เปลี่ยน)
+   * [FR-EVL-04] [FR-EVL-08] [BR-EVL-03] [BR-EVL-11] [BR-PDP-02] [BR-SCR-01]
+   */
+  async editSubmittedEvaluation(
+    applicantId: number,
+    evaluatorUser: User,
+    dto: SaveMyEvaluationDto,
+  ): Promise<MyEvaluationView> {
+    return this.prismaService.$transaction(async (tx) => {
+      // 1) ต้องรู้ roundId ก่อนเพื่อ lock — ผู้สมัครไม่มี -> 404
+      const applicant = await tx.applicant.findUnique({
+        where: { id: applicantId },
+        select: { id: true, roundId: true },
+      });
+      if (applicant === null) {
+        throw new AppException('NOT_FOUND', HttpStatus.NOT_FOUND);
+      }
+
+      // 2) Lock แถวรอบแบบ FOR SHARE (pattern เดียวกับ submit)
+      await tx.$queryRaw`SELECT id FROM scholarship_rounds WHERE id = ${applicant.roundId} FOR SHARE`;
+
+      // อ่านสถานะรอบ + เกณฑ์ย่อยหลังได้ lock
+      const round = await tx.scholarshipRound.findUnique({
+        where: { id: applicant.roundId },
+        select: {
+          status: true,
+          criteria: {
+            select: {
+              subCriteria: {
+                orderBy: SUB_CRITERIA_ORDER_BY,
+                select: {
+                  id: true,
+                  title: true,
+                  type: true,
+                  maxScore: true,
+                  allowComment: true,
+                  sortOrder: true,
+                  options: {
+                    orderBy: { sortOrder: 'asc' },
+                    select: {
+                      id: true,
+                      label: true,
+                      score: true,
+                      sortOrder: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
+      const roundStatus = round === null ? RoundStatus.DRAFT : round.status;
+      const subCriteriaList: SubCriteriaRow[] =
+        round === null || round.criteria === null
+          ? []
+          : round.criteria.subCriteria;
+
+      // รอบ DRAFT = เหมือนไม่พบ (กัน IDOR) ส่วนรอบ CLOSED = 409 [BR-EVL-12]
+      if (roundStatus === RoundStatus.DRAFT) {
+        throw new AppException('NOT_FOUND', HttpStatus.NOT_FOUND);
+      }
+      if (roundStatus !== RoundStatus.OPEN) {
+        throw new AppException('ROUND_CLOSED', HttpStatus.CONFLICT);
+      }
+
+      // 3) ผลของ "ตัวเอง" เท่านั้น (peer-blind) [BR-SCR-01]
+      const evaluation = await tx.evaluation.findUnique({
+        where: {
+          evaluatorId_applicantId: {
+            evaluatorId: evaluatorUser.id,
+            applicantId: applicantId,
+          },
+        },
+        select: {
+          ...EVALUATION_SELECT,
+          items: {
+            select: {
+              subCriteriaId: true,
+              score: true,
+              comment: true,
+              textValue: true,
+              optionId: true,
+            },
+          },
+        },
+      });
+      if (evaluation === null) {
+        throw new AppException('NOT_FOUND', HttpStatus.NOT_FOUND);
+      }
+
+      // 4) PATCH ใช้ได้เฉพาะผลที่ Submit แล้ว — Draft ยังใช้ PUT (auto-save) ตามเดิม
+      if (evaluation.status !== EvaluationStatus.SUBMITTED) {
+        throw new AppException('EVALUATION_NOT_SUBMITTED', HttpStatus.CONFLICT);
+      }
+
+      // 5) บัญชีหมดอายุ = แก้ไม่ได้ (422 EVALUATOR_EXPIRED)
+      if (this.isAccountExpired(evaluatorUser)) {
+        throw new AppException(
+          'EVALUATOR_EXPIRED',
+          HttpStatus.UNPROCESSABLE_ENTITY,
+        );
+      }
+
+      // 6) ตรวจค่า items ด้วยกติกาเดียวกับ save (score เป็นหลัก + optionId hint)
+      const derivedOptions = this.validateItems(dto.items, subCriteriaList);
+
+      // 6.1) หลังรวมกับค่าเดิมแล้ว ต้องมีคะแนนครบทุกข้อ SCORED [BR-EVL-11]
+      const mergedItems = this.mergeItems(
+        subCriteriaList,
+        evaluation.items,
+        dto.items,
+        derivedOptions,
+      );
+      const mergedById = new Map(
+        mergedItems.map((item) => [item.subCriteriaId, item]),
+      );
+      const missingTitles: string[] = [];
+      for (const subCriteria of subCriteriaList) {
+        if (subCriteria.type !== SubCriteriaType.SCORED) {
+          continue;
+        }
+        if ((mergedById.get(subCriteria.id)?.score ?? null) === null) {
+          missingTitles.push(subCriteria.title);
+        }
+      }
+      if (missingTitles.length > 0) {
+        throw new AppException(
+          'SCORES_INCOMPLETE',
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          { items: missingTitles },
+        );
+      }
+
+      // 7) No-op: payload ตรงกับ DB ทุกฟิลด์ -> 200 ไม่เขียน DB และไม่มี audit
+      if (!this.hasChanges(evaluation.items, dto.items, derivedOptions)) {
+        return this.buildView(
+          applicantId,
+          evaluation,
+          subCriteriaList,
+          mergedItems,
+          roundStatus,
+          evaluatorUser,
+        );
+      }
+
+      // 8) เขียนจริงใน transaction เดียว: items + totalScore + AuditLog
+      for (const item of dto.items) {
+        const updateData: {
+          score?: number | null;
+          comment?: string | null;
+          textValue?: string | null;
+          optionId?: number | null;
+        } = {};
+        const derived = derivedOptions.get(item.subCriteriaId);
+        if (derived !== undefined) {
+          updateData.score = derived.score;
+          updateData.optionId = derived.optionId;
+        } else if (item.score !== undefined) {
+          updateData.score = item.score ?? null;
+        }
+        if (item.comment !== undefined) {
+          updateData.comment = normalizeText(item.comment);
+        }
+        if (item.textValue !== undefined) {
+          updateData.textValue = normalizeText(item.textValue);
+        }
+        if (Object.keys(updateData).length === 0) {
+          continue;
+        }
+        await tx.evaluationItem.upsert({
+          where: {
+            evaluationId_subCriteriaId: {
+              evaluationId: evaluation.id,
+              subCriteriaId: item.subCriteriaId,
+            },
+          },
+          create: {
+            evaluationId: evaluation.id,
+            subCriteriaId: item.subCriteriaId,
+            score: updateData.score ?? null,
+            comment: updateData.comment ?? null,
+            textValue: updateData.textValue ?? null,
+            optionId: updateData.optionId ?? null,
+          },
+          update: updateData,
+        });
+      }
+
+      // คะแนนรวมใหม่ (เฉพาะ SCORED) [FR-SCR-02] [BR-SCR-02]
+      const totalScore = sumScoredTotal(
+        subCriteriaList.map((subCriteria) => ({
+          type: subCriteria.type,
+          score: mergedById.get(subCriteria.id)?.score ?? null,
+        })),
+      );
+
+      // status + submittedAt คงเดิม (ยังเป็นผลที่ส่งแล้ว ไม่ใช่ draft ใหม่)
+      const updated = await tx.evaluation.update({
+        where: { id: evaluation.id },
+        data: { totalScore: totalScore, updatedAt: new Date() },
+        select: EVALUATION_SELECT,
+      });
+
+      // [BR-PDP-02] บันทึกค่าเดิม/ค่าใหม่ของการแก้ไข
+      await tx.auditLog.create({
+        data: {
+          actorId: evaluatorUser.id,
+          action: AuditAction.EVALUATION_UPDATE,
+          entityType: 'Evaluation',
+          entityId: String(evaluation.id),
+          roundId: applicant.roundId,
+          oldValue: {
+            status: EvaluationStatus.SUBMITTED,
+            totalScore: evaluation.totalScore,
+          },
+          newValue: {
+            status: EvaluationStatus.SUBMITTED,
+            totalScore,
+          },
+        },
+      });
+
+      return this.buildView(
+        applicantId,
+        updated,
+        subCriteriaList,
+        mergedItems,
+        roundStatus,
+        evaluatorUser,
       );
     });
   }
@@ -762,6 +1016,7 @@ export class EvaluationWriteService {
     subCriteriaList: SubCriteriaRow[],
     storedItems: StoredItemRow[],
     roundStatus: RoundStatus,
+    evaluatorUser: User,
   ): MyEvaluationView {
     const storedById = new Map(
       storedItems.map((item) => [item.subCriteriaId, item]),
@@ -799,6 +1054,11 @@ export class EvaluationWriteService {
       applicantId: applicantId,
       status: evaluation.status,
       isLocked: isLocked,
+      // แก้ไขได้เฉพาะ Submitted + รอบ OPEN + บัญชียังไม่หมดอายุ (Step 10.4)
+      canEdit:
+        evaluation.status === EvaluationStatus.SUBMITTED &&
+        roundStatus === RoundStatus.OPEN &&
+        !this.isAccountExpired(evaluatorUser),
       // คะแนนรวม Draft ยังไม่ทางการ (ค้าง null จนกว่าจะ Submit) [BR-EVL-10]
       totalScore: evaluation.totalScore,
       submittedAt: evaluation.submittedAt,

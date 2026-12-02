@@ -120,6 +120,12 @@ export interface MyEvaluationView {
   status: EvaluationStatus | null;
   /** true = เป็น Draft ในรอบที่ปิดแล้ว (อ่านได้อย่างเดียว) */
   isLocked: boolean;
+  /**
+   * true = Evaluator แก้ไขผลที่ Submitted แล้วได้ (Step 10.4)
+   * ⚠️ Spec deviation: FR-EVL-12 / BR-EVL-09 / BR-EVL-14 เดิมห้ามแก้หลัง Submit
+   *    ทีมอนุมัติให้แก้ผลของตัวเองได้ขณะรอบ OPEN (ดู report.md "spec deviations")
+   */
+  canEdit: boolean;
   totalScore: number | null;
   submittedAt: Date | null;
   updatedAt: Date | null;
@@ -138,6 +144,14 @@ export interface EvaluatorRoundDetail {
   closedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+/**
+ * บัญชีหมดอายุ = expiresAt อยู่ในอดีต (ยัง active อยู่เพราะผ่าน MockAuthGuard มาแล้ว)
+ * ใช้กติกาเดียวกับ EvaluationWriteService [BR-USR-11]
+ */
+function isAccountExpired(user: User): boolean {
+  return user.expiresAt !== null && user.expiresAt.getTime() < Date.now();
 }
 
 /**
@@ -420,6 +434,8 @@ export class EvaluationReadService {
         applicantId: applicant.id,
         status: null,
         isLocked: false,
+        // ยังไม่มีแถว = ไม่มีอะไรให้แก้ (ไม่มีทาง Submitted)
+        canEdit: false,
         totalScore: null,
         submittedAt: null,
         updatedAt: null,
@@ -437,6 +453,11 @@ export class EvaluationReadService {
       applicantId: applicant.id,
       status: myEvaluation.status,
       isLocked,
+      // แก้ได้เฉพาะผลที่ Submit แล้ว ในรอบ OPEN และบัญชียังไม่หมดอายุ (Step 10.4)
+      canEdit:
+        myEvaluation.status === EvaluationStatus.SUBMITTED &&
+        roundStatus === RoundStatus.OPEN &&
+        !isAccountExpired(evaluatorUser),
       totalScore: myEvaluation.totalScore,
       submittedAt: myEvaluation.submittedAt,
       updatedAt: myEvaluation.updatedAt,

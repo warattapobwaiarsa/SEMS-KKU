@@ -29,6 +29,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
   OPTIONS_ONLY_ON_SCORED: 'เกณฑ์ย่อยแบบข้อความไม่รองรับตัวเลือกคะแนน',
   SCORES_INCOMPLETE: 'ยังกรอกคะแนนไม่ครบ ขาดหัวข้อ: {items}',
   ALREADY_EVALUATED: 'คุณประเมินผู้สมัครรายนี้ในรอบทุนนี้แล้ว',
+  EVALUATION_NOT_SUBMITTED: 'ผลการประเมินนี้ยังเป็นฉบับร่าง กรุณาใช้การบันทึกปกติ (auto-save)',
+  EVALUATOR_EXPIRED: 'บัญชีของคุณหมดอายุแล้ว จึงไม่สามารถแก้ไขผลการประเมินที่ส่งแล้วได้ กรุณาติดต่อ Admin',
   EVALUATOR_EXPIRED_NEW_APPLICANT: 'บัญชีของคุณหมดอายุแล้ว สามารถแก้ไขและส่งได้เฉพาะผลการประเมิน Draft เดิมเท่านั้น',
   ROUND_CLOSED: 'รอบทุนนี้ถูกปิดแล้ว ไม่สามารถบันทึกหรือส่งผลการประเมินได้ กรุณาติดต่อ Admin',
   ROUND_CLOSE_STATE_CHANGED: 'จำนวนผู้สมัครที่ไม่มีผลเปลี่ยนไปจากที่รับทราบ ต้องตรวจเช็คใหม่',

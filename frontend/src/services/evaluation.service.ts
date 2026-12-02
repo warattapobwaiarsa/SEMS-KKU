@@ -157,6 +157,30 @@ export async function saveMyEvaluation(
 export const saveMyEvaluationDraft = saveMyEvaluation;
 
 /**
+ * แก้ไขผลการประเมินที่ Submit แล้วของตัวเอง (Step 10.4)
+ * PATCH /applicants/:applicantId/my-evaluation — body เดียวกับ PUT
+ * ⚠️ Spec deviation: FR-EVL-12 / BR-EVL-09 / BR-EVL-14 (ฝั่ง Evaluator)
+ * ใช้ได้เฉพาะเมื่อ GET my-evaluation คืน canEdit = true เท่านั้น
+ */
+export async function updateMyEvaluation(
+  applicantId: number,
+  items: SaveEvaluationItem[],
+): Promise<MyEvaluationView> {
+  const res = await apiClient<ApiEnvelope<MyEvaluationView>>(
+    `/applicants/${applicantId}/my-evaluation`,
+    {
+      method: 'PATCH',
+      headers: {
+        'X-User-Id': getEvaluatorId(),
+      },
+      body: JSON.stringify({ items }),
+    },
+  );
+  // apiClient ไม่ unwrap envelope -> คืนเฉพาะ data ตรงๆ
+  return res.data;
+}
+
+/**
  * ยืนยันส่งผลการประเมิน DRAFT -> SUBMITTED [FR-EVL-11] [FR-EVL-13]
  * POST /applicants/:applicantId/my-evaluation/submit — ไม่มี body
  */
