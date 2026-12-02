@@ -10,7 +10,7 @@
 
 import React, { useMemo } from 'react';
 import { Modal, ModalHeader, ModalBody, ModalFooter } from '@/components/ui/modal';
-import { Send, AlertTriangle, CheckCircle2, ArrowRight, Edit3 } from 'lucide-react';
+import { Send, Pencil, AlertTriangle, CheckCircle2, ArrowRight, Edit3 } from 'lucide-react';
 import type { MyEvaluationItem } from '@/types/evaluation';
 import type { ScoreFormValues } from './score-input-row';
 
@@ -32,6 +32,10 @@ export interface SubmitConfirmModalProps {
   values: ScoreFormValues;
   /** ฟังก์ชันเมื่อคลิกเพื่อเลื่อนไปยังเกณฑ์ข้อย่อย */
   onJumpToCriteria?: (subCriteriaId: number) => void;
+  /** โหมดการทำงาน: submit = ส่งผลครั้งแรก, edit = แก้ไขผลที่ส่งแล้ว */
+  mode?: 'submit' | 'edit';
+  /** คะแนนรวมเดิมก่อนแก้ไข (ใช้แสดงเปรียบเทียบเมื่อ mode = 'edit') */
+  previousTotalScore?: number | null;
 }
 
 export function SubmitConfirmModal({
@@ -47,7 +51,10 @@ export function SubmitConfirmModal({
   items,
   values,
   onJumpToCriteria,
+  mode = 'submit',
+  previousTotalScore = null,
 }: SubmitConfirmModalProps) {
+  const isEditMode = mode === 'edit';
   // ตรวจสอบเฉพาะช่องที่ยังไม่ได้กรอกข้อมูลใดๆ เข้าไปเลย
   const unfilledItems = useMemo(() => {
     return items.filter((item) => {
@@ -89,9 +96,17 @@ export function SubmitConfirmModal({
     <Modal isOpen={isOpen} onClose={submitting ? () => {} : onClose} size="lg">
       <div className="bg-card text-foreground rounded-2xl p-6 space-y-5 max-h-[90vh] flex flex-col">
         <ModalHeader
-          title="ตรวจสอบคะแนนก่อนส่งผลการประเมิน"
-          subtitle="โปรดตรวจสอบความถูกต้องของคะแนนทุกข้อ เมื่อส่งแล้วจะไม่สามารถแก้ไขได้อีก"
-          icon={Send}
+          title={
+            isEditMode
+              ? 'ยืนยันการบันทึกการแก้ไขผลการประเมิน'
+              : 'ตรวจสอบคะแนนก่อนส่งผลการประเมิน'
+          }
+          subtitle={
+            isEditMode
+              ? 'โปรดตรวจสอบคะแนนที่แก้ไขก่อนบันทึกทับผลการประเมินเดิม'
+              : 'โปรดตรวจสอบความถูกต้องของคะแนนทุกข้อ สามารถกลับมาแก้ไขได้ตราบที่รอบทุนยังเปิดอยู่'
+          }
+          icon={isEditMode ? Pencil : Send}
           onClose={submitting ? undefined : onClose}
         />
 
@@ -114,7 +129,18 @@ export function SubmitConfirmModal({
             </div>
 
             <div className="sm:text-right shrink-0 bg-background/80 sm:bg-transparent px-3 py-2 sm:p-0 rounded-xl border sm:border-0 border-border/60">
-              <span className="text-xs font-medium text-muted-foreground block">คะแนนรวมสุทธิ</span>
+              <span className="text-xs font-medium text-muted-foreground block">
+                {isEditMode ? 'คะแนนรวมหลังแก้ไข' : 'คะแนนรวมสุทธิ'}
+              </span>
+              {isEditMode &&
+                previousTotalScore !== null &&
+                previousTotalScore !== undefined && (
+                  <div className="flex items-center sm:justify-end gap-1.5 text-xs text-muted-foreground mb-0.5">
+                    <span>คะแนนเดิม:</span>
+                    <span className="font-mono line-through">{previousTotalScore}</span>
+                    <ArrowRight className="w-3 h-3 text-primary" />
+                  </div>
+                )}
               <span className="font-mono font-extrabold text-2xl text-primary">
                 {totalScore}{' '}
                 <span className="text-xs font-normal text-muted-foreground">/ {maxTotal}</span>
@@ -280,10 +306,12 @@ export function SubmitConfirmModal({
             </div>
           </div>
 
-          {/* แจ้งเตือนกระบวนการเมื่อส่งผล โทนสีแดงส้มเตือนความสำคัญ */}
-          <div className="p-3.5 bg-rose-50 dark:bg-rose-950/30 border border-rose-300/80 dark:border-rose-800/80 rounded-xl text-xs text-rose-800 dark:text-rose-300 leading-relaxed font-medium">
-            🔒 <strong>ข้อควรระวัง:</strong> เมื่อยืนยันส่งผลแล้ว ข้อมูลจะถูกบันทึกถาวรเข้าสู่ระบบกลางทันที ไม่สามารถแก้ไขหรือประเมินซ้ำได้ และระบบจะนำคุณกลับสู่หน้ารายชื่อผู้สมัคร
-          </div>
+          {/* แจ้งเตือนกระบวนการเมื่อส่งผล (เฉพาะโหมดส่งผลครั้งแรก) */}
+          {!isEditMode && (
+            <div className="p-3.5 bg-blue-50 dark:bg-blue-950/30 border border-blue-300/80 dark:border-blue-800/80 rounded-xl text-xs text-blue-900 dark:text-blue-300 leading-relaxed font-medium">
+              📌 <strong>หมายเหตุ:</strong> เมื่อยืนยันส่งผลแล้ว ระบบจะบันทึกคะแนนเข้าสู่ระบบกลางและนำคุณกลับสู่หน้ารายชื่อผู้สมัคร (สามารถกลับมาแก้ไขผลได้ตราบที่รอบทุนยังเปิดรับประเมิน)
+            </div>
+          )}
         </ModalBody>
 
         <ModalFooter className="flex items-center justify-between gap-3 pt-3 border-t border-border/60 shrink-0">
@@ -302,7 +330,13 @@ export function SubmitConfirmModal({
             disabled={submitting || hasUnfilled || hasInvalid}
             className="inline-flex items-center gap-1.5 px-5 py-2 text-sm font-semibold rounded-xl bg-primary text-primary-foreground hover:bg-primary-hover shadow-sm transition disabled:opacity-50 disabled:cursor-not-allowed btn-interactive"
           >
-            {submitting ? 'กำลังส่งผลการประเมิน...' : 'ยืนยันส่งผลการประเมิน'}
+            {submitting
+              ? isEditMode
+                ? 'กำลังบันทึกการแก้ไข...'
+                : 'กำลังส่งผลการประเมิน...'
+              : isEditMode
+                ? 'ยืนยันบันทึกการแก้ไข'
+                : 'ยืนยันส่งผลการประเมิน'}
           </button>
         </ModalFooter>
       </div>

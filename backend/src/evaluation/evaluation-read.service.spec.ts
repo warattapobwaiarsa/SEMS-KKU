@@ -328,6 +328,42 @@ describe('EvaluationReadService', () => {
       },
     );
 
+    it('รอบ CLOSED + Evaluator มีผลประเมินของตัวเอง -> คืนรายละเอียดผู้สมัครสำหรับดูย้อนหลังได้', async () => {
+      applicantFindUniqueMock.mockResolvedValue(
+        createApplicantDetailRow(RoundStatus.CLOSED),
+      );
+      evaluationFindUniqueMock.mockResolvedValue({ id: 10 });
+
+      const result = await service.getApplicantDetailForEvaluator(
+        1,
+        createMockUser({}),
+      );
+
+      expect(result.id).toBe(1);
+      expect(evaluationFindUniqueMock).toHaveBeenCalledWith({
+        where: {
+          evaluatorId_applicantId: {
+            evaluatorId: 2,
+            applicantId: 1,
+          },
+        },
+        select: { id: true },
+      });
+    });
+
+    it('รอบ CLOSED + Evaluator ไม่มีผลประเมินของตัวเอง -> ตอบ 404 NOT_FOUND', async () => {
+      applicantFindUniqueMock.mockResolvedValue(
+        createApplicantDetailRow(RoundStatus.CLOSED),
+      );
+      evaluationFindUniqueMock.mockResolvedValue(null);
+
+      const error = await catchError(() =>
+        service.getApplicantDetailForEvaluator(1, createMockUser({})),
+      );
+
+      expectNotFound(error);
+    });
+
     it('ตอบ 404 NOT_FOUND แบบเดียวกันเมื่อไม่พบผู้สมัคร', async () => {
       applicantFindUniqueMock.mockResolvedValue(null);
 

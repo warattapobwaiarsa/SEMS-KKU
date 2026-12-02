@@ -28,7 +28,7 @@ import type {
   ScoreFormValues,
 } from '@/components/evaluator/score-input-row';
 import { Send, ArrowLeft, Pencil, X } from 'lucide-react';
-import { Modal, ModalHeader, ModalBody, ModalFooter } from '@/components/ui/modal';
+import { Modal, ModalHeader, ModalFooter } from '@/components/ui/modal';
 import {
   SaveStatusIndicator,
   type SaveStatus,
@@ -117,10 +117,11 @@ export default function EvaluatorScoringPage({
 
   // Step 10.4 — แก้ไขผลที่ Submit แล้ว (เฉพาะเมื่อ backend คืน canEdit = true)
   const [editMode, setEditMode] = useState(false);
-  const [editConfirmOpen, setEditConfirmOpen] = useState(false);
+  const [editConfirmModalOpen, setEditConfirmModalOpen] = useState(false);
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  const [isDirty, setIsDirty] = useState(false);
 
   // refs สำหรับ auto-save
   const dirtyRef = useRef(false);
@@ -135,6 +136,9 @@ export default function EvaluatorScoringPage({
     let cancelled = false;
     setLoading(true);
     dirtyRef.current = false;
+    setIsDirty(false);
+    setEditMode(false);
+    setEditConfirmModalOpen(false);
     setSaveStatus('idle');
     setSubmitError(null);
     setMissingItems([]);
@@ -264,6 +268,7 @@ export default function EvaluatorScoringPage({
     setValues(next);
     valuesRef.current = next;
     dirtyRef.current = true;
+    setIsDirty(true);
     // edit mode ไม่ขยับสถานะ auto-save (ไม่มี auto-save ในโหมดนี้)
     if (!readOnly && !editMode) {
       setSaveStatus('dirty');
@@ -331,8 +336,8 @@ export default function EvaluatorScoringPage({
       dirtyRef.current = false;
       setSaveStatus('idle');
       setModalOpen(false);
-      // นำทางกลับสู่หน้ารายชื่อผู้สมัคร เพื่อให้ผู้ประเมินเลือกรายชื่อถัดไปด้วยตนเอง
-      router.push(`/evaluator/rounds/${roundId}/applicants`);
+      // นำทางกลับสู่หน้ารายชื่อผู้สมัคร พร้อมแจ้งสถานะส่งผลสำเร็จ
+      router.push(`/evaluator/rounds/${roundId}/applicants?submitted=1`);
     } catch (error) {
       setModalOpen(false);
       if (error instanceof ApiError && error.errorCode === 'SCORES_INCOMPLETE') {
@@ -360,12 +365,12 @@ export default function EvaluatorScoringPage({
     setValues(initialValues);
     valuesRef.current = initialValues;
     dirtyRef.current = false;
+    setIsDirty(false);
     return fresh;
   }, [applicantId]);
 
-  // ยืนยันจาก dialog -> เข้า edit mode (auto-save ปิดจนกว่าจะกดบันทึกการแก้ไข)
+  // เข้า edit mode ทันที (auto-save ปิดจนกว่าจะกดบันทึกการแก้ไข)
   const handleStartEdit = () => {
-    setEditConfirmOpen(false);
     setEditMode(true);
     setEditError(null);
     setSaveError(null);
@@ -374,6 +379,7 @@ export default function EvaluatorScoringPage({
     setMissingItems([]);
     setSuccessMessage(null);
     dirtyRef.current = false;
+    setIsDirty(false);
   };
 
   // ยกเลิก: ทิ้งค่าใหม่ โหลดของเดิมกลับมา แล้วออกจาก edit mode
@@ -383,6 +389,7 @@ export default function EvaluatorScoringPage({
     try {
       await refetchEvaluation();
       setEditMode(false);
+      setEditConfirmModalOpen(false);
       setEditError(null);
       setSaveStatus('idle');
     } catch (error) {
@@ -398,8 +405,8 @@ export default function EvaluatorScoringPage({
     void handleCancelEdit();
   };
 
-  // บันทึกการแก้ไข (PATCH) — ต้องกรอกคะแนนครบทุกข้อ SCORED เหมือน submit
-  const handleSaveEdit = async () => {
+  // กดปุ่ม "บันทึกการแก้ไข" -> ตรวจคะแนนครบถ้วนก่อนเปิด Modal สรุปคะแนน
+  const handleSaveEditClick = () => {
     if (savingEdit) return;
     setAttemptedSave(true);
     setEditError(null);
@@ -408,6 +415,12 @@ export default function EvaluatorScoringPage({
       scrollToFirstError(validationErrors);
       return;
     }
+    setEditConfirmModalOpen(true);
+  };
+
+  // ยืนยันใน Modal -> บันทึกการแก้ไข (PATCH)
+  const handleConfirmSaveEdit = async () => {
+    if (savingEdit) return;
     setSavingEdit(true);
     try {
       const result = await updateMyEvaluation(
@@ -419,10 +432,13 @@ export default function EvaluatorScoringPage({
       setValues(freshValues);
       valuesRef.current = freshValues;
       dirtyRef.current = false;
+      setIsDirty(false);
       setEditMode(false);
+      setEditConfirmModalOpen(false);
       setSaveStatus('idle');
       setSuccessMessage('บันทึกการแก้ไขผลการประเมินเรียบร้อยแล้ว');
     } catch (error) {
+      setEditConfirmModalOpen(false);
       setEditError(toThaiError(error));
       setMissingItems(
         error instanceof ApiError && error.errorCode === 'SCORES_INCOMPLETE'
@@ -453,9 +469,11 @@ export default function EvaluatorScoringPage({
   // ป้ายสถานะของฉันบนหัวหน้าจอ
   const statusBadge = !evaluation
     ? { label: 'ยังไม่ประเมิน', variant: 'neutral' as const }
-    : evaluation.status === 'SUBMITTED'
-      ? { label: 'ส่งแล้ว', variant: 'success' as const }
-      : { label: 'ฉบับร่าง', variant: 'draft' as const };
+    : editMode
+      ? { label: 'กำลังแก้ไข', variant: 'draft' as const }
+      : evaluation.status === 'SUBMITTED'
+        ? { label: 'ส่งแล้ว', variant: 'success' as const }
+        : { label: 'ฉบับร่าง', variant: 'draft' as const };
 
   // ---------- สถานะโหลด ----------
   if (loading) {
@@ -561,13 +579,32 @@ export default function EvaluatorScoringPage({
             </div>
           </div>
 
-          {/* ขวา: Studio Status Capsule (Auto-Save, Live Score, Status) */}
+          {/* ขวา: Studio Status Capsule (Auto-Save, Live Score, Status) + ปุ่มแก้ไขด่วน */}
           <div className="flex items-center gap-2 sm:gap-3 flex-wrap justify-end shrink-0">
+            {readOnly && canEdit && (
+              <button
+                type="button"
+                onClick={handleStartEdit}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border border-primary/40 bg-primary/10 text-primary hover:bg-primary/20 transition shadow-2xs cursor-pointer btn-interactive"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span>แก้ไขผลการประเมิน</span>
+              </button>
+            )}
+
             <div className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-muted/40 border border-border/80 shadow-2xs backdrop-blur-sm">
-              {/* 1. สถานะการบันทึกอัตโนมัติ */}
-              {!readOnly && saveStatus !== 'idle' && (
+              {/* 1. สถานะการบันทึกอัตโนมัติ หรือ สถานะแก้ไขที่ยังไม่บันทึก */}
+              {!readOnly && !editMode && saveStatus !== 'idle' && (
                 <>
                   <SaveStatusIndicator status={saveStatus} savedAt={savedAt} />
+                  <div className="h-3.5 w-px bg-border/80" />
+                </>
+              )}
+              {editMode && isDirty && (
+                <>
+                  <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
+                    มีการแก้ไขที่ยังไม่บันทึก
+                  </span>
                   <div className="h-3.5 w-px bg-border/80" />
                 </>
               )}
@@ -647,12 +684,13 @@ export default function EvaluatorScoringPage({
 
         {readOnly && evaluation.status === 'SUBMITTED' && (
           <Alert variant="info">
-            🔒 ส่งผลการประเมินแล้ว
+            {canEdit ? '✓ ' : '🔒 '}
+            ส่งผลการประเมินแล้ว
             {evaluation.submittedAt &&
               ` เมื่อ ${new Date(evaluation.submittedAt).toLocaleString('th-TH')}`}
             {canEdit
-              ? ' — ยังแก้ไขได้ตราบที่รอบทุนยังเปิดอยู่'
-              : ' ไม่สามารถแก้ไขได้'}
+              ? ' — สามารถกด "แก้ไขผลการประเมิน" เพื่อปรับคะแนนได้ตราบที่รอบทุนยังเปิดอยู่'
+              : ' — ไม่สามารถแก้ไขได้'}
           </Alert>
         )}
 
@@ -759,7 +797,7 @@ export default function EvaluatorScoringPage({
                     </button>
                     <button
                       type="button"
-                      onClick={handleSaveEdit}
+                      onClick={handleSaveEditClick}
                       disabled={savingEdit}
                       className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 transition shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer btn-interactive"
                     >
@@ -776,7 +814,7 @@ export default function EvaluatorScoringPage({
                   <div className="p-3 bg-card/95 backdrop-blur-md border border-border/80 rounded-2xl shadow-sm flex items-center justify-end">
                     <button
                       type="button"
-                      onClick={() => setEditConfirmOpen(true)}
+                      onClick={handleStartEdit}
                       className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl border border-primary/40 bg-primary/10 text-primary hover:bg-primary/20 transition shadow-2xs cursor-pointer btn-interactive"
                     >
                       <Pencil className="w-3.5 h-3.5" />
@@ -790,17 +828,25 @@ export default function EvaluatorScoringPage({
         />
       </div>
 
-      {/* Modal ยืนยันส่งผล */}
+      {/* Modal ยืนยันส่งผล / ยืนยันบันทึกการแก้ไข */}
       <SubmitConfirmModal
-        isOpen={modalOpen}
-        onClose={() => setModalOpen(false)}
-        onConfirm={handleConfirmSubmit}
+        isOpen={modalOpen || editConfirmModalOpen}
+        mode={editConfirmModalOpen ? 'edit' : 'submit'}
+        previousTotalScore={evaluation.totalScore}
+        onClose={() => {
+          if (editConfirmModalOpen) {
+            setEditConfirmModalOpen(false);
+          } else {
+            setModalOpen(false);
+          }
+        }}
+        onConfirm={editConfirmModalOpen ? handleConfirmSaveEdit : handleConfirmSubmit}
         applicantName={fullName}
         studentCode={detail.studentCode}
         faculty={detail.faculty}
         totalScore={totalScore}
         maxTotal={maxTotal}
-        submitting={submitting}
+        submitting={editConfirmModalOpen ? savingEdit : submitting}
         items={items}
         values={values}
         onJumpToCriteria={(id) => {
@@ -814,40 +860,6 @@ export default function EvaluatorScoringPage({
           }
         }}
       />
-
-      {/* Dialog ยืนยันก่อนเข้าสู่ edit mode (NFR-USB-05) */}
-      <Modal isOpen={editConfirmOpen} onClose={() => setEditConfirmOpen(false)} size="sm">
-        <ModalHeader
-          title="แก้ไขผลการประเมินที่ส่งแล้ว"
-          subtitle={'การแก้ไขจะถูกบันทึกเฉพาะเมื่อกด "บันทึกการแก้ไข"'}
-          icon={Pencil}
-          onClose={() => setEditConfirmOpen(false)}
-        />
-        <ModalBody>
-          <p className="text-sm text-muted-foreground leading-relaxed">
-            ระบบจะปิดการบันทึกอัตโนมัติชั่วคราว คุณจะต้องกด &quot;บันทึกการแก้ไข&quot;
-            เพื่อยืนยันการเปลี่ยนแปลง ทุกครั้งที่มีการแก้ไขจะถูกบันทึกไว้ในบันทึกตรวจสอบ
-            (Audit Log) และสถานะผลการประเมินจะยังเป็น &quot;ส่งแล้ว&quot;
-          </p>
-        </ModalBody>
-        <ModalFooter>
-          <button
-            type="button"
-            onClick={() => setEditConfirmOpen(false)}
-            className="px-4 py-2 text-xs font-semibold rounded-xl border border-border bg-background hover:bg-muted transition cursor-pointer"
-          >
-            ยกเลิก
-          </button>
-          <button
-            type="button"
-            onClick={handleStartEdit}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 transition cursor-pointer"
-          >
-            <Pencil className="w-3.5 h-3.5" />
-            <span>เริ่มแก้ไข</span>
-          </button>
-        </ModalFooter>
-      </Modal>
 
       {/* Dialog ยืนยันการทิ้งการแก้ไข (NFR-USB-05) */}
       <Modal

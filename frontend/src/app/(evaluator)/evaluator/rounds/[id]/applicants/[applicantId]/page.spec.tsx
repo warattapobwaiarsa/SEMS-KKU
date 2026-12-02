@@ -129,10 +129,10 @@ async function renderPage() {
 }
 
 async function enterEditMode() {
-  fireEvent.click(
-    await screen.findByRole('button', { name: /แก้ไขผลการประเมิน/ }),
-  );
-  fireEvent.click(await screen.findByRole('button', { name: /เริ่มแก้ไข/ }));
+  const editButtons = await screen.findAllByRole('button', {
+    name: /แก้ไขผลการประเมิน/,
+  });
+  fireEvent.click(editButtons[0]);
   await waitFor(() => {
     expect(scoreOption().disabled).toBe(false);
   });
@@ -165,9 +165,10 @@ describe('Evaluator scoring page — edit after submit (Step 10.4)', () => {
   it('แสดงปุ่มแก้ไขเมื่อ canEdit = true และ dropdown ยังถูกล็อกก่อนเข้า edit mode', async () => {
     await renderPage();
 
-    expect(
-      await screen.findByRole('button', { name: /แก้ไขผลการประเมิน/ }),
-    ).toBeInTheDocument();
+    const editButtons = await screen.findAllByRole('button', {
+      name: /แก้ไขผลการประเมิน/,
+    });
+    expect(editButtons.length).toBeGreaterThanOrEqual(1);
     expect(scoreOption().disabled).toBe(true);
   });
 
@@ -184,10 +185,11 @@ describe('Evaluator scoring page — edit after submit (Step 10.4)', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('ยืนยันแล้วเข้า edit mode: เปิด dropdown, ซ่อนปุ่มส่ง, แสดงปุ่มบันทึก/ยกเลิก', async () => {
+  it('กดแก้ไขแล้วเข้า edit mode ทันที: เปิด dropdown, ซ่อนปุ่มส่ง, แสดงปุ่มบันทึก/ยกเลิก และ badge กำลังแก้ไข', async () => {
     await renderPage();
     await enterEditMode();
 
+    expect(screen.getByText('กำลังแก้ไข')).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: /ส่งผลการประเมิน/ }),
     ).not.toBeInTheDocument();
@@ -199,16 +201,17 @@ describe('Evaluator scoring page — edit after submit (Step 10.4)', () => {
     ).toBeInTheDocument();
   });
 
-  it('edit mode ปิด auto-save: แก้คะแนนแล้วไม่เรียก PUT', async () => {
+  it('edit mode ปิด auto-save: แก้คะแนนแล้วไม่เรียก PUT และแสดงสถานะยังไม่บันทึก', async () => {
     await renderPage();
     await enterEditMode();
 
     await selectScoreOption(/ดี \(8 คะแนน\)/);
 
+    expect(screen.getByText('มีการแก้ไขที่ยังไม่บันทึก')).toBeInTheDocument();
     expect(evaluationService.saveMyEvaluation).not.toHaveBeenCalled();
   });
 
-  it('บันทึกการแก้ไขเรียก PATCH พร้อม score/optionId แล้วกลับหน้าอ่านอย่างเดียว', async () => {
+  it('บันทึกการแก้ไขเปิด Modal สรุปคะแนนก่อนเรียก PATCH แล้วกลับหน้าอ่านอย่างเดียว', async () => {
     vi.mocked(evaluationService.updateMyEvaluation).mockResolvedValue(
       buildEvaluation(),
     );
@@ -224,6 +227,15 @@ describe('Evaluator scoring page — edit after submit (Step 10.4)', () => {
       screen.getByRole('button', { name: /บันทึกการแก้ไข/ }),
     );
 
+    expect(
+      await screen.findByText('ยืนยันการบันทึกการแก้ไขผลการประเมิน'),
+    ).toBeInTheDocument();
+    expect(evaluationService.updateMyEvaluation).not.toHaveBeenCalled();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /ยืนยันบันทึกการแก้ไข/ }),
+    );
+
     await waitFor(() => {
       expect(evaluationService.updateMyEvaluation).toHaveBeenCalledWith(
         2,
@@ -237,9 +249,10 @@ describe('Evaluator scoring page — edit after submit (Step 10.4)', () => {
       );
     });
 
-    expect(
-      await screen.findByRole('button', { name: /แก้ไขผลการประเมิน/ }),
-    ).toBeInTheDocument();
+    const editButtonsAfter = await screen.findAllByRole('button', {
+      name: /แก้ไขผลการประเมิน/,
+    });
+    expect(editButtonsAfter.length).toBeGreaterThanOrEqual(1);
     expect(evaluationService.saveMyEvaluation).not.toHaveBeenCalled();
   });
 
@@ -261,9 +274,10 @@ describe('Evaluator scoring page — edit after submit (Step 10.4)', () => {
     await waitFor(() => {
       expect(scoreOption()).toHaveTextContent('ดีมาก (5 คะแนน)');
     });
-    expect(
-      await screen.findByRole('button', { name: /แก้ไขผลการประเมิน/ }),
-    ).toBeInTheDocument();
+    const editButtonsAfter = await screen.findAllByRole('button', {
+      name: /แก้ไขผลการประเมิน/,
+    });
+    expect(editButtonsAfter.length).toBeGreaterThanOrEqual(1);
   });
 
   it('PATCH ตอบ ROUND_CLOSED -> refetch และกลับเป็นหน้าอ่านอย่างเดียว', async () => {
@@ -282,6 +296,9 @@ describe('Evaluator scoring page — edit after submit (Step 10.4)', () => {
     await selectScoreOption(/ดี \(8 คะแนน\)/);
     fireEvent.click(
       screen.getByRole('button', { name: /บันทึกการแก้ไข/ }),
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: /ยืนยันบันทึกการแก้ไข/ }),
     );
 
     await waitFor(() => {
@@ -313,6 +330,9 @@ describe('Evaluator scoring page — edit after submit (Step 10.4)', () => {
     await selectScoreOption(/ดี \(8 คะแนน\)/);
     fireEvent.click(
       screen.getByRole('button', { name: /บันทึกการแก้ไข/ }),
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: /ยืนยันบันทึกการแก้ไข/ }),
     );
 
     expect(
