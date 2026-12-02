@@ -1,11 +1,15 @@
+import { ExecutionContext } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import { Reflector } from '@nestjs/core';
 import { RoundsController } from './rounds.controller';
 import { RoundsService } from './rounds.service';
-import { RoundStatus } from '@prisma/client';
+import { RoundStatus, UserRole } from '@prisma/client';
 import { RoleDispatchGuard } from '../common/guards/role-dispatch.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { EvaluationReadService } from '../evaluation/evaluation-read.service';
 import { RequestWithResolvedRole } from '../common/guards/role-dispatch.guard';
+import { AppException } from '../common/exceptions/app.exception';
+import { ROLES_KEY } from '../common/decorators/roles.decorator';
 
 describe('RoundsController', () => {
   let controller: RoundsController;
@@ -21,6 +25,7 @@ describe('RoundsController', () => {
     openRound: jest.fn(),
     checkCloseStatus: jest.fn(),
     closeRound: jest.fn(),
+    reopenRound: jest.fn(),
   };
 
   const mockEvaluationReadService = {
@@ -250,6 +255,50 @@ describe('RoundsController', () => {
 
       expect(mockRoundsService.closeRound).toHaveBeenCalledWith(1, dto);
       expect(result).toBe(mockClosed);
+    });
+  });
+
+  describe('reopenRound', () => {
+    it('should delegate to roundsService.reopenRound with id, dto and actorId', async () => {
+      const dto = { reason: 'เปิดรอบเพิ่มเติม' };
+      const mockReopened = { id: 1, status: RoundStatus.OPEN };
+      mockRoundsService.reopenRound.mockResolvedValueOnce(mockReopened);
+      const request = {
+        ...mockRequest('ADMIN'),
+        user: { id: 1 },
+      } as RequestWithResolvedRole;
+
+      const result = await controller.reopenRound(1, dto, request);
+
+      expect(mockRoundsService.reopenRound).toHaveBeenCalledWith(1, dto, 1);
+      expect(result).toBe(mockReopened);
+    });
+
+    it('should allow only ADMIN and return 403 for EVALUATOR', () => {
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      const reopenHandler = RoundsController.prototype.reopenRound;
+      expect(Reflect.getMetadata(ROLES_KEY, reopenHandler)).toEqual([
+        UserRole.ADMIN,
+      ]);
+
+      const guard = new RolesGuard(new Reflector());
+      const context = {
+        getHandler: () => reopenHandler,
+        getClass: () => RoundsController,
+        switchToHttp: () => ({
+          getRequest: () => ({
+            headers: {},
+            user: { role: UserRole.EVALUATOR },
+          }),
+        }),
+      } as unknown as ExecutionContext;
+
+      expect(() => guard.canActivate(context)).toThrow(AppException);
+      try {
+        guard.canActivate(context);
+      } catch (error) {
+        expect((error as AppException).getStatus()).toBe(403);
+      }
     });
   });
 });

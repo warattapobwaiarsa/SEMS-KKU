@@ -6,6 +6,7 @@ import {
   LinkCriteriaDto,
   UpdateRoundCriteriaOptionsDto,
   CloseRoundDto,
+  ReopenRoundDto,
 } from './dto/round.dto';
 import { BusinessException } from '../common/http-exception.filter';
 import {
@@ -18,6 +19,19 @@ import {
 } from '@prisma/client';
 import { SetBudgetDto, SaveAllocationsDto } from './dto/allocation.dto';
 import { validateSubCriteriaOptions } from '../criteria/sub-criteria-options.util';
+
+interface OpenReadinessRound {
+  name: string;
+  academicYear: number;
+  semester: number;
+  criteria: {
+    name: string;
+    targetScore: number;
+    subCriteria: { type: SubCriteriaType }[];
+  } | null;
+  _count: { applicants: number };
+  importBatches: { invalidRows: number }[];
+}
 
 @Injectable()
 export class RoundsService {
@@ -758,6 +772,10 @@ export class RoundsService {
       });
     }
 
+    return this.buildOpenReadiness(round);
+  }
+
+  private buildOpenReadiness(round: OpenReadinessRound) {
     const reasons: string[] = [];
 
     // Condition 1: Main Info complete
@@ -838,6 +856,126 @@ export class RoundsService {
           oldValue: { status: RoundStatus.DRAFT },
           newValue: { status: RoundStatus.OPEN, openedAt },
           detail: { applicantCount: check.applicantCount },
+        },
+      });
+    });
+
+    return this.findOne(id);
+  }
+
+  async reopenRound(id: number, dto: ReopenRoundDto, actorId?: number) {
+    const reason = dto.reason?.trim() ?? '';
+
+    if (!reason) {
+      throw new BusinessException({
+        errorCode: 'ROUND_REOPEN_REASON_REQUIRED',
+        statusCode: HttpStatus.BAD_REQUEST,
+        message: 'กรุณาระบุเหตุผลในการเปิดรอบอีกครั้ง',
+      });
+    }
+
+    if (reason.length > 500) {
+      throw new BusinessException({
+        errorCode: 'ROUND_REOPEN_REASON_TOO_LONG',
+        statusCode: HttpStatus.BAD_REQUEST,
+        message: 'เหตุผลในการเปิดรอบอีกครั้งต้องไม่เกิน 500 ตัวอักษร',
+        params: { maxLength: 500 },
+      });
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      // Lock the round row so two admins cannot reopen/close it concurrently.
+      await tx.$queryRaw`SELECT id FROM scholarship_rounds WHERE id = ${id} FOR UPDATE`;
+
+      const round = await tx.scholarshipRound.findUnique({
+        where: { id },
+        include: {
+          criteria: {
+            include: {
+              subCriteria: true,
+            },
+          },
+          _count: {
+            select: { applicants: true },
+          },
+          importBatches: {
+            orderBy: { importedAt: 'desc' },
+            take: 1,
+          },
+          allocation: {
+            select: { status: true },
+          },
+        },
+      });
+
+      if (!round) {
+        throw new NotFoundException({
+          errorCode: 'NOT_FOUND',
+          message: `ไม่พบรอบทุนการศึกษารหัส ${id}`,
+        });
+      }
+
+      if (round.status !== RoundStatus.CLOSED) {
+        throw new BusinessException({
+          errorCode: 'INVALID_ROUND_STATUS',
+          statusCode: HttpStatus.CONFLICT,
+          message: 'เปิดรอบอีกครั้งได้เฉพาะรอบที่ปิดแล้ว (Closed) เท่านั้น',
+          params: { status: round.status, action: 'reopen_round' },
+        });
+      }
+
+      if (round.allocation?.status === AllocationStatus.FINALIZED) {
+        throw new BusinessException({
+          errorCode: 'ALLOCATION_FINALIZED',
+          statusCode: HttpStatus.CONFLICT,
+          message:
+            'ไม่สามารถเปิดรอบอีกครั้งได้ เนื่องจากการจัดสรรทุนถูกยืนยันผลแล้ว',
+          params: { allocationStatus: round.allocation.status },
+        });
+      }
+
+      const check = this.buildOpenReadiness(round);
+      if (!check.isReady) {
+        throw new BusinessException({
+          errorCode: 'ROUND_OPEN_PRECHECK_FAILED',
+          statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+          message: 'ไม่ผ่านเงื่อนไขการเปิดรอบทุน',
+          params: { reasons: check.reasons },
+        });
+      }
+
+      const reopenedAt = new Date();
+      await tx.scholarshipRound.update({
+        where: { id },
+        data: {
+          status: RoundStatus.OPEN,
+          // Keep the first openedAt; only clear the close timestamp.
+          closedAt: null,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          actorId: actorId ?? null,
+          action: AuditAction.ROUND_STATUS_CHANGE,
+          entityType: 'ScholarshipRound',
+          entityId: String(id),
+          roundId: id,
+          oldValue: {
+            status: RoundStatus.CLOSED,
+            closedAt: round.closedAt,
+          },
+          newValue: {
+            status: RoundStatus.OPEN,
+            openedAt: round.openedAt,
+            closedAt: null,
+          },
+          detail: {
+            reason,
+            previousStatus: RoundStatus.CLOSED,
+            reopenedAt,
+            applicantCount: check.applicantCount,
+          },
         },
       });
     });

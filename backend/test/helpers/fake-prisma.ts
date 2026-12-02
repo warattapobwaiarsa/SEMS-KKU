@@ -344,6 +344,8 @@ export class FakePrisma {
   readonly scholarshipRound = {
     findUnique: (args: LooseArgs): Promise<Row | null> =>
       Promise.resolve(this.findRound(args)),
+    update: (args: LooseArgs): Promise<Row> =>
+      Promise.resolve(this.updateRound(args)),
   };
 
   readonly applicant = {
@@ -461,7 +463,24 @@ export class FakePrisma {
       ).length;
       withCriteria._count = { applicants: applicantCount };
     }
-    return project(withCriteria, select) as Row;
+    const projected = project(withCriteria, select) as Row;
+    // Prisma include returns all scalar fields plus the requested relations.
+    return args.include !== undefined
+      ? { ...withCriteria, ...projected }
+      : projected;
+  }
+
+  private updateRound(args: LooseArgs): Row {
+    const id = (args.where ?? {})['id'];
+    const round = this.data.rounds.find((row) => row['id'] === id);
+    if (round === undefined) {
+      throw new Error(`FakePrisma: ไม่พบรอบ id ${String(id)}`);
+    }
+    for (const [field, value] of Object.entries(args.data ?? {})) {
+      round[field] = value;
+    }
+    round['updatedAt'] = new Date();
+    return { ...round };
   }
 
   private findApplicant(args: LooseArgs): Row | null {
