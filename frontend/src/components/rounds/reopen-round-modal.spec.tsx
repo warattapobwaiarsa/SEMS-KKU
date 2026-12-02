@@ -110,4 +110,34 @@ describe('ReopenRoundModal', () => {
     ).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it('resets the reason field after a successful reopen when reopened again', async () => {
+    vi.mocked(roundsService.reopenRound).mockResolvedValue({
+      success: true,
+      statusCode: 200,
+      data: {} as never,
+    });
+
+    const { rerender } = render(<ReopenRoundModal {...defaultProps} isOpen />);
+
+    const textarea = screen.getByLabelText(/เหตุผลในการเปิดรอบอีกครั้ง/);
+    fireEvent.change(textarea, { target: { value: 'เปิดรอบเพิ่มเติม' } });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'ยืนยันเปิดรอบอีกครั้ง' }),
+    );
+
+    await waitFor(() => {
+      expect(roundsService.reopenRound).toHaveBeenCalledTimes(1);
+    });
+
+    rerender(<ReopenRoundModal {...defaultProps} isOpen={false} />);
+    rerender(<ReopenRoundModal {...defaultProps} isOpen />);
+
+    expect(
+      screen.getByLabelText(/เหตุผลในการเปิดรอบอีกครั้ง/),
+    ).toHaveValue('');
+    expect(
+      screen.getByRole('button', { name: 'ยืนยันเปิดรอบอีกครั้ง' }),
+    ).toBeDisabled();
+  });
 });

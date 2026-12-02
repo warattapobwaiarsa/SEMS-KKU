@@ -43,6 +43,8 @@ export function ReopenRoundModal({
       setReopening(true);
       setError(null);
       await reopenRound(roundId, { reason: trimmedReason });
+      setReason('');
+      setError(null);
       onSuccess();
       onClose();
     } catch (err: unknown) {
@@ -64,7 +66,12 @@ export function ReopenRoundModal({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={handleClose} size="lg">
+    <Modal
+      isOpen={isOpen}
+      onClose={handleClose}
+      size="lg"
+      preventCloseOnBackdrop={reopening}
+    >
       <ModalHeader
         title="ยืนยันการเปิดรอบอีกครั้ง"
         icon={RotateCcw}
