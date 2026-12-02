@@ -52,6 +52,7 @@ enum AuditAction {
   BUDGET_SET               
   BUDGET_UPDATE            
   ALLOCATION_UPDATE        
+  ALLOCATION_OPTIONS_UPDATE
   SCHOLARSHIP_TYPE_CREATE
   SCHOLARSHIP_TYPE_UPDATE
   SCHOLARSHIP_TYPE_ACTIVATE
@@ -164,6 +165,7 @@ model ScholarshipRound {
   applicants        Applicant[]
   importBatches     ImportBatch[]
   allocation        AllocationSummary?
+  amountOptions     AllocationAmountOption[]
   @@index([status])
   @@index([academicYear, semester])
   @@index([name])
@@ -298,6 +300,7 @@ model AllocationSummary {
   id                Int              @id @default(autoincrement())
   roundId           Int              @unique
   totalBudget       Decimal          @db.Decimal(14, 2)
+  maxRecipients     Int?
   status            AllocationStatus @default(EDITING)
   statusChangedById Int?
   statusChangedAt   DateTime         @default(now())
@@ -321,6 +324,18 @@ model Allocation {
   applicant Applicant         @relation(fields: [applicantId], references: [id])
   @@index([summaryId, isAwarded])
   @@map("allocations")
+}
+
+// ตัวเลือกจำนวนเงินทุนที่ Admin กำหนดสำหรับใช้เลือกแบบ Dropdown ในหน้าจัดสรรทุน
+model AllocationAmountOption {
+  id        Int              @id @default(autoincrement())
+  roundId   Int
+  amount    Decimal          @db.Decimal(14, 2)
+  sortOrder Int
+  round     ScholarshipRound @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  @@unique([roundId, amount])
+  @@index([roundId, sortOrder])
+  @@map("allocation_amount_options")
 }
 
 model AuditLog {

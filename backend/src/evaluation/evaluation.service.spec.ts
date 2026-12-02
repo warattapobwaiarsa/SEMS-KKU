@@ -124,26 +124,65 @@ describe('EvaluationService.listApplicantsForEvaluator', () => {
   });
 
   describe('การตรวจรอบทุน (404 กัน IDOR)', () => {
-    it.each([RoundStatus.DRAFT, RoundStatus.CLOSED])(
-      'ตอบ 404 NOT_FOUND เมื่อรอบเป็น %s',
-      async (status) => {
-        roundFindUniqueMock.mockResolvedValue({ id: 1, status });
+    it('ตอบ 404 NOT_FOUND เมื่อรอบเป็น DRAFT', async () => {
+      roundFindUniqueMock.mockResolvedValue({
+        id: 1,
+        status: RoundStatus.DRAFT,
+      });
 
-        const error = await catchError(() =>
-          service.listApplicantsForEvaluator(
-            1,
-            createMockUser({}),
-            createQuery({}),
-          ),
-        );
+      const error = await catchError(() =>
+        service.listApplicantsForEvaluator(
+          1,
+          createMockUser({}),
+          createQuery({}),
+        ),
+      );
 
-        expect(error).toBeInstanceOf(AppException);
-        expect((error as AppException).errorCode).toBe('NOT_FOUND');
-        expect((error as AppException).getStatus()).toBe(404);
-        // ต้องไม่ไปดึงข้อมูลผู้สมัครเลย
-        expect(applicantFindManyMock).not.toHaveBeenCalled();
-      },
-    );
+      expect(error).toBeInstanceOf(AppException);
+      expect((error as AppException).errorCode).toBe('NOT_FOUND');
+      expect((error as AppException).getStatus()).toBe(404);
+      // ต้องไม่ไปดึงข้อมูลผู้สมัครเลย
+      expect(applicantFindManyMock).not.toHaveBeenCalled();
+    });
+
+    it('เมื่อรอบเป็น CLOSED จะกรองเฉพาะผู้สมัครที่ผู้ประเมินคนนี้เคยประเมินไว้ (EVALUATED) และ canStart = false', async () => {
+      roundFindUniqueMock.mockResolvedValue({
+        id: 2,
+        status: RoundStatus.CLOSED,
+      });
+      applicantFindManyMock.mockResolvedValue([
+        {
+          id: 101,
+          roundId: 2,
+          legacySeq: 1,
+          studentCode: '663040001-1',
+          titlePrefix: 'นาย',
+          firstName: 'สมชาย',
+          lastName: 'ใจดี',
+          faculty: 'วิศวกรรมศาสตร์',
+          major: 'คอมพิวเตอร์',
+          studyYear: 2,
+          gpa: 3.5,
+          _count: { evaluations: 1 },
+          evaluations: [{ status: 'SUBMITTED' }],
+        },
+      ]);
+      applicantCountMock.mockResolvedValue(1);
+
+      const result = await service.listApplicantsForEvaluator(
+        2,
+        createMockUser({ id: 9 }),
+        createQuery({}),
+      );
+
+      const calls = applicantFindManyMock.mock.calls as unknown as Array<
+        [{ where?: { evaluations?: unknown } }]
+      >;
+      expect(calls[0][0].where?.evaluations).toEqual({
+        some: { evaluatorId: 9 },
+      });
+      expect(result.data[0].canStart).toBe(false);
+    });
 
     it('ตอบ 404 NOT_FOUND แบบเดียวกันเมื่อไม่มีรอบนี้ในระบบ', async () => {
       roundFindUniqueMock.mockResolvedValue(null);

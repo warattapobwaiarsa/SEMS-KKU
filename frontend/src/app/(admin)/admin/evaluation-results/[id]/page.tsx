@@ -141,7 +141,7 @@ export default function RoundEvaluationResultsDetailPage() {
     );
   }
 
-  const roundName = round?.name || resultsData?.round?.name || `รอบทุน #${roundId}`;
+  const roundName = round?.name || resultsData?.round?.name || 'รอบทุนการศึกษา';
   const academicYear = round?.academicYear || resultsData?.round?.academicYear;
   const semester = round?.semester || resultsData?.round?.semester;
   const status = round?.status || resultsData?.round?.status || 'OPEN';

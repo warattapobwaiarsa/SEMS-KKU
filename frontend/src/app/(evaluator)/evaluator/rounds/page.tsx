@@ -294,9 +294,6 @@ function EvaluatorRoundsContent() {
                             {round.name}
                           </span>
                         </div>
-                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                          <span>รหัสรอบ #{round.id}</span>
-                        </div>
                       </div>
                     </TableCell>
 

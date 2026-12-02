@@ -36,7 +36,10 @@ import {
   Pencil, 
   Users, 
   Sliders,
+  Banknote,
 } from 'lucide-react';
+import { AmountOptionsModal } from '@/components/allocation/amount-options-modal';
+import { updateAllocationAmountOptions } from '@/services/allocation.service';
 import { DeleteRoundModal } from '@/components/rounds/delete-round-modal';
 import { ReopenRoundModal } from '@/components/rounds/reopen-round-modal';
 import { ImportApplicantModal } from '@/components/applicants/import-modal';
@@ -78,6 +81,7 @@ export default function RoundDetailPage() {
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showReopenModal, setShowReopenModal] = useState(false);
+  const [showAmountOptionsModal, setShowAmountOptionsModal] = useState(false);
 
   // Criteria Linking State
   const [criteriaList, setCriteriaList] = useState<CriteriaDetail[]>([]);
@@ -537,6 +541,47 @@ export default function RoundDetailPage() {
                 {new Date(round.createdAt).toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' })}
               </span>
             </div>
+            <div className="p-4 rounded-xl bg-muted/20 border border-border/60">
+              <span className="text-xs text-muted-foreground font-medium block">งบประมาณรวม / จำนวนทุนสูงสุด</span>
+              <span className="font-bold font-mono text-foreground text-sm mt-1 block">
+                {(round.totalBudget ?? 0).toLocaleString()} บาท /{' '}
+                {round.maxRecipients !== null && round.maxRecipients !== undefined
+                  ? `${round.maxRecipients} ทุน`
+                  : 'ไม่จำกัด'}
+              </span>
+            </div>
+          </div>
+
+          {/* ตัวเลือกจำนวนเงินทุนสำหรับหน้าจัดสรรทุน */}
+          <div className="p-4 rounded-xl bg-muted/20 border border-border/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1.5">
+              <span className="text-xs text-muted-foreground font-medium flex items-center gap-1.5">
+                <Banknote className="h-3.5 w-3.5 text-primary" />
+                ตัวเลือกจำนวนเงินทุน (Dropdown หน้าจัดสรรทุน)
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {round.amountOptions && round.amountOptions.length > 0 ? (
+                  round.amountOptions.map((opt, idx) => (
+                    <Badge key={opt.id ?? idx} variant="secondary" size="sm" className="font-mono">
+                      {opt.amount.toLocaleString()} บาท
+                    </Badge>
+                  ))
+                ) : (
+                  <span className="text-xs text-amber-600 font-medium">
+                    ยังไม่ได้กำหนดตัวเลือกจำนวนเงินทุน
+                  </span>
+                )}
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setShowAmountOptionsModal(true)}
+              leftIcon={<Pencil className="h-3.5 w-3.5 text-muted-foreground" />}
+            >
+              แก้ไขตัวเลือกเงินทุน
+            </Button>
           </div>
 
           {/* Quick Actions Bar */}
@@ -1083,6 +1128,15 @@ export default function RoundDetailPage() {
           </ModalFooter>
         </form>
       </Modal>
+      <AmountOptionsModal
+        isOpen={showAmountOptionsModal}
+        onClose={() => setShowAmountOptionsModal(false)}
+        initialOptions={round.amountOptions ?? []}
+        onSave={async (nextOptions) => {
+          await updateAllocationAmountOptions(roundId, nextOptions);
+          await loadData();
+        }}
+      />
     </div>
   );
 }

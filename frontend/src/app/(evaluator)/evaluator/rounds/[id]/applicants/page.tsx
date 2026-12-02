@@ -291,7 +291,7 @@ export default function EvaluatorApplicantsPage({
     <div className="flex-1 flex flex-col space-y-6 max-w-7xl mx-auto pb-12 w-full">
       {/* Page Header */}
       <PageHeader
-        title={roundDetail?.name || `รอบการประเมินที่ #${roundId}`}
+        title={roundDetail?.name || 'รอบการประเมิน'}
         backHref="/evaluator/rounds"
         backLabel="กลับหน้ารอบทุนที่เปิดประเมิน"
       />

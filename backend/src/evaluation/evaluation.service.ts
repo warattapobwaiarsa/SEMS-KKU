@@ -71,16 +71,24 @@ export class EvaluationService {
       where: { id: roundId },
       select: { id: true, status: true },
     });
-    if (openRound === null || openRound.status !== RoundStatus.OPEN) {
+    if (openRound === null || openRound.status === RoundStatus.DRAFT) {
       throw new AppException('NOT_FOUND', HttpStatus.NOT_FOUND);
     }
 
     // 2) สร้างเงื่อนไขค้นหา + กรองสถานะของตัวเอง [FR-EVL-01]
+    //    หากรอบ CLOSED แล้ว: ดูได้เฉพาะผู้สมัครที่ผู้ประเมินคนนี้เคยประเมินไว้ (Read-only)
+    const effectiveMyStatus =
+      openRound.status === RoundStatus.CLOSED
+        ? query.myStatus === 'DRAFT' || query.myStatus === 'SUBMITTED'
+          ? query.myStatus
+          : 'EVALUATED'
+        : query.myStatus;
+
     const searchWhere = this.buildSearchWhere(roundId, query.search);
     const filteredWhere = this.buildStatusWhere(
       searchWhere,
       evaluatorUser.id,
-      query.myStatus,
+      effectiveMyStatus,
     );
 
     // 3) คำนวณการแบ่งหน้า
@@ -165,7 +173,9 @@ export class EvaluationService {
 
       // canStart ตาม spec: false เมื่อบัญชีหมดอายุ และยังไม่มี Draft ของผู้สมัครคนนี้ [BR-USR-11]
       const hasDraft = myStatus === 'DRAFT';
-      const canStart = !(isEvaluatorExpired && !hasDraft);
+      const canStart =
+        openRound.status === RoundStatus.OPEN &&
+        !(isEvaluatorExpired && !hasDraft);
 
       return {
         id: applicant.id,

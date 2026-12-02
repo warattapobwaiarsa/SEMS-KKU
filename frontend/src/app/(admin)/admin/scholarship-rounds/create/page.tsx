@@ -52,6 +52,11 @@ import {
 } from '@/components/ui';
 import { CriteriaBuilder } from '@/components/scholarship-types/criteria-builder';
 import { validateSubCriteriaOptions } from '@/components/admin/criteria-options-editor';
+import {
+  AmountOptionsEditor,
+  validateAmountOptions,
+  type AmountOptionDraft,
+} from '@/components/rounds/amount-options-editor';
 import { QuickCreateScholarshipTypeModal } from '@/components/scholarship-types/quick-create-scholarship-type-modal';
 
 type CriteriaMode = 'DEFAULT' | 'CUSTOM';
@@ -61,6 +66,9 @@ export interface FormFieldErrors {
   academicYear?: string;
   semester?: string;
   name?: string;
+  totalBudget?: string;
+  maxRecipients?: string;
+  amountOptions?: string;
   customCriteriaName?: string;
   criteriaScoreSum?: string;
   subCriteriaTitles?: string;
@@ -78,6 +86,11 @@ export default function CreateScholarshipRoundPage() {
   const [semester, setSemester] = useState<number>(1);
   const [scholarshipTypeId, setScholarshipTypeId] = useState<number | undefined>(undefined);
   const [scholarshipTypes, setScholarshipTypes] = useState<ScholarshipTypeListItem[]>([]);
+  const [amountOptions, setAmountOptions] = useState<AmountOptionDraft[]>([
+    { amount: '' },
+  ]);
+  const [totalBudget, setTotalBudget] = useState<string>('');
+  const [maxRecipients, setMaxRecipients] = useState<string>('');
 
   // Criteria Configuration State
   const [criteriaMode, setCriteriaMode] = useState<CriteriaMode>('DEFAULT');
@@ -133,6 +146,9 @@ export default function CreateScholarshipRoundPage() {
       { key: 'scholarshipTypeId', elementId: 'field-scholarshipTypeId' },
       { key: 'academicYear', elementId: 'field-academicYear' },
       { key: 'name', elementId: 'field-name' },
+      { key: 'totalBudget', elementId: 'field-totalBudget' },
+      { key: 'maxRecipients', elementId: 'field-maxRecipients' },
+      { key: 'amountOptions', elementId: 'field-amountOptions' },
       { key: 'customCriteriaName', elementId: 'criteriaName' },
       { key: 'criteriaScoreSum', elementId: 'field-criteriaScore' },
       { key: 'subCriteriaTitles', elementId: 'field-criteriaScore' },
@@ -170,6 +186,25 @@ export default function CreateScholarshipRoundPage() {
 
     if (!name.trim()) {
       errors.name = 'กรุณาระบุชื่อรอบทุนการศึกษา (ห้ามเว้นว่าง)';
+    }
+
+    const parsedBudget = Number(totalBudget.replace(/,/g, '').trim());
+    if (totalBudget.trim() === '' || Number.isNaN(parsedBudget) || parsedBudget < 0) {
+      errors.totalBudget = 'กรุณาระบุงบประมาณรวมทั้งหมด (0 บาทขึ้นไป)';
+    }
+
+    const parsedMaxRecipients = Number(maxRecipients.trim());
+    if (
+      maxRecipients.trim() === '' ||
+      !Number.isInteger(parsedMaxRecipients) ||
+      parsedMaxRecipients < 1
+    ) {
+      errors.maxRecipients = 'กรุณาระบุจำนวนทุนการศึกษาที่ให้ได้ (อย่างน้อย 1 ทุน)';
+    }
+
+    const amountOptErr = validateAmountOptions(amountOptions);
+    if (amountOptErr) {
+      errors.amountOptions = amountOptErr;
     }
 
     if (criteriaMode === 'CUSTOM') {
@@ -498,6 +533,12 @@ export default function CreateScholarshipRoundPage() {
         academicYear: Number(academicYear),
         semester: Number(semester),
         scholarshipTypeId: Number(scholarshipTypeId),
+        totalBudget: Number(totalBudget.replace(/,/g, '').trim()),
+        maxRecipients: Number(maxRecipients.trim()),
+        amountOptions: amountOptions.map((opt, idx) => ({
+          amount: Number(opt.amount),
+          sortOrder: idx + 1,
+        })),
       };
 
       if (criteriaMode === 'DEFAULT') {
@@ -771,6 +812,89 @@ export default function CreateScholarshipRoundPage() {
                   <span>{fieldErrors.name}</span>
                 </p>
               )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+              <div id="field-totalBudget" className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground block">
+                  งบประมาณรวมทั้งหมดประจำรอบ (บาท) <span className="text-destructive">*</span>
+                </label>
+                <div className="relative">
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    value={totalBudget}
+                    onChange={(e) => {
+                      setTotalBudget(e.target.value);
+                      clearFieldError('totalBudget');
+                    }}
+                    placeholder="เช่น 100000"
+                    className={`w-full px-3.5 py-2.5 pr-12 text-sm font-mono font-semibold rounded-xl border bg-background focus:outline-none focus:ring-2 transition-all ${
+                      fieldErrors.totalBudget
+                        ? 'border-destructive focus:ring-destructive/20'
+                        : 'border-border focus:ring-primary/20 focus:border-primary'
+                    }`}
+                  />
+                  <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                    บาท
+                  </span>
+                </div>
+                {fieldErrors.totalBudget && (
+                  <p className="text-xs text-destructive font-medium mt-1 flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{fieldErrors.totalBudget}</span>
+                  </p>
+                )}
+              </div>
+
+              <div id="field-maxRecipients" className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground block">
+                  จำนวนทุนการศึกษาที่ให้ได้สูงสุด (คน/ทุน) <span className="text-destructive">*</span>
+                </label>
+                <div className="relative">
+                  <input
+                    type="number"
+                    min={1}
+                    step={1}
+                    value={maxRecipients}
+                    onChange={(e) => {
+                      setMaxRecipients(e.target.value);
+                      clearFieldError('maxRecipients');
+                    }}
+                    placeholder="เช่น 5"
+                    className={`w-full px-3.5 py-2.5 pr-12 text-sm font-mono font-semibold rounded-xl border bg-background focus:outline-none focus:ring-2 transition-all ${
+                      fieldErrors.maxRecipients
+                        ? 'border-destructive focus:ring-destructive/20'
+                        : 'border-border focus:ring-primary/20 focus:border-primary'
+                    }`}
+                  />
+                  <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                    ทุน
+                  </span>
+                </div>
+                {fieldErrors.maxRecipients && (
+                  <p className="text-xs text-destructive font-medium mt-1 flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{fieldErrors.maxRecipients}</span>
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div id="field-amountOptions" className="space-y-1.5 pt-2">
+              <label className="text-xs font-semibold text-foreground block">
+                ตัวเลือกจำนวนเงินทุน (สำหรับเลือกแบบ Dropdown ในหน้าจัดสรรทุน){' '}
+                <span className="text-destructive">*</span>
+              </label>
+              <AmountOptionsEditor
+                options={amountOptions}
+                error={fieldErrors.amountOptions}
+                onChange={(next) => {
+                  setAmountOptions(next);
+                  clearFieldError('amountOptions');
+                }}
+              />
             </div>
           </CardContent>
         </Card>

@@ -1,10 +1,19 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { Award, CheckCircle2, User, Loader2, AlertCircle } from 'lucide-react';
-import { Modal, ModalHeader, ModalBody, ModalFooter } from '@/components/ui';
+import React, { useEffect, useState, useMemo } from 'react';
+import { Award, User, Loader2, AlertCircle } from 'lucide-react';
+import {
+  Button,
+  Modal,
+  ModalHeader,
+  ModalBody,
+  ModalFooter,
+} from '@/components/ui';
 import { fetchApplicantEvaluationResults } from '@/services/evaluation-results.service';
-import type { ApplicantEvaluationResultsResponse } from '@/types/evaluation-results';
+import type {
+  ApplicantEvaluationItemDetail,
+  ApplicantEvaluationResultsResponse,
+} from '@/types/evaluation-results';
 
 interface ApplicantScoreDetailModalProps {
   applicantId: number | null;
@@ -17,30 +26,34 @@ export function ApplicantScoreDetailModal({
   isOpen,
   onClose,
 }: ApplicantScoreDetailModalProps) {
-  const [data, setData] = useState<ApplicantEvaluationResultsResponse | null>(null);
+  const [data, setData] =
+    useState<ApplicantEvaluationResultsResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<number>(0);
 
   useEffect(() => {
     if (!isOpen || !applicantId) return;
 
     let isMounted = true;
-    Promise.resolve().then(() => {
-      if (!isMounted) return;
-      setLoading(true);
-      setError(null);
-      return fetchApplicantEvaluationResults(applicantId);
-    })
+    Promise.resolve()
+      .then(() => {
+        if (!isMounted) return;
+        setLoading(true);
+        setError(null);
+        return fetchApplicantEvaluationResults(applicantId);
+      })
       .then((res) => {
         if (isMounted && res) {
           setData(res);
-          setActiveTab(0);
         }
       })
       .catch((err) => {
         if (isMounted) {
-          setError(err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการโหลดข้อมูล');
+          setError(
+            err instanceof Error
+              ? err.message
+              : 'เกิดข้อผิดพลาดในการโหลดข้อมูล',
+          );
         }
       })
       .finally(() => {
@@ -53,6 +66,20 @@ export function ApplicantScoreDetailModal({
       isMounted = false;
     };
   }, [applicantId, isOpen]);
+
+  // สร้างแถวเกณฑ์อ้างอิงจากกรรมการท่านแรก และจับคู่คะแนนของกรรมการทุกคนตาม subCriteriaId
+  const { criteriaRows, evaluatorItemMaps } = useMemo(() => {
+    const evals = data?.evaluations ?? [];
+    const baseItems = evals[0]?.items ?? [];
+    const maps = evals.map((ev) => {
+      const m = new Map<number, ApplicantEvaluationItemDetail>();
+      for (const item of ev.items) {
+        m.set(item.subCriteriaId, item);
+      }
+      return m;
+    });
+    return { criteriaRows: baseItems, evaluatorItemMaps: maps };
+  }, [data]);
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} size="4xl">
@@ -93,7 +120,9 @@ export function ApplicantScoreDetailModal({
                 </span>
                 <span className="text-2xl font-bold font-mono text-foreground mt-0.5">
                   {data.finalScore.display}{' '}
-                  <span className="text-xs font-normal text-muted-foreground font-sans">คะแนน</span>
+                  <span className="text-xs font-normal text-muted-foreground font-sans">
+                    คะแนน
+                  </span>
                 </span>
                 <span className="text-xs text-muted-foreground mt-1">
                   คำนวณแบบน้ำหนักเท่ากัน (Equal Weight)
@@ -105,10 +134,12 @@ export function ApplicantScoreDetailModal({
                 </span>
                 <span className="text-2xl font-bold font-mono text-foreground mt-0.5">
                   {data.evaluations.length}{' '}
-                  <span className="text-xs font-normal text-muted-foreground font-sans">ท่าน</span>
+                  <span className="text-xs font-normal text-muted-foreground font-sans">
+                    ท่าน
+                  </span>
                 </span>
                 <span className="text-xs text-muted-foreground mt-1">
-                  นับเฉพาะการประเมินที่ส่งผลแล้ว (Submitted)
+                  แสดงผลเปรียบเทียบทั้งหมดในตารางด้านล่าง
                 </span>
               </div>
               <div className="flex flex-col">
@@ -124,135 +155,168 @@ export function ApplicantScoreDetailModal({
               </div>
             </div>
 
-            {/* Evaluators Section */}
+            {/* Side-by-Side Comparison Matrix */}
             {data.evaluations.length === 0 ? (
               <div className="text-center py-12 border border-dashed border-border/80 rounded-2xl bg-muted/10">
-                <p className="text-foreground font-semibold text-sm">ยังไม่มีผู้ประเมินยืนยันส่งผลคะแนนสำหรับผู้สมัครรายนี้</p>
+                <p className="text-foreground font-semibold text-sm">
+                  ยังไม่มีผู้ประเมินยืนยันส่งผลคะแนนสำหรับผู้สมัครรายนี้
+                </p>
                 <p className="text-muted-foreground text-xs mt-1">
                   (คะแนนในสถานะแบบร่างจะไม่ถูกนำมาคำนวณในส่วนนี้)
                 </p>
               </div>
             ) : (
               <div className="space-y-3">
-                <h4 className="text-sm font-semibold text-foreground flex items-center gap-2">
-                  <User className="w-4 h-4 text-primary" />
-                  <span>ผลคะแนนแยกตามรายชื่อกรรมการที่ส่งผล ({data.evaluations.length} ท่าน)</span>
-                </h4>
-
-                {/* Tabs */}
-                <div className="flex items-center gap-2 border-b border-border/70 pb-2 overflow-x-auto">
-                  {data.evaluations.map((ev, idx) => (
-                    <button
-                      key={ev.evaluatorId}
-                      type="button"
-                      onClick={() => setActiveTab(idx)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 shrink-0 cursor-pointer ${
-                        activeTab === idx
-                          ? 'bg-primary text-primary-foreground shadow-xs'
-                          : 'bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground'
-                      }`}
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>{ev.evaluatorName}</span>
-                      <span
-                        className={`px-1.5 py-0.2 rounded text-xs font-mono font-bold ${
-                          activeTab === idx
-                            ? 'bg-primary-foreground/20 text-primary-foreground'
-                            : 'bg-background text-foreground border border-border/70'
-                        }`}
-                      >
-                        {ev.totalScore ?? 0} คะแนน
-                      </span>
-                    </button>
-                  ))}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                    <User className="w-4 h-4 text-primary" />
+                    <span>
+                      ตารางเปรียบเทียบคะแนนกรรมการทุกท่าน ({data.evaluations.length} ท่าน)
+                    </span>
+                  </h4>
+                  {data.evaluations.length > 2 && (
+                    <span className="text-xs text-muted-foreground">
+                      เลื่อนตารางแนวนอนเพื่อดูกรรมการทั้งหมดได้
+                    </span>
+                  )}
                 </div>
 
-                {/* Selected Evaluator Content */}
-                {data.evaluations[activeTab] && (
-                  <div className="mt-4 space-y-4">
-                    <div className="flex items-center justify-between text-xs text-muted-foreground bg-muted/30 p-3 rounded-xl border border-border/60">
-                      <div>
-                        <span className="font-semibold text-foreground">ผู้ประเมิน: </span>
-                        {data.evaluations[activeTab].evaluatorName} ({data.evaluations[activeTab].evaluatorEmail})
-                      </div>
-                      <div>
-                        <span className="font-semibold text-foreground">วันที่ส่งผล: </span>
-                        {data.evaluations[activeTab].submittedAt
-                          ? new Date(data.evaluations[activeTab].submittedAt!).toLocaleString('th-TH')
-                          : '-'}
-                      </div>
-                    </div>
+                <div className="border border-border/80 rounded-2xl overflow-hidden shadow-2xs bg-card">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead className="bg-muted/40 border-b border-border/80 text-muted-foreground font-semibold">
+                        <tr>
+                          <th className="py-3 px-3 w-12 text-center">ลำดับ</th>
+                          <th className="py-3 px-3 min-w-[220px]">
+                            เกณฑ์การพิจารณา
+                          </th>
+                          {data.evaluations.map((ev) => (
+                            <th
+                              key={ev.evaluatorId}
+                              className="py-3 px-3 text-center min-w-[170px] border-l border-border/60"
+                            >
+                              <div className="font-bold text-foreground">
+                                {ev.evaluatorName}
+                              </div>
+                              <div className="text-[11px] font-normal text-muted-foreground mt-0.5">
+                                {ev.submittedAt
+                                  ? new Date(ev.submittedAt).toLocaleString(
+                                      'th-TH',
+                                      {
+                                        dateStyle: 'short',
+                                        timeStyle: 'short',
+                                      },
+                                    )
+                                  : '-'}
+                              </div>
+                            </th>
+                          ))}
+                          <th className="py-3 px-3 w-28 text-center border-l border-border/60 bg-primary/5 text-primary">
+                            ค่าเฉลี่ยรายข้อ
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border/40 text-foreground">
+                        {criteriaRows.map((criteria, idx) => {
+                          const rowScores = evaluatorItemMaps
+                            .map((m) => m.get(criteria.subCriteriaId)?.score)
+                            .filter((s): s is number => typeof s === 'number');
+                          const rowAverage =
+                            criteria.type === 'SCORED' && rowScores.length > 0
+                              ? (
+                                  rowScores.reduce((a, b) => a + b, 0) /
+                                  rowScores.length
+                                ).toFixed(2)
+                              : '-';
 
-                    <div className="border border-border/80 rounded-2xl overflow-hidden shadow-2xs bg-card">
-                      <table className="w-full text-left text-xs">
-                        <thead className="bg-muted/40 border-b border-border/80 text-muted-foreground uppercase font-semibold">
-                          <tr>
-                            <th className="py-2.5 px-3 w-12 text-center">ลำดับ</th>
-                            <th className="py-2.5 px-3">เกณฑ์การพิจารณา</th>
-                            <th className="py-2.5 px-3 w-28 text-center">คะแนนเต็ม</th>
-                            <th className="py-2.5 px-3 w-28 text-center">คะแนนที่ได้</th>
-                            <th className="py-2.5 px-3">ความคิดเห็น / ข้อความ</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-border/40 text-foreground">
-                          {data.evaluations[activeTab].items.map((item, itemIdx) => (
-                            <tr key={item.subCriteriaId} className="hover:bg-muted/20 transition-colors">
-                              <td className="py-2.5 px-3 text-center text-muted-foreground font-mono">{itemIdx + 1}</td>
-                              <td className="py-2.5 px-3 font-semibold text-foreground">
-                                {item.title}
-                                {item.type === 'TEXT' && (
-                                  <span className="ml-2 px-1.5 py-0.5 rounded bg-muted text-muted-foreground text-xs font-normal">
+                          return (
+                            <tr
+                              key={criteria.subCriteriaId}
+                              className="hover:bg-muted/20 transition-colors"
+                            >
+                              <td className="py-3 px-3 text-center text-muted-foreground font-mono align-top">
+                                {idx + 1}
+                              </td>
+                              <td className="py-3 px-3 align-top">
+                                <div className="font-semibold text-foreground">
+                                  {criteria.title}
+                                </div>
+                                {criteria.maxScore !== null ? (
+                                  <span className="inline-block mt-1 px-2 py-0.5 rounded bg-muted text-muted-foreground font-mono text-xs">
+                                    เต็ม {criteria.maxScore}
+                                  </span>
+                                ) : (
+                                  <span className="inline-block mt-1 px-2 py-0.5 rounded bg-muted text-muted-foreground text-xs">
                                     ไม่มีคะแนน
                                   </span>
                                 )}
                               </td>
-                              <td className="py-2.5 px-3 text-center text-muted-foreground font-mono">
-                                {item.maxScore !== null ? item.maxScore : '-'}
-                              </td>
-                              <td className="py-2.5 px-3 text-center font-bold font-mono text-foreground">
-                                {item.score !== null ? (
-                                  <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
-                                    {item.score}
-                                  </span>
-                                ) : (
-                                  '-'
-                                )}
-                              </td>
-                              <td className="py-2.5 px-3 text-foreground">
-                                {item.comment && (
-                                  <div className="text-xs text-foreground/90">
-                                    <span className="text-xs font-semibold text-muted-foreground">ความเห็น: </span>
-                                    {item.comment}
-                                  </div>
-                                )}
-                                {item.textValue && (
-                                  <div className="text-xs text-foreground/90 mt-0.5">
-                                    <span className="text-xs font-semibold text-muted-foreground">ข้อความ: </span>
-                                    {item.textValue}
-                                  </div>
-                                )}
-                                {!item.comment && !item.textValue && (
-                                  <span className="text-muted-foreground">-</span>
-                                )}
+                              {data.evaluations.map((ev, evIdx) => {
+                                const cell = evaluatorItemMaps[evIdx]?.get(
+                                  criteria.subCriteriaId,
+                                );
+                                return (
+                                  <td
+                                    key={ev.evaluatorId}
+                                    className="py-3 px-3 text-center align-top border-l border-border/50"
+                                  >
+                                    {criteria.type === 'SCORED' && (
+                                      <div>
+                                        {cell && cell.score !== null ? (
+                                          <span className="inline-block px-2.5 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 font-bold font-mono">
+                                            {cell.score}
+                                          </span>
+                                        ) : (
+                                          <span className="text-muted-foreground">
+                                            -
+                                          </span>
+                                        )}
+                                      </div>
+                                    )}
+                                    {cell?.comment && (
+                                      <div className="mt-1.5 text-left text-xs text-foreground/90 bg-muted/40 p-2 rounded-lg border border-border/50">
+                                        <span className="font-semibold text-muted-foreground">
+                                          ความเห็น:{' '}
+                                        </span>
+                                        {cell.comment}
+                                      </div>
+                                    )}
+                                    {cell?.textValue && (
+                                      <div className="mt-1 text-left text-xs text-foreground/90 bg-muted/40 p-2 rounded-lg border border-border/50">
+                                        {cell.textValue}
+                                      </div>
+                                    )}
+                                  </td>
+                                );
+                              })}
+                              <td className="py-3 px-3 text-center align-top border-l border-border/60 bg-primary/5 font-mono font-bold text-primary">
+                                {rowAverage}
                               </td>
                             </tr>
+                          );
+                        })}
+                      </tbody>
+                      <tfoot className="bg-muted/30 border-t border-border/80 font-semibold text-foreground">
+                        <tr>
+                          <td colSpan={2} className="py-3 px-3 text-right">
+                            คะแนนรวมของกรรมการแต่ละท่าน:
+                          </td>
+                          {data.evaluations.map((ev) => (
+                            <td
+                              key={ev.evaluatorId}
+                              className="py-3 px-3 text-center text-sm font-bold text-primary font-mono border-l border-border/60"
+                            >
+                              {ev.totalScore ?? 0} คะแนน
+                            </td>
                           ))}
-                        </tbody>
-                        <tfoot className="bg-muted/30 border-t border-border/80 font-semibold text-foreground">
-                          <tr>
-                            <td colSpan={3} className="py-3 px-3 text-right">
-                              คะแนนรวมที่กรรมการท่านนี้ให้:
-                            </td>
-                            <td className="py-3 px-3 text-center text-sm font-bold text-primary font-mono">
-                              {data.evaluations[activeTab].totalScore ?? 0}
-                            </td>
-                            <td className="py-3 px-3"></td>
-                          </tr>
-                        </tfoot>
-                      </table>
-                    </div>
+                          <td className="py-3 px-3 text-center text-sm font-bold text-primary font-mono border-l border-border/60 bg-primary/10">
+                            {data.finalScore.display}
+                          </td>
+                        </tr>
+                      </tfoot>
+                    </table>
                   </div>
-                )}
+                </div>
               </div>
             )}
           </>
@@ -260,13 +324,9 @@ export function ApplicantScoreDetailModal({
       </ModalBody>
 
       <ModalFooter className="flex justify-end p-4 border-t border-border/70 bg-muted/20">
-        <button
-          type="button"
-          onClick={onClose}
-          className="px-4 py-2 text-xs font-semibold text-foreground bg-background border border-border rounded-xl hover:bg-muted/70 transition-all shadow-2xs cursor-pointer"
-        >
+        <Button type="button" variant="outline" size="sm" onClick={onClose}>
           ปิดหน้าต่าง
-        </button>
+        </Button>
       </ModalFooter>
     </Modal>
   );

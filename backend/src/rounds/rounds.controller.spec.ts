@@ -96,6 +96,7 @@ describe('RoundsController', () => {
         academicYear: 2569,
         semester: 1,
         status: RoundStatus.DRAFT,
+        includeClosed: false,
         userRole: 'ADMIN',
       });
       expect(result).toBe(mockResult);
@@ -104,7 +105,14 @@ describe('RoundsController', () => {
 
   describe('create', () => {
     it('should delegate to roundsService.create with dto', async () => {
-      const dto = { name: 'ทุนใหม่', academicYear: 2569, semester: 1 };
+      const dto = {
+        name: 'ทุนใหม่',
+        academicYear: 2569,
+        semester: 1,
+        amountOptions: [{ amount: 5000 }, { amount: 10000 }],
+        totalBudget: 100000,
+        maxRecipients: 5,
+      };
       const mockCreated = {
         id: 1,
         ...dto,

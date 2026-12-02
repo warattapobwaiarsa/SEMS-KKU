@@ -70,12 +70,12 @@ export default function MyEvaluationsPage() {
   });
   const debouncedApplicantSearch = useDebounce(applicantSearch, 300);
 
-  // 1. โหลดรอบทุนทั้งหมดที่เปิดสำหรับ Evaluator
+  // 1. โหลดรอบทุนทั้งหมดสำหรับ Evaluator (รวมรอบที่ปิดแล้วเพื่อดูผลประเมินย้อนหลัง)
   const loadRounds = useCallback(async () => {
     setLoadingRounds(true);
     setError(null);
     try {
-      const res = await fetchEvaluatorRounds({ limit: 50 });
+      const res = await fetchEvaluatorRounds({ limit: 50, includeClosed: true });
       setRounds(res.data);
     } catch (err) {
       if (err instanceof ApiError) {
@@ -394,9 +394,6 @@ export default function MyEvaluationsPage() {
                           <TableCell className="font-medium">
                             <span className="font-bold text-foreground group-hover:text-primary transition-colors text-sm block">
                               {round.name}
-                            </span>
-                            <span className="text-xs text-muted-foreground block mt-0.5">
-                              รหัสรอบ #{round.id}
                             </span>
                           </TableCell>
 

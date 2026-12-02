@@ -1,17 +1,19 @@
 /**
- * หน้าต่างกำหนดยอดงบประมาณรวมของรอบทุน (Set / Edit Budget Modal)
- * [Scope 1.3.2.9]
+ * หน้าต่างกำหนด/แก้ไขงบประมาณรวมและจำนวนทุนสูงสุดของรอบทุน (Set / Edit Budget & Quota Modal)
  */
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Wallet, X, AlertCircle } from 'lucide-react';
 
 interface SetBudgetModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onConfirm: (budget: number) => Promise<void>;
+  onConfirm: (budget: number, maxRecipients?: number) => Promise<void>;
   currentBudget?: number;
+  currentMaxRecipients?: number | null;
+  minAllowedBudget?: number;
+  minAllowedRecipients?: number;
   isEditing?: boolean;
 }
 
@@ -20,13 +22,33 @@ export function SetBudgetModal({
   onClose,
   onConfirm,
   currentBudget = 0,
+  currentMaxRecipients = null,
+  minAllowedBudget = 0,
+  minAllowedRecipients = 0,
   isEditing = false,
 }: SetBudgetModalProps) {
   const [budgetStr, setBudgetStr] = useState<string>(
     currentBudget > 0 ? currentBudget.toLocaleString() : '',
   );
+  const [maxRecipientsStr, setMaxRecipientsStr] = useState<string>(
+    currentMaxRecipients !== null && currentMaxRecipients !== undefined
+      ? String(currentMaxRecipients)
+      : '',
+  );
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setBudgetStr(currentBudget >= 0 ? currentBudget.toLocaleString() : '');
+      setMaxRecipientsStr(
+        currentMaxRecipients !== null && currentMaxRecipients !== undefined
+          ? String(currentMaxRecipients)
+          : '',
+      );
+      setError(null);
+    }
+  }, [isOpen, currentBudget, currentMaxRecipients]);
 
   if (!isOpen) return null;
 
@@ -49,18 +71,40 @@ export function SetBudgetModal({
     const raw = budgetStr.replace(/,/g, '').trim();
     const num = parseFloat(raw);
 
-    if (isNaN(num) || num <= 0) {
-      setError('กรุณาระบุยอดงบประมาณที่มากกว่า 0 บาท');
+    if (isNaN(num) || num < 0) {
+      setError('กรุณาระบุยอดงบประมาณที่ถูกต้อง (0 บาทขึ้นไป)');
       return;
+    }
+    if (num < minAllowedBudget) {
+      setError(
+        `งบประมาณรวมต้องไม่น้อยกว่ายอดเงินที่จัดสรรไปแล้ว (${minAllowedBudget.toLocaleString()} บาท)`,
+      );
+      return;
+    }
+
+    let parsedMax: number | undefined = undefined;
+    if (maxRecipientsStr.trim() !== '') {
+      const m = Number(maxRecipientsStr.trim());
+      if (!Number.isInteger(m) || m < 1) {
+        setError('จำนวนทุนการศึกษาที่ให้ได้ต้องเป็นจำนวนเต็มอย่างน้อย 1 ทุน');
+        return;
+      }
+      if (m < minAllowedRecipients) {
+        setError(
+          `จำนวนทุนสูงสุดต้องไม่น้อยกว่าจำนวนผู้ที่ได้รับทุนไปแล้ว (${minAllowedRecipients} คน)`,
+        );
+        return;
+      }
+      parsedMax = m;
     }
 
     setSubmitting(true);
     setError(null);
     try {
-      await onConfirm(num);
+      await onConfirm(num, parsedMax);
       onClose();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'ไม่สามารถบันทึกยอดงบประมาณได้');
+      setError(err instanceof Error ? err.message : 'ไม่สามารถบันทึกข้อมูลได้');
     } finally {
       setSubmitting(false);
     }
@@ -75,7 +119,7 @@ export function SetBudgetModal({
               <Wallet className="w-4 h-4" />
             </div>
             <h3 className="font-bold text-sm text-foreground">
-              {isEditing ? 'แก้ไขยอดงบประมาณรวม' : 'กำหนดยอดงบประมาณรวม'}
+              {isEditing ? 'แก้ไขงบประมาณและจำนวนทุนสูงสุด' : 'กำหนดงบประมาณและจำนวนทุนสูงสุด'}
             </h3>
           </div>
           <button
@@ -99,14 +143,37 @@ export function SetBudgetModal({
                 value={budgetStr}
                 onChange={handleInputChange}
                 placeholder="เช่น 500,000"
-                className="w-full px-3.5 py-2.5 text-base font-mono font-bold bg-background border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition"
+                className="w-full px-3.5 py-2.5 pr-12 text-base font-mono font-bold bg-background border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition"
               />
               <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-medium text-muted-foreground">
                 บาท
               </span>
             </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-foreground mb-1.5">
+              จำนวนทุนการศึกษาที่ให้ได้สูงสุด (คน/ทุน)
+            </label>
+            <div className="relative">
+              <input
+                type="number"
+                min={1}
+                step={1}
+                value={maxRecipientsStr}
+                onChange={(e) => {
+                  setMaxRecipientsStr(e.target.value);
+                  setError(null);
+                }}
+                placeholder="เช่น 5"
+                className="w-full px-3.5 py-2.5 pr-12 text-base font-mono font-bold bg-background border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition"
+              />
+              <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-medium text-muted-foreground">
+                ทุน
+              </span>
+            </div>
             <p className="text-xs text-muted-foreground mt-1.5 leading-relaxed">
-              * ตามระเบียบข้อกำหนด งบประมาณรวมสามารถแก้ไขได้เฉพาะเมื่อยอดจัดสรรยังเป็น 0 บาทเท่านั้น
+              * สามารถแก้ไขได้ก่อนยืนยันผลขั้นสุดท้าย (Finalized) โดยต้องไม่น้อยกว่ายอดเงิน/จำนวนทุนที่จัดสรรไปแล้ว
             </p>
           </div>
 
@@ -131,7 +198,7 @@ export function SetBudgetModal({
               disabled={submitting}
               className="px-4 py-2 text-xs font-semibold rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 transition shadow-2xs disabled:opacity-50"
             >
-              {submitting ? 'กำลังบันทึก...' : 'บันทึกงบประมาณ'}
+              {submitting ? 'กำลังบันทึก...' : 'บันทึกข้อมูล'}
             </button>
           </div>
         </form>

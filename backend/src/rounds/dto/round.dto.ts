@@ -2,17 +2,20 @@ import {
   IsString,
   IsNotEmpty,
   IsInt,
+  IsNumber,
   Min,
   Max,
   MaxLength,
   IsOptional,
   IsBoolean,
+  IsArray,
   ValidateNested,
   ArrayMinSize,
 } from 'class-validator';
 import { Transform, TransformFnParams, Type } from 'class-transformer';
 import { CreateCriteriaDto } from '../../criteria/dto/create-criteria.dto';
 import { SubCriteriaOptionDto } from '../../criteria/dto/sub-criteria-option.dto';
+import { AllocationAmountOptionDto } from './allocation.dto';
 
 export class CreateScholarshipRoundDto {
   @IsString()
@@ -41,6 +44,22 @@ export class CreateScholarshipRoundDto {
   @ValidateNested()
   @Type(() => CreateCriteriaDto)
   criteria?: CreateCriteriaDto;
+
+  @IsArray({ message: 'กรุณากำหนดตัวเลือกจำนวนเงินทุน' })
+  @ArrayMinSize(1, {
+    message: 'กรุณากำหนดตัวเลือกจำนวนเงินทุนอย่างน้อย 1 รายการ',
+  })
+  @ValidateNested({ each: true })
+  @Type(() => AllocationAmountOptionDto)
+  amountOptions: AllocationAmountOptionDto[];
+
+  @IsNumber({}, { message: 'กรุณาระบุงบประมาณรวมทั้งหมด' })
+  @Min(0, { message: 'งบประมาณรวมต้องไม่ต่ำกว่า 0 บาท' })
+  totalBudget: number;
+
+  @IsInt({ message: 'กรุณาระบุจำนวนทุนการศึกษาที่ให้ได้เป็นจำนวนเต็ม' })
+  @Min(1, { message: 'จำนวนทุนการศึกษาที่ให้ได้ต้องอย่างน้อย 1 ทุน' })
+  maxRecipients: number;
 }
 
 export class UpdateScholarshipRoundDto {
@@ -68,6 +87,25 @@ export class UpdateScholarshipRoundDto {
   @IsOptional()
   @IsBoolean()
   confirmCriteriaReset?: boolean;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1, {
+    message: 'กรุณากำหนดตัวเลือกจำนวนเงินทุนอย่างน้อย 1 รายการ',
+  })
+  @ValidateNested({ each: true })
+  @Type(() => AllocationAmountOptionDto)
+  amountOptions?: AllocationAmountOptionDto[];
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0, { message: 'งบประมาณรวมต้องไม่ต่ำกว่า 0 บาท' })
+  totalBudget?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1, { message: 'จำนวนทุนการศึกษาที่ให้ได้ต้องอย่างน้อย 1 ทุน' })
+  maxRecipients?: number;
 }
 
 export class LinkCriteriaDto {
