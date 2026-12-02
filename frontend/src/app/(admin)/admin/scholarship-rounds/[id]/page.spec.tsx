@@ -21,6 +21,7 @@ vi.mock('@/services/rounds.service', () => ({
   closeRound: vi.fn(),
   updateRound: vi.fn(),
   linkRoundCriteria: vi.fn(),
+  reopenRound: vi.fn(),
 }));
 
 vi.mock('@/services/criteria.service', () => ({
@@ -145,5 +146,24 @@ describe('RoundDetailPage — score options editor (Feature 1)', () => {
         ],
       });
     });
+  });
+
+  it('shows the reopen action for a CLOSED round and opens the reason modal', async () => {
+    vi.mocked(roundsService.fetchRoundById).mockResolvedValue({
+      success: true,
+      statusCode: 200,
+      data: buildRound('CLOSED'),
+    });
+
+    render(<RoundDetailPage />);
+
+    fireEvent.click(await screen.findByText('เปิดรอบอีกครั้ง'));
+
+    expect(
+      await screen.findByText('ยืนยันการเปิดรอบอีกครั้ง'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByLabelText(/เหตุผลในการเปิดรอบอีกครั้ง/),
+    ).toBeInTheDocument();
   });
 });

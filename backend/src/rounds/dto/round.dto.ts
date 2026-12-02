@@ -4,12 +4,13 @@ import {
   IsInt,
   Min,
   Max,
+  MaxLength,
   IsOptional,
   IsBoolean,
   ValidateNested,
   ArrayMinSize,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, TransformFnParams, Type } from 'class-transformer';
 import { CreateCriteriaDto } from '../../criteria/dto/create-criteria.dto';
 import { SubCriteriaOptionDto } from '../../criteria/dto/sub-criteria-option.dto';
 
@@ -102,4 +103,17 @@ export class CloseRoundDto {
   @IsOptional()
   @IsInt()
   acknowledgedCount?: number;
+}
+
+export class ReopenRoundDto {
+  @Transform(({ value }: TransformFnParams) => {
+    if (typeof value === 'string') {
+      return value.trim();
+    }
+    return value as unknown;
+  })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  reason: string;
 }

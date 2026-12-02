@@ -7,7 +7,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { RoundsService } from './rounds.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { BusinessException } from '../common/http-exception.filter';
-import { RoundStatus, SubCriteriaType } from '@prisma/client';
+import { AllocationStatus, RoundStatus, SubCriteriaType } from '@prisma/client';
 
 describe('RoundsService', () => {
   let service: RoundsService;
@@ -69,6 +69,7 @@ describe('RoundsService', () => {
     user: {
       findUnique: jest.fn(),
     },
+    $queryRaw: jest.fn(),
     $transaction: jest.fn((cb: (tx: unknown) => unknown) =>
       cb(mockPrismaService),
     ),
@@ -1336,6 +1337,167 @@ describe('RoundsService', () => {
           }),
         }),
       );
+    });
+  });
+
+  describe('reopenRound', () => {
+    const openedAt = new Date('2026-01-01T00:00:00.000Z');
+    const closedAt = new Date('2026-02-01T00:00:00.000Z');
+
+    const closedRound = {
+      id: 7,
+      name: 'รอบที่ปิดแล้ว',
+      academicYear: 2569,
+      semester: 1,
+      status: RoundStatus.CLOSED,
+      openedAt,
+      closedAt,
+      criteria: {
+        id: 1,
+        name: 'เกณฑ์ประเมิน',
+        targetScore: 100,
+        subCriteria: [{ id: 10, type: SubCriteriaType.SCORED }],
+      },
+      _count: { applicants: 3 },
+      importBatches: [],
+      allocation: { status: AllocationStatus.EDITING },
+    };
+
+    const reopenedRound = {
+      id: 7,
+      name: 'รอบที่ปิดแล้ว',
+      academicYear: 2569,
+      semester: 1,
+      status: RoundStatus.OPEN,
+      scholarshipTypeId: null,
+      criteriaId: 1,
+      scholarshipType: null,
+      criteria: null,
+      createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      openedAt,
+      closedAt: null,
+      updatedAt: new Date('2026-03-01T00:00:00.000Z'),
+      _count: { applicants: 3 },
+      importBatches: [],
+    };
+
+    it('should reopen a CLOSED round, keep openedAt, clear closedAt and write audit', async () => {
+      mockPrismaService.scholarshipRound.findUnique
+        .mockResolvedValueOnce(closedRound)
+        .mockResolvedValueOnce(reopenedRound);
+
+      const result = await service.reopenRound(
+        7,
+        { reason: '  เปิดรอบเพิ่มเติม  ' },
+        1,
+      );
+
+      expect(mockPrismaService.$queryRaw).toHaveBeenCalled();
+      expect(mockPrismaService.scholarshipRound.update).toHaveBeenCalledWith({
+        where: { id: 7 },
+        data: { status: RoundStatus.OPEN, closedAt: null },
+      });
+
+      const updateData =
+        mockPrismaService.scholarshipRound.update.mock.calls[0][0].data;
+      expect(updateData).not.toHaveProperty('openedAt');
+
+      expect(mockPrismaService.auditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            actorId: 1,
+            action: 'ROUND_STATUS_CHANGE',
+            oldValue: {
+              status: RoundStatus.CLOSED,
+              closedAt,
+            },
+            newValue: {
+              status: RoundStatus.OPEN,
+              openedAt,
+              closedAt: null,
+            },
+            detail: expect.objectContaining({
+              reason: 'เปิดรอบเพิ่มเติม',
+              previousStatus: RoundStatus.CLOSED,
+            }),
+          }),
+        }),
+      );
+
+      expect(result.status).toBe(RoundStatus.OPEN);
+    });
+
+    it('should reject a non-CLOSED round with INVALID_ROUND_STATUS', async () => {
+      mockPrismaService.scholarshipRound.findUnique.mockResolvedValueOnce({
+        ...closedRound,
+        status: RoundStatus.OPEN,
+      });
+
+      await expect(
+        service.reopenRound(7, { reason: 'เปิดอีกครั้ง' }, 1),
+      ).rejects.toMatchObject({ errorCode: 'INVALID_ROUND_STATUS' });
+
+      expect(mockPrismaService.scholarshipRound.update).not.toHaveBeenCalled();
+    });
+
+    it('should block reopening when allocation is FINALIZED', async () => {
+      mockPrismaService.scholarshipRound.findUnique.mockResolvedValueOnce({
+        ...closedRound,
+        allocation: { status: AllocationStatus.FINALIZED },
+      });
+
+      await expect(
+        service.reopenRound(7, { reason: 'เปิดอีกครั้ง' }, 1),
+      ).rejects.toMatchObject({ errorCode: 'ALLOCATION_FINALIZED' });
+
+      expect(mockPrismaService.scholarshipRound.update).not.toHaveBeenCalled();
+    });
+
+    it('should require a non-empty reason', async () => {
+      await expect(
+        service.reopenRound(7, { reason: '   ' }, 1),
+      ).rejects.toMatchObject({ errorCode: 'ROUND_REOPEN_REASON_REQUIRED' });
+
+      expect(mockPrismaService.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('should reject a reason longer than 500 characters', async () => {
+      await expect(
+        service.reopenRound(7, { reason: 'x'.repeat(501) }, 1),
+      ).rejects.toMatchObject({ errorCode: 'ROUND_REOPEN_REASON_TOO_LONG' });
+
+      expect(mockPrismaService.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('should run the open readiness checks again', async () => {
+      mockPrismaService.scholarshipRound.findUnique.mockResolvedValueOnce({
+        ...closedRound,
+        criteria: null,
+      });
+
+      await expect(
+        service.reopenRound(7, { reason: 'เปิดอีกครั้ง' }, 1),
+      ).rejects.toMatchObject({ errorCode: 'ROUND_OPEN_PRECHECK_FAILED' });
+    });
+
+    it('should return NOT_FOUND when the round does not exist', async () => {
+      mockPrismaService.scholarshipRound.findUnique.mockResolvedValueOnce(null);
+
+      await expect(
+        service.reopenRound(999, { reason: 'เปิดอีกครั้ง' }, 1),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('should expose OPEN status to the evaluator gate after reopening', async () => {
+      mockPrismaService.scholarshipRound.findUnique
+        .mockResolvedValueOnce(closedRound)
+        .mockResolvedValueOnce(reopenedRound)
+        .mockResolvedValueOnce(reopenedRound);
+
+      await service.reopenRound(7, { reason: 'เปิดอีกครั้ง' }, 1);
+
+      const evaluatorView = await service.findOne(7, 'EVALUATOR');
+      expect(evaluatorView.status).toBe(RoundStatus.OPEN);
     });
   });
 });

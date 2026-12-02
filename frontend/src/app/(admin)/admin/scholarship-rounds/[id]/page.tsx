@@ -38,6 +38,7 @@ import {
   Sliders,
 } from 'lucide-react';
 import { DeleteRoundModal } from '@/components/rounds/delete-round-modal';
+import { ReopenRoundModal } from '@/components/rounds/reopen-round-modal';
 import { ImportApplicantModal } from '@/components/applicants/import-modal';
 import { 
   Modal, 
@@ -76,6 +77,7 @@ export default function RoundDetailPage() {
   const [loading, setLoading] = useState(true);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [showReopenModal, setShowReopenModal] = useState(false);
 
   // Criteria Linking State
   const [criteriaList, setCriteriaList] = useState<CriteriaDetail[]>([]);
@@ -418,6 +420,8 @@ export default function RoundDetailPage() {
         onCloseCheckClick={handleCloseCheckClick}
         onShowDeleteModal={() => setShowDeleteModal(true)}
         onShowImportModal={() => setShowImportModal(true)}
+        canReopen
+        onReopenClick={() => setShowReopenModal(true)}
       />
 
       {errorBanner && (
@@ -912,7 +916,7 @@ export default function RoundDetailPage() {
                       พบผู้สมัครที่ยังไม่มีผลประเมิน Submitted ({closeCheck.unsubmittedCount} คน)
                     </div>
                     <p className="leading-relaxed">
-                      หากปิดรอบ ผู้สมัครที่ไม่มีผลประเมินจะได้รับคะแนน 0.00 และผลการประเมินแบบร่างทั้งหมดจะถูกล็อกถาวร
+                      หากปิดรอบ ผู้สมัครที่ไม่มีผลประเมินจะได้รับคะแนน 0.00 และผลการประเมินแบบร่างทั้งหมดจะถูกล็อกจนกว่าจะเปิดรอบอีกครั้ง
                     </p>
                   </div>
 
@@ -989,6 +993,19 @@ export default function RoundDetailPage() {
           onSuccess={() => {
             setShowDeleteModal(false);
             router.push('/admin/scholarship-rounds');
+          }}
+        />
+      )}
+
+      {/* Reopen CLOSED Round Modal */}
+      {round && (
+        <ReopenRoundModal
+          isOpen={showReopenModal}
+          roundId={round.id}
+          roundName={round.name}
+          onClose={() => setShowReopenModal(false)}
+          onSuccess={() => {
+            void loadData();
           }}
         />
       )}

@@ -10,6 +10,10 @@ describe('formatErrorMessage utility', () => {
   it('should return static error message for known errorCode without params', () => {
     expect(formatErrorMessage('ACCOUNT_DEACTIVATED')).toBe(ERROR_MESSAGES.ACCOUNT_DEACTIVATED);
     expect(formatErrorMessage('ROUND_CLOSED')).toBe(ERROR_MESSAGES.ROUND_CLOSED);
+    expect(formatErrorMessage('ALLOCATION_FINALIZED')).toBe(ERROR_MESSAGES.ALLOCATION_FINALIZED);
+    expect(formatErrorMessage('ROUND_REOPEN_REASON_REQUIRED')).toBe(
+      ERROR_MESSAGES.ROUND_REOPEN_REASON_REQUIRED,
+    );
   });
 
   it('should interpolate single and multiple params into templates correctly', () => {

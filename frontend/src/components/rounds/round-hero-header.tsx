@@ -7,6 +7,7 @@ import {
   PowerOff, 
   Trash2, 
   ArrowLeft,
+  RotateCcw,
 } from 'lucide-react';
 import { ScholarshipRoundDetail } from '@/types/rounds';
 import { Button } from '@/components/ui';
@@ -25,6 +26,9 @@ export interface RoundHeroHeaderProps {
   onShowDeleteModal: () => void;
   onShowImportModal?: () => void;
   onTabChange?: (tab: 'setup' | 'evaluation' | 'allocation' | 'reports') => void;
+  /** Admin only: show the reopen action for CLOSED rounds. */
+  canReopen?: boolean;
+  onReopenClick?: () => void;
 }
 
 export function RoundHeroHeader({
@@ -32,6 +36,8 @@ export function RoundHeroHeader({
   onOpenCheckClick,
   onCloseCheckClick,
   onShowDeleteModal,
+  canReopen = false,
+  onReopenClick,
 }: RoundHeroHeaderProps) {
   return (
     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border/70 pb-5">
@@ -73,6 +79,17 @@ export function RoundHeroHeader({
             leftIcon={<PowerOff className="h-4 w-4" />}
           >
             ปิดรอบการประเมิน
+          </Button>
+        )}
+
+        {round.status === 'CLOSED' && canReopen && (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onReopenClick}
+            leftIcon={<RotateCcw className="h-4 w-4" />}
+          >
+            เปิดรอบอีกครั้ง
           </Button>
         )}
       </div>
