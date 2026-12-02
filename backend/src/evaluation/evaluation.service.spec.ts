@@ -13,9 +13,11 @@ import { EvaluationService } from './evaluation.service';
 const roundFindUniqueMock = jest.fn();
 const applicantFindManyMock = jest.fn();
 const applicantCountMock = jest.fn();
+const evaluationGroupByMock = jest.fn();
 const mockPrismaService = {
   scholarshipRound: { findUnique: roundFindUniqueMock },
   applicant: { findMany: applicantFindManyMock, count: applicantCountMock },
+  evaluation: { groupBy: evaluationGroupByMock },
 } as unknown as PrismaService;
 
 // รายชื่อ key ที่ "อนุญาต" ให้ส่งกลับ ต้องตรงทุกตัว ไม่มากไม่น้อย
@@ -118,6 +120,7 @@ describe('EvaluationService.listApplicantsForEvaluator', () => {
     roundFindUniqueMock.mockResolvedValue({ id: 2, status: RoundStatus.OPEN });
     applicantFindManyMock.mockResolvedValue([]);
     applicantCountMock.mockResolvedValue(0);
+    evaluationGroupByMock.mockResolvedValue([]);
   });
 
   describe('การตรวจรอบทุน (404 กัน IDOR)', () => {
@@ -351,6 +354,12 @@ describe('EvaluationService.listApplicantsForEvaluator', () => {
         limit: 2,
         total: 5,
         totalPages: 3,
+        statusCounts: {
+          all: 5,
+          notStarted: 5,
+          draft: 0,
+          submitted: 0,
+        },
       });
     });
 
@@ -369,6 +378,12 @@ describe('EvaluationService.listApplicantsForEvaluator', () => {
         limit: 20,
         total: 0,
         totalPages: 0,
+        statusCounts: {
+          all: 0,
+          notStarted: 0,
+          draft: 0,
+          submitted: 0,
+        },
       });
     });
 
@@ -436,6 +451,104 @@ describe('EvaluationService.listApplicantsForEvaluator', () => {
       );
 
       expect(result.data[0].canStart).toBe(true);
+    });
+  });
+
+  describe('statusCounts และการกรอง myStatus [FR-EVL-01]', () => {
+    it('คำนวณ meta.statusCounts จากผู้สมัครทั้งหมดในรอบ (แม้แสดงหน้าละ 20 คนจาก 50 คน)', async () => {
+      applicantFindManyMock.mockResolvedValue([
+        createApplicantRow(1, '670001', 1, ['SUBMITTED']),
+      ]);
+      applicantCountMock.mockResolvedValue(50);
+      evaluationGroupByMock.mockResolvedValue([
+        { status: 'DRAFT', _count: { _all: 12 } },
+        { status: 'SUBMITTED', _count: { _all: 23 } },
+      ]);
+
+      const result = await service.listApplicantsForEvaluator(
+        2,
+        createMockUser({ id: 7 }),
+        createQuery({ page: 1, limit: 20 }),
+      );
+
+      expect(evaluationGroupByMock).toHaveBeenCalledWith({
+        by: ['status'],
+        where: {
+          evaluatorId: 7,
+          applicant: { roundId: 2 },
+        },
+        _count: { _all: true },
+      });
+      expect(result.meta.total).toBe(50);
+      expect(result.meta.totalPages).toBe(3);
+      expect(result.meta.statusCounts).toEqual({
+        all: 50,
+        notStarted: 15,
+        draft: 12,
+        submitted: 23,
+      });
+    });
+
+    it('กรอง myStatus = NOT_STARTED ใช้ evaluations.none และคง statusCounts.all เป็น 50', async () => {
+      applicantCountMock
+        .mockResolvedValueOnce(15) // filtered total
+        .mockResolvedValueOnce(50); // all count
+      evaluationGroupByMock.mockResolvedValue([
+        { status: 'DRAFT', _count: { _all: 12 } },
+        { status: 'SUBMITTED', _count: { _all: 23 } },
+      ]);
+
+      const result = await service.listApplicantsForEvaluator(
+        2,
+        createMockUser({ id: 7 }),
+        createQuery({ myStatus: 'NOT_STARTED', page: 1, limit: 20 }),
+      );
+
+      const args = getFindManyArgs();
+      expect(args.where).toEqual({
+        roundId: 2,
+        evaluations: { none: { evaluatorId: 7 } },
+      });
+      expect(result.meta.total).toBe(15);
+      expect(result.meta.totalPages).toBe(1);
+      expect(result.meta.statusCounts).toEqual({
+        all: 50,
+        notStarted: 15,
+        draft: 12,
+        submitted: 23,
+      });
+    });
+
+    it('กรอง myStatus = DRAFT และ SUBMITTED ใช้ evaluations.some ตามสถานะที่ระบุ', async () => {
+      applicantCountMock.mockResolvedValueOnce(12).mockResolvedValueOnce(50);
+      await service.listApplicantsForEvaluator(
+        2,
+        createMockUser({ id: 7 }),
+        createQuery({ myStatus: 'DRAFT', page: 1, limit: 20 }),
+      );
+      expect(getFindManyArgs().where).toEqual({
+        roundId: 2,
+        evaluations: { some: { evaluatorId: 7, status: 'DRAFT' } },
+      });
+
+      jest.clearAllMocks();
+      roundFindUniqueMock.mockResolvedValue({
+        id: 2,
+        status: RoundStatus.OPEN,
+      });
+      applicantFindManyMock.mockResolvedValue([]);
+      applicantCountMock.mockResolvedValueOnce(23).mockResolvedValueOnce(50);
+      evaluationGroupByMock.mockResolvedValue([]);
+
+      await service.listApplicantsForEvaluator(
+        2,
+        createMockUser({ id: 7 }),
+        createQuery({ myStatus: 'SUBMITTED', page: 2, limit: 20 }),
+      );
+      expect(getFindManyArgs().where).toEqual({
+        roundId: 2,
+        evaluations: { some: { evaluatorId: 7, status: 'SUBMITTED' } },
+      });
     });
   });
 });

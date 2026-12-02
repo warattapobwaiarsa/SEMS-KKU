@@ -50,7 +50,19 @@ export class RoundsService {
     const limit = Number(query?.limit) || 20;
     const skip = (page - 1) * limit;
 
-    const where: Prisma.ScholarshipRoundWhereInput = {};
+    const baseWhere: Prisma.ScholarshipRoundWhereInput = {};
+
+    if (query?.academicYear) {
+      baseWhere.academicYear = Number(query.academicYear);
+    }
+    if (query?.semester) {
+      baseWhere.semester = Number(query.semester);
+    }
+    if (query?.search) {
+      baseWhere.name = { contains: query.search, mode: 'insensitive' };
+    }
+
+    const where: Prisma.ScholarshipRoundWhereInput = { ...baseWhere };
 
     if (query?.userRole === 'EVALUATOR') {
       where.status = RoundStatus.OPEN;
@@ -58,17 +70,7 @@ export class RoundsService {
       where.status = query.status;
     }
 
-    if (query?.academicYear) {
-      where.academicYear = Number(query.academicYear);
-    }
-    if (query?.semester) {
-      where.semester = Number(query.semester);
-    }
-    if (query?.search) {
-      where.name = { contains: query.search, mode: 'insensitive' };
-    }
-
-    const [total, items] = await Promise.all([
+    const [total, items, groupedByStatus] = await Promise.all([
       this.prisma.scholarshipRound.count({ where }),
       this.prisma.scholarshipRound.findMany({
         where,
@@ -95,7 +97,22 @@ export class RoundsService {
           },
         },
       }),
+      this.prisma.scholarshipRound.groupBy({
+        by: ['status'],
+        where: query?.userRole === 'EVALUATOR' ? where : baseWhere,
+        _count: { _all: true },
+      }),
     ]);
+
+    const draftCount =
+      groupedByStatus.find((g) => g.status === RoundStatus.DRAFT)?._count
+        ._all ?? 0;
+    const openCount =
+      groupedByStatus.find((g) => g.status === RoundStatus.OPEN)?._count._all ??
+      0;
+    const closedCount =
+      groupedByStatus.find((g) => g.status === RoundStatus.CLOSED)?._count
+        ._all ?? 0;
 
     const formatted = items.map((r) => ({
       id: r.id,
@@ -121,6 +138,12 @@ export class RoundsService {
         limit,
         total,
         totalPages: Math.ceil(total / limit) || 1,
+        statusCounts: {
+          total: draftCount + openCount + closedCount,
+          draft: draftCount,
+          open: openCount,
+          closed: closedCount,
+        },
       },
     };
   }

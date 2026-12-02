@@ -24,6 +24,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Alert } from '@/components/ui/alert';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Pagination } from '@/components/ui/pagination';
 import {
   Table,
   TableHeader,
@@ -38,7 +39,11 @@ import {
   fetchEvaluatorRounds,
   fetchEvaluatorApplicants,
 } from '@/services/evaluation.service';
-import type { EvaluatorRound, EvaluatorApplicant } from '@/types/evaluation';
+import type {
+  EvaluatorRound,
+  EvaluatorApplicant,
+  PaginationMeta,
+} from '@/types/evaluation';
 import { ApiError } from '@/lib/api-client';
 
 export default function MyEvaluationsPage() {
@@ -57,6 +62,12 @@ export default function MyEvaluationsPage() {
   // Filters for View 2 (Applicants within selected round)
   const [applicantSearch, setApplicantSearch] = useState('');
   const [applicantStatusFilter, setApplicantStatusFilter] = useState<'ALL' | 'SUBMITTED' | 'DRAFT'>('ALL');
+  const [applicantPagination, setApplicantPagination] = useState<PaginationMeta>({
+    page: 1,
+    limit: 20,
+    total: 0,
+    totalPages: 1,
+  });
   const debouncedApplicantSearch = useDebounce(applicantSearch, 300);
 
   // 1. โหลดรอบทุนทั้งหมดที่เปิดสำหรับ Evaluator
@@ -81,31 +92,77 @@ export default function MyEvaluationsPage() {
     void Promise.resolve().then(() => loadRounds());
   }, [loadRounds]);
 
-  // 2. โหลดรายชื่อผู้สมัครของรอบที่เจาะลึกเข้าไปดู
-  const loadApplicants = useCallback(async (roundId: number) => {
-    setLoadingApplicants(true);
-    setError(null);
-    try {
-      const res = await fetchEvaluatorApplicants(roundId, { limit: 100 });
-      setApplicants(res.data);
-    } catch (err) {
-      console.warn('Failed to load applicants for round:', err);
-      setApplicants([]);
-    } finally {
-      setLoadingApplicants(false);
-    }
-  }, []);
+  // 2. โหลดรายชื่อผู้สมัครที่ประเมินแล้วของรอบที่เลือก (แบ่งหน้าจากเซิร์ฟเวอร์)
+  const loadApplicants = useCallback(
+    async (
+      roundId: number,
+      pageNum: number,
+      searchVal: string,
+      statusVal: 'ALL' | 'SUBMITTED' | 'DRAFT',
+    ) => {
+      setLoadingApplicants(true);
+      setError(null);
+      try {
+        const res = await fetchEvaluatorApplicants(roundId, {
+          page: pageNum,
+          limit: 20,
+          search: searchVal.trim() || undefined,
+          myStatus: statusVal === 'ALL' ? 'EVALUATED' : statusVal,
+        });
+        setApplicants(res.data || []);
+        if (res.meta) {
+          setApplicantPagination(res.meta);
+        }
+      } catch (err) {
+        console.warn('Failed to load applicants for round:', err);
+        setApplicants([]);
+      } finally {
+        setLoadingApplicants(false);
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!activeRound) return;
+    void loadApplicants(
+      activeRound.id,
+      applicantPagination.page,
+      debouncedApplicantSearch,
+      applicantStatusFilter,
+    );
+  }, [
+    activeRound,
+    applicantPagination.page,
+    debouncedApplicantSearch,
+    applicantStatusFilter,
+    loadApplicants,
+  ]);
 
   const handleSelectRound = (round: EvaluatorRound) => {
     setActiveRound(round);
     setApplicantSearch('');
     setApplicantStatusFilter('ALL');
-    void loadApplicants(round.id);
+    setApplicantPagination({ page: 1, limit: 20, total: 0, totalPages: 1 });
   };
 
   const handleBackToRounds = () => {
     setActiveRound(null);
     setApplicants([]);
+  };
+
+  const handleApplicantSearchChange = (value: string) => {
+    setApplicantSearch(value);
+    if (applicantPagination.page !== 1) {
+      setApplicantPagination((prev) => ({ ...prev, page: 1 }));
+    }
+  };
+
+  const handleApplicantStatusFilterChange = (status: 'ALL' | 'SUBMITTED' | 'DRAFT') => {
+    setApplicantStatusFilter(status);
+    if (applicantPagination.page !== 1) {
+      setApplicantPagination((prev) => ({ ...prev, page: 1 }));
+    }
   };
 
   // Filtered Rounds (View 1)
@@ -123,34 +180,18 @@ export default function MyEvaluationsPage() {
   }, [rounds, roundStatusFilter, debouncedRoundSearch]);
 
   // Evaluated Applicants in active round (View 2)
-  const evaluatedApplicants = useMemo(() => {
-    return applicants.filter((app) => app.myStatus === 'SUBMITTED' || app.myStatus === 'DRAFT');
-  }, [applicants]);
-
   const applicantStats = useMemo(() => {
-    const submittedCount = evaluatedApplicants.filter((a) => a.myStatus === 'SUBMITTED').length;
-    const draftCount = evaluatedApplicants.filter((a) => a.myStatus === 'DRAFT').length;
+    const counts = applicantPagination.statusCounts;
+    const submittedCount = counts?.submitted ?? 0;
+    const draftCount = counts?.draft ?? 0;
     return {
       submittedCount,
       draftCount,
-      totalEvaluated: evaluatedApplicants.length,
+      totalEvaluated: submittedCount + draftCount,
     };
-  }, [evaluatedApplicants]);
+  }, [applicantPagination.statusCounts]);
 
-  const filteredApplicants = useMemo(() => {
-    return evaluatedApplicants.filter((app) => {
-      if (applicantStatusFilter !== 'ALL' && app.myStatus !== applicantStatusFilter) {
-        return false;
-      }
-      if (debouncedApplicantSearch.trim()) {
-        const q = debouncedApplicantSearch.trim().toLowerCase();
-        const fullName = `${app.titlePrefix}${app.firstName} ${app.lastName}`.toLowerCase();
-        const code = app.studentCode.toLowerCase();
-        return fullName.includes(q) || code.includes(q);
-      }
-      return true;
-    });
-  }, [evaluatedApplicants, applicantStatusFilter, debouncedApplicantSearch]);
+  const filteredApplicants = applicants;
 
   return (
     <div className="flex-1 flex flex-col space-y-6 max-w-7xl mx-auto pb-12 w-full">
@@ -461,7 +502,7 @@ export default function MyEvaluationsPage() {
             <div className="flex items-center gap-1.5 p-1 bg-muted/50 border border-border/80 rounded-2xl overflow-x-auto no-scrollbar">
               <button
                 type="button"
-                onClick={() => setApplicantStatusFilter('ALL')}
+                onClick={() => handleApplicantStatusFilterChange('ALL')}
                 className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all shrink-0 cursor-pointer ${
                   applicantStatusFilter === 'ALL'
                     ? 'bg-primary text-primary-foreground shadow-xs'
@@ -477,13 +518,13 @@ export default function MyEvaluationsPage() {
                       : 'bg-muted text-muted-foreground'
                   }`}
                 >
-                  {evaluatedApplicants.length}
+                  {applicantStats.totalEvaluated}
                 </span>
               </button>
 
               <button
                 type="button"
-                onClick={() => setApplicantStatusFilter('SUBMITTED')}
+                onClick={() => handleApplicantStatusFilterChange('SUBMITTED')}
                 className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all shrink-0 cursor-pointer ${
                   applicantStatusFilter === 'SUBMITTED'
                     ? 'bg-emerald-600 text-white shadow-xs ring-2 ring-emerald-600/30'
@@ -505,7 +546,7 @@ export default function MyEvaluationsPage() {
 
               <button
                 type="button"
-                onClick={() => setApplicantStatusFilter('DRAFT')}
+                onClick={() => handleApplicantStatusFilterChange('DRAFT')}
                 className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all shrink-0 cursor-pointer ${
                   applicantStatusFilter === 'DRAFT'
                     ? 'bg-amber-600 text-white shadow-xs ring-2 ring-amber-600/30'
@@ -530,14 +571,14 @@ export default function MyEvaluationsPage() {
             <div className="relative flex-1 max-w-md w-full">
               <Input
                 value={applicantSearch}
-                onChange={(e) => setApplicantSearch(e.target.value)}
+                onChange={(e) => handleApplicantSearchChange(e.target.value)}
                 placeholder="ค้นหาชื่อ, รหัสนักศึกษา..."
                 leftIcon={<Search className="h-4 w-4" />}
               />
               {applicantSearch && (
                 <button
                   type="button"
-                  onClick={() => setApplicantSearch('')}
+                  onClick={() => handleApplicantSearchChange('')}
                   className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground rounded-md transition cursor-pointer"
                   title="ล้างคำค้นหา"
                 >
@@ -565,14 +606,14 @@ export default function MyEvaluationsPage() {
                       : 'คุณยังไม่ได้เริ่มให้คะแนนผู้สมัครในรอบนี้ สามารถคลิกเพื่อเริ่มทำการประเมินได้ทันที'
                   }
                 >
-                  {evaluatedApplicants.length === 0 ? (
+                  {applicantStats.totalEvaluated === 0 && !applicantSearch ? (
                     <Link href={`/evaluator/rounds/${activeRound.id}/applicants`}>
                       <Button variant="primary" size="sm" rightIcon={<ArrowRight className="w-3.5 h-3.5" />}>
                         เริ่มประเมินผู้สมัครรอบนี้
                       </Button>
                     </Link>
                   ) : applicantSearch ? (
-                    <Button variant="secondary" size="sm" onClick={() => setApplicantSearch('')}>
+                    <Button variant="secondary" size="sm" onClick={() => handleApplicantSearchChange('')}>
                       ล้างคำค้นหา
                     </Button>
                   ) : null}
@@ -709,6 +750,17 @@ export default function MyEvaluationsPage() {
                   </Table>
                 </div>
               </>
+            )}
+
+            {!loadingApplicants && applicants.length > 0 && (
+              <Pagination
+                page={applicantPagination.page}
+                totalPages={applicantPagination.totalPages}
+                total={applicantPagination.total}
+                limit={applicantPagination.limit}
+                onPageChange={(page) => setApplicantPagination((prev) => ({ ...prev, page }))}
+                disabled={loadingApplicants}
+              />
             )}
           </div>
         </>

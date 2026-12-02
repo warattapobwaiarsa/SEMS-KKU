@@ -120,9 +120,24 @@ export default function ScholarshipAllocationPage() {
       // ถ้าในรอบทุนยังไม่มีรายการจัดสรร แต่เป็นรอบที่ปิดแล้ว ให้ดึงผลการประเมินมาตั้งต้น
       if (summaryData.allocations.length === 0) {
         try {
-          const evalRes = await fetchRoundEvaluationResults(roundId, { limit: 100 });
-          if (evalRes.data?.items && evalRes.data.items.length > 0) {
-            const defaultAllocations: AllocationApplicantItem[] = evalRes.data.items.map(
+          const firstEvalRes = await fetchRoundEvaluationResults(roundId, { page: 1, limit: 100 });
+          const allEvalItems = [...(firstEvalRes.data?.items ?? [])];
+          const totalPages = firstEvalRes.meta?.totalPages ?? 1;
+          if (totalPages > 1) {
+            const remainingPages = await Promise.all(
+              Array.from({ length: totalPages - 1 }, (_, i) =>
+                fetchRoundEvaluationResults(roundId, { page: i + 2, limit: 100 }),
+              ),
+            );
+            remainingPages.forEach((pageRes) => {
+              if (pageRes.data?.items) {
+                allEvalItems.push(...pageRes.data.items);
+              }
+            });
+          }
+
+          if (allEvalItems.length > 0) {
+            const defaultAllocations: AllocationApplicantItem[] = allEvalItems.map(
               (app, idx) => ({
                 id: app.applicantId,
                 applicantId: app.applicantId,

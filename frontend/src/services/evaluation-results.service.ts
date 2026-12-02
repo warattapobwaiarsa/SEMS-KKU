@@ -19,6 +19,7 @@ export async function fetchRoundEvaluationResults(
   if (query.limit) params.set('limit', String(query.limit));
   if (query.search) params.set('search', query.search);
   if (query.faculty) params.set('faculty', query.faculty);
+  if (query.status) params.set('status', query.status);
 
   const endpoint = `/scholarship-rounds/${roundId}/evaluation-results${
     params.toString() ? `?${params.toString()}` : ''

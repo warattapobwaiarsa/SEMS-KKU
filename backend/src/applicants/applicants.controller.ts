@@ -125,6 +125,7 @@ export class ApplicantsController {
     // Transform QueryApplicantDto to ListApplicantsQueryDto (page/limit are required numbers in evaluator DTO)
     const evaluatorQuery = {
       search: query.search,
+      myStatus: query.myStatus,
       page: query.page ?? 1,
       limit: query.limit ?? 20,
     };

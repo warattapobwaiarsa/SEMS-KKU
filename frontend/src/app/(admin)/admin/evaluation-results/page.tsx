@@ -80,16 +80,16 @@ export default function EvaluationResultsRoundsPage() {
       setRounds(list);
       if (res.meta) {
         setMeta(res.meta);
-      }
-
-      // Update status counts if no active filters
-      if (!statusFilter && !debouncedSearch.trim()) {
-        setStatusCounts({
-          total: res.meta?.total ?? list.length,
-          draft: list.filter((r) => r.status === 'DRAFT').length,
-          open: list.filter((r) => r.status === 'OPEN').length,
-          closed: list.filter((r) => r.status === 'CLOSED').length,
-        });
+        if (res.meta.statusCounts) {
+          setStatusCounts(res.meta.statusCounts);
+        } else if (!statusFilter && !debouncedSearch.trim()) {
+          setStatusCounts({
+            total: res.meta.total ?? list.length,
+            draft: list.filter((r) => r.status === 'DRAFT').length,
+            open: list.filter((r) => r.status === 'OPEN').length,
+            closed: list.filter((r) => r.status === 'CLOSED').length,
+          });
+        }
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการโหลดรอบทุนการศึกษา';

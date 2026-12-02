@@ -109,4 +109,5 @@ export interface EvaluationResultsQuery {
   limit?: number;
   search?: string;
   faculty?: string;
+  status?: 'COMPLETED' | 'PENDING';
 }

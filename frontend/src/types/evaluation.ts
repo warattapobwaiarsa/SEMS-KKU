@@ -25,12 +25,21 @@ export interface EvaluatorApplicant {
   canStart: boolean;
 }
 
+// สรุปจำนวนผู้สมัครแยกตามสถานะการประเมินของตัวเอง
+export interface EvaluatorApplicantStatusCounts {
+  all: number;
+  notStarted: number;
+  draft: number;
+  submitted: number;
+}
+
 // Pagination metadata [FR-EVL-01]
 export interface PaginationMeta {
   page: number;
   limit: number;
   total: number;
   totalPages: number;
+  statusCounts?: EvaluatorApplicantStatusCounts;
 }
 
 // Response ของ API list applicants
@@ -42,6 +51,7 @@ export interface EvaluatorApplicantsResponse {
 // Query parameters สำหรับ list applicants
 export interface EvaluatorApplicantsQuery {
   search?: string;
+  myStatus?: MyEvaluationStatus | 'EVALUATED';
   page?: number;
   limit?: number;
 }
