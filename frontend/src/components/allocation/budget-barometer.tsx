@@ -20,6 +20,7 @@ interface BudgetBarometerProps {
   allocatedAmount: number;
   remainingBudget: number;
   recipientsCount: number;
+  maxRecipients?: number | null;
 }
 
 export function BudgetBarometer({
@@ -27,9 +28,13 @@ export function BudgetBarometer({
   allocatedAmount,
   remainingBudget,
   recipientsCount,
+  maxRecipients = null,
 }: BudgetBarometerProps) {
   const isOverBudget = remainingBudget < 0;
   const isExactBudget = remainingBudget === 0 && totalBudget > 0;
+  const hasMaxRecipients = maxRecipients !== null && maxRecipients !== undefined;
+  const isOverQuota = hasMaxRecipients && recipientsCount > maxRecipients;
+  const isQuotaFull = hasMaxRecipients && recipientsCount === maxRecipients;
   const usagePercent =
     totalBudget > 0 ? Math.min((allocatedAmount / totalBudget) * 100, 100) : 0;
   const actualPercent =
@@ -145,22 +150,76 @@ export function BudgetBarometer({
           </div>
         </div>
 
-        {/* Card 4: จำนวนผู้ได้รับทุน */}
-        <div className="bg-card border border-border/90 rounded-2xl p-4 shadow-2xs flex flex-col justify-between">
-          <div className="flex items-center justify-between text-muted-foreground mb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider">
-              จำนวนผู้ได้รับทุน
+        {/* Card 4: จำนวนทุนที่ให้ไปแล้ว */}
+        <div
+          className={`border rounded-2xl p-4 shadow-2xs flex flex-col justify-between transition-colors ${
+            isOverQuota
+              ? 'bg-rose-50/70 border-rose-300 ring-2 ring-rose-500/20'
+              : isQuotaFull
+              ? 'bg-amber-50/70 border-amber-300'
+              : 'bg-card border-border/90'
+          }`}
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span
+              className={`text-xs font-semibold uppercase tracking-wider ${
+                isOverQuota
+                  ? 'text-rose-700'
+                  : isQuotaFull
+                  ? 'text-amber-800'
+                  : 'text-muted-foreground'
+              }`}
+            >
+              จำนวนทุนที่ให้ไปแล้ว
             </span>
-            <div className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600">
-              <Users className="w-4 h-4" />
+            <div
+              className={`p-1.5 rounded-lg ${
+                isOverQuota
+                  ? 'bg-rose-100 text-rose-700'
+                  : 'bg-emerald-50 text-emerald-600'
+              }`}
+            >
+              {isOverQuota ? (
+                <AlertTriangle className="w-4 h-4 animate-bounce" />
+              ) : (
+                <Users className="w-4 h-4" />
+              )}
             </div>
           </div>
           <div>
-            <div className="text-xl sm:text-2xl font-bold font-mono text-foreground">
-              {recipientsCount} <span className="text-sm font-sans font-normal text-muted-foreground">คน</span>
+            <div
+              className={`text-xl sm:text-2xl font-bold font-mono ${
+                isOverQuota ? 'text-rose-700' : 'text-foreground'
+              }`}
+            >
+              {hasMaxRecipients ? (
+                <>
+                  {recipientsCount} / {maxRecipients}{' '}
+                  <span className="text-sm font-sans font-normal text-muted-foreground">
+                    ทุน
+                  </span>
+                </>
+              ) : (
+                <>
+                  {recipientsCount}{' '}
+                  <span className="text-sm font-sans font-normal text-muted-foreground">
+                    ทุน
+                  </span>
+                </>
+              )}
             </div>
-            <p className="text-xs text-muted-foreground mt-1">
-              ผู้สมัครที่ได้รับอนุมัติทุนในรอบนี้
+            <p
+              className={`text-xs mt-1 ${
+                isOverQuota ? 'text-rose-600 font-semibold' : 'text-muted-foreground'
+              }`}
+            >
+              {!hasMaxRecipients
+                ? 'จำนวนผู้สมัครที่ได้รับอนุมัติทุนในรอบนี้'
+                : isOverQuota
+                ? `⚠ เกินจำนวนทุนที่กำหนดไว้ ${recipientsCount - maxRecipients} ทุน!`
+                : isQuotaFull
+                ? '✓ จัดสรรครบตามจำนวนทุนที่กำหนดแล้ว'
+                : `ยังจัดสรรได้อีก ${maxRecipients - recipientsCount} ทุน`}
             </p>
           </div>
         </div>

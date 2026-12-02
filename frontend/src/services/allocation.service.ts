@@ -5,6 +5,7 @@
 import { apiClient } from '@/lib/api-client';
 import { getAdminId } from '@/lib/mock-evaluator';
 import type {
+  AllocationAmountOption,
   AllocationSummaryData,
   SaveAllocationItemPayload,
 } from '@/types/allocation';
@@ -30,15 +31,36 @@ export async function fetchAllocationSummary(
         roundName: 'รอบทุนการศึกษา',
         roundStatus: 'CLOSED',
         totalBudget: 0,
+        maxRecipients: null,
         allocatedAmount: 0,
         remainingBudget: 0,
         recipientsCount: 0,
         status: 'EDITING',
         statusChangedAt: null,
+        amountOptions: [],
         allocations: [],
       },
     };
   }
+}
+
+export async function updateAllocationAmountOptions(
+  roundId: number,
+  options: AllocationAmountOption[],
+): Promise<{ success: boolean; data: AllocationSummaryData }> {
+  return apiClient<{ success: boolean; data: AllocationSummaryData }>(
+    `/scholarship-rounds/${roundId}/allocation/options`,
+    {
+      method: 'PUT',
+      headers: { 'X-User-Id': getAdminId(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        options: options.map((opt, idx) => ({
+          amount: opt.amount,
+          sortOrder: idx + 1,
+        })),
+      }),
+    },
+  );
 }
 
 export async function setRoundBudget(
@@ -51,6 +73,20 @@ export async function setRoundBudget(
       method: 'POST',
       headers: { 'X-User-Id': getAdminId(), 'Content-Type': 'application/json' },
       body: JSON.stringify({ totalBudget }),
+    },
+  );
+}
+
+export async function updateRoundQuota(
+  roundId: number,
+  payload: { totalBudget?: number; maxRecipients?: number },
+): Promise<{ success: boolean; data: AllocationSummaryData }> {
+  return apiClient<{ success: boolean; data: AllocationSummaryData }>(
+    `/scholarship-rounds/${roundId}/allocation/quota`,
+    {
+      method: 'PUT',
+      headers: { 'X-User-Id': getAdminId(), 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
     },
   );
 }

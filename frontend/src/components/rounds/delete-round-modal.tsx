@@ -98,8 +98,6 @@ export function DeleteRoundModal({
             <div className="flex items-center gap-2 text-muted-foreground font-mono">
               <span>ปีการศึกษา {academicYear}/{semester}</span>
               <span>•</span>
-              <span>รหัสรอบ #{roundId}</span>
-              <span>•</span>
               <span className="px-2 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-400 font-sans font-medium">สถานะ: ร่าง (Draft)</span>
             </div>
           </div>

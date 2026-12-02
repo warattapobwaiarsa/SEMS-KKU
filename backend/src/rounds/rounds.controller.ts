@@ -26,7 +26,12 @@ import {
   CloseRoundDto,
   ReopenRoundDto,
 } from './dto/round.dto';
-import { SetBudgetDto, SaveAllocationsDto } from './dto/allocation.dto';
+import {
+  SetBudgetDto,
+  SaveAllocationsDto,
+  UpdateAllocationOptionsDto,
+  UpdateRoundQuotaDto,
+} from './dto/allocation.dto';
 import { RoundStatus, UserRole } from '@prisma/client';
 import {
   RoleDispatchGuard,
@@ -55,6 +60,7 @@ export class RoundsController {
     @Headers('x-user-role') roleHeader?: string,
     @Query('userRole') roleQuery?: string,
     @Req() request?: RequestWithResolvedRole,
+    @Query('includeClosed') includeClosed?: string,
   ) {
     const resolvedRole = request?.resolvedRole;
     const userRole = resolvedRole || roleHeader || roleQuery;
@@ -65,6 +71,7 @@ export class RoundsController {
       academicYear,
       semester,
       status,
+      includeClosed: includeClosed === 'true',
       userRole,
     });
   }
@@ -183,6 +190,19 @@ export class RoundsController {
     return this.roundsService.getAllocationSummary(id);
   }
 
+  @Put(':id/allocation/options')
+  @UseGuards(RoleDispatchGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @UsePipes(new ValidationPipe({ whitelist: true, transform: true }))
+  async updateAllocationOptions(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateAllocationOptionsDto,
+    @Req() request?: RequestWithResolvedRole,
+  ) {
+    const actorId = request?.user?.id;
+    return this.roundsService.updateAllocationAmountOptions(id, dto, actorId);
+  }
+
   @Post(':id/allocation/budget')
   @UseGuards(RoleDispatchGuard, RolesGuard)
   @Roles(UserRole.ADMIN)
@@ -194,6 +214,19 @@ export class RoundsController {
   ) {
     const actorId = request?.user?.id;
     return this.roundsService.setRoundBudget(id, dto, actorId);
+  }
+
+  @Put(':id/allocation/quota')
+  @UseGuards(RoleDispatchGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @UsePipes(new ValidationPipe({ whitelist: true, transform: true }))
+  async updateQuota(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateRoundQuotaDto,
+    @Req() request?: RequestWithResolvedRole,
+  ) {
+    const actorId = request?.user?.id;
+    return this.roundsService.updateRoundQuota(id, dto, actorId);
   }
 
   @Put(':id/allocation/items')
