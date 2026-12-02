@@ -120,6 +120,7 @@ export default function EvaluatorApplicantsPage({
     try {
       const query = new URLSearchParams();
       if (debouncedSearch.trim()) query.set('search', debouncedSearch.trim());
+      if (statusFilter !== 'ALL') query.set('myStatus', statusFilter);
       query.set('page', String(pagination.page));
       query.set('limit', String(pagination.limit));
 
@@ -158,28 +159,35 @@ export default function EvaluatorApplicantsPage({
     } finally {
       setLoading(false);
     }
-  }, [roundId, debouncedSearch, pagination.page, pagination.limit]);
+  }, [roundId, debouncedSearch, statusFilter, pagination.page, pagination.limit]);
 
-  // เรียก fetch เมื่อ debouncedSearch, page, limit เปลี่ยน
+  // เรียก fetch เมื่อ debouncedSearch, statusFilter, page, limit เปลี่ยน
   useEffect(() => {
     void Promise.resolve().then(() => fetchApplicants());
   }, [fetchApplicants]);
 
-  // กรองตาม status tab
-  const displayedApplicants = useMemo(() => {
-    if (statusFilter === 'ALL') return applicants;
-    return applicants.filter((a) => a.myStatus === statusFilter);
-  }, [applicants, statusFilter]);
+  // ใช้ข้อมูลที่แบ่งหน้าและกรองมาจากเซิร์ฟเวอร์โดยตรง
+  const displayedApplicants = applicants;
 
-  // สถิติการประเมิน
+  // สถิติการประเมินทั้งรอบ (อิงตามคำค้นหาจาก meta.statusCounts)
   const stats = useMemo(() => {
-    const total = applicants.length;
-    const submitted = applicants.filter((a) => a.myStatus === 'SUBMITTED').length;
-    const draft = applicants.filter((a) => a.myStatus === 'DRAFT').length;
-    const notStarted = applicants.filter((a) => a.myStatus === 'NOT_STARTED').length;
+    const counts = pagination.statusCounts;
+    const total = counts?.all ?? pagination.total;
+    const submitted = counts?.submitted ?? 0;
+    const draft = counts?.draft ?? 0;
+    const notStarted = counts?.notStarted ?? 0;
     const percent = total > 0 ? Math.round((submitted / total) * 100) : 0;
     return { total, submitted, draft, notStarted, percent };
-  }, [applicants]);
+  }, [pagination.statusCounts, pagination.total]);
+
+  const handleStatusFilterChange = (
+    nextStatus: 'ALL' | 'NOT_STARTED' | 'DRAFT' | 'SUBMITTED',
+  ) => {
+    setStatusFilter(nextStatus);
+    if (pagination.page !== 1) {
+      setPagination((prev: PaginationMeta) => ({ ...prev, page: 1 }));
+    }
+  };
 
   const handleSearchChange = (value: string) => {
     setSearch(value);
@@ -325,7 +333,7 @@ export default function EvaluatorApplicantsPage({
         <div className="flex items-center gap-1.5 p-1 bg-muted/50 border border-border/80 rounded-2xl overflow-x-auto no-scrollbar">
           <button
             type="button"
-            onClick={() => setStatusFilter('ALL')}
+            onClick={() => handleStatusFilterChange('ALL')}
             className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all shrink-0 cursor-pointer ${
               statusFilter === 'ALL'
                 ? 'bg-primary text-primary-foreground shadow-xs'
@@ -341,13 +349,13 @@ export default function EvaluatorApplicantsPage({
                   : 'bg-muted text-muted-foreground'
               }`}
             >
-              {applicants.length}
+              {stats.total}
             </span>
           </button>
 
           <button
             type="button"
-            onClick={() => setStatusFilter('NOT_STARTED')}
+            onClick={() => handleStatusFilterChange('NOT_STARTED')}
             className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all shrink-0 cursor-pointer ${
               statusFilter === 'NOT_STARTED'
                 ? 'bg-slate-700 text-white shadow-xs ring-2 ring-slate-700/30'
@@ -369,7 +377,7 @@ export default function EvaluatorApplicantsPage({
 
           <button
             type="button"
-            onClick={() => setStatusFilter('DRAFT')}
+            onClick={() => handleStatusFilterChange('DRAFT')}
             className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all shrink-0 cursor-pointer ${
               statusFilter === 'DRAFT'
                 ? 'bg-amber-600 text-white shadow-xs ring-2 ring-amber-600/30'
@@ -391,7 +399,7 @@ export default function EvaluatorApplicantsPage({
 
           <button
             type="button"
-            onClick={() => setStatusFilter('SUBMITTED')}
+            onClick={() => handleStatusFilterChange('SUBMITTED')}
             className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all shrink-0 cursor-pointer ${
               statusFilter === 'SUBMITTED'
                 ? 'bg-emerald-600 text-white shadow-xs ring-2 ring-emerald-600/30'

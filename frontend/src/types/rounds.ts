@@ -69,6 +69,26 @@ export interface OpenReadinessCheck {
   lastInvalidRowsCount: number;
 }
 
+export interface RoundStatusCounts {
+  total: number;
+  draft: number;
+  open: number;
+  closed: number;
+}
+
+export interface RoundListResponse {
+  success: boolean;
+  statusCode: number;
+  data: ScholarshipRoundListItem[];
+  meta?: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+    statusCounts?: RoundStatusCounts;
+  };
+}
+
 export interface CloseStatusCheck {
   roundId: number;
   unsubmittedCount: number;

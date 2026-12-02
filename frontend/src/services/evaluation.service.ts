@@ -33,6 +33,7 @@ export async function fetchEvaluatorApplicants(
   const params = new URLSearchParams();
 
   if (query.search) params.set('search', query.search);
+  if (query.myStatus) params.set('myStatus', query.myStatus);
   if (query.page) params.set('page', String(query.page));
   if (query.limit) params.set('limit', String(query.limit));
 
