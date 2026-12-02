@@ -70,4 +70,43 @@ describe('RoundHeroHeader Component', () => {
     fireEvent.click(closeButton);
     expect(onCloseCheckClick).toHaveBeenCalledTimes(1);
   });
+
+  it('renders reopen button for CLOSED rounds only when the admin can reopen', () => {
+    const onReopenClick = vi.fn();
+
+    render(
+      <RoundHeroHeader
+        {...defaultProps}
+        round={{ ...mockDraftRound, status: 'CLOSED' }}
+        canReopen
+        onReopenClick={onReopenClick}
+      />
+    );
+
+    const reopenButton = screen.getByText('เปิดรอบอีกครั้ง');
+    expect(reopenButton).toBeInTheDocument();
+    fireEvent.click(reopenButton);
+    expect(onReopenClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not render reopen button without permission or for non-CLOSED rounds', () => {
+    const { rerender } = render(
+      <RoundHeroHeader
+        {...defaultProps}
+        round={{ ...mockDraftRound, status: 'CLOSED' }}
+      />
+    );
+
+    expect(screen.queryByText('เปิดรอบอีกครั้ง')).not.toBeInTheDocument();
+
+    rerender(
+      <RoundHeroHeader
+        {...defaultProps}
+        round={{ ...mockDraftRound, status: 'OPEN' }}
+        canReopen
+      />
+    );
+
+    expect(screen.queryByText('เปิดรอบอีกครั้ง')).not.toBeInTheDocument();
+  });
 });

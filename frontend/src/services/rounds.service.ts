@@ -104,6 +104,16 @@ export async function closeRound(
   });
 }
 
+export async function reopenRound(
+  id: number,
+  payload: { reason: string },
+): Promise<ApiResponse<ScholarshipRoundDetail>> {
+  return apiClient<ApiResponse<ScholarshipRoundDetail>>(`/scholarship-rounds/${id}/reopen`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function deleteRound(id: number): Promise<{ success: boolean; message: string }> {
   return apiClient<{ success: boolean; message: string }>(`/scholarship-rounds/${id}`, {
     method: 'DELETE',
