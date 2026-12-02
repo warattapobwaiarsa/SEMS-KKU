@@ -29,6 +29,7 @@ const SUB_CRITERIA_LIST = [
     maxScore: 40,
     allowComment: false,
     sortOrder: 1,
+    options: [],
   },
   {
     id: 2,
@@ -37,6 +38,7 @@ const SUB_CRITERIA_LIST = [
     maxScore: 30,
     allowComment: false,
     sortOrder: 2,
+    options: [],
   },
   {
     id: 3,
@@ -45,6 +47,7 @@ const SUB_CRITERIA_LIST = [
     maxScore: 30,
     allowComment: true,
     sortOrder: 3,
+    options: [],
   },
   {
     id: 4,
@@ -53,6 +56,7 @@ const SUB_CRITERIA_LIST = [
     maxScore: null,
     allowComment: false,
     sortOrder: 4,
+    options: [],
   },
 ];
 
@@ -318,6 +322,7 @@ describe('EvaluationWriteService', () => {
           score: 20,
           comment: null,
           textValue: null,
+          optionId: null,
         },
         update: { score: 20 },
       });
@@ -539,6 +544,335 @@ describe('EvaluationWriteService', () => {
 
       expectAppException(error, 'BAD_REQUEST', 400);
       expectNoWrites();
+    });
+  });
+
+  // =========================================================================
+  // Feature 1 — ตัวเลือกคะแนน: server คำนวณ score จาก optionId [BR-EVL-03]
+  // ⚠️ Spec deviation: FR-CRT-13 / คำตัดสิน E1 ไม่ให้เก็บ rubric —
+  //    ทีมอนุมัติตัวเลือกคะแนนนี้ (ดู report.md "spec deviations")
+  // =========================================================================
+  describe('saveMyEvaluation — ตัวเลือกคะแนน (Feature 1)', () => {
+    /** ข้อ 1 มีตัวเลือก 3 รายการ (maxScore 40) — ข้อ 2-4 ไม่มีตัวเลือก (เดิม) */
+    const SUB_CRITERIA_WITH_OPTIONS = [
+      {
+        id: 1,
+        title: 'สถานะทางครอบครัวและรายได้ครัวเรือน',
+        type: SubCriteriaType.SCORED,
+        maxScore: 40,
+        allowComment: false,
+        sortOrder: 1,
+        options: [
+          { id: 11, label: 'ยากจนมาก', score: 10, sortOrder: 1 },
+          { id: 12, label: 'ปานกลาง', score: 25, sortOrder: 2 },
+          { id: 13, label: 'ร่ำรวย', score: 40, sortOrder: 3 },
+        ],
+      },
+      ...SUB_CRITERIA_LIST.slice(1),
+    ];
+
+    function applicantRowWithOptions() {
+      return {
+        id: 1,
+        roundId: 2,
+        round: {
+          status: RoundStatus.OPEN,
+          criteria: { subCriteria: SUB_CRITERIA_WITH_OPTIONS },
+        },
+      };
+    }
+
+    beforeEach(() => {
+      applicantFindUniqueMock.mockResolvedValue(applicantRowWithOptions());
+      roundFindUniqueMock.mockResolvedValue({
+        status: RoundStatus.OPEN,
+        criteria: { subCriteria: SUB_CRITERIA_WITH_OPTIONS },
+      });
+    });
+
+    /** ดึง argument ของ evaluationItem.upsert ครั้งแรก (cast ตามแบบ spec เดิม) */
+    function firstUpsertArgs(): {
+      create: Record<string, unknown>;
+      update: Record<string, unknown>;
+    } {
+      const call = evaluationItemUpsertMock.mock.calls[0] as [
+        { create: Record<string, unknown>; update: Record<string, unknown> },
+      ];
+      return call[0];
+    }
+
+    it('score ตรงกับ option ที่ส่ง hint มาด้วย -> บันทึก score ตามที่ส่ง + เก็บ optionId', async () => {
+      evaluationFindUniqueMock.mockResolvedValue(null);
+
+      const result = await service.saveMyEvaluation(1, createEvaluatorUser(), {
+        items: [{ subCriteriaId: 1, optionId: 12, score: 25 }],
+      });
+
+      expect(evaluationItemUpsertMock).toHaveBeenCalledTimes(1);
+      const upsertArgs = firstUpsertArgs();
+      expect(upsertArgs.update).toEqual({ score: 25, optionId: 12 });
+      expect(upsertArgs.create).toEqual(
+        expect.objectContaining({ score: 25, optionId: 12 }),
+      );
+      expect(result.items[0].score).toBe(25);
+      expect(result.items[0].optionId).toBe(12);
+    });
+
+    it('score ที่ตรงกับ option เพียงตัวเดียว (ไม่ส่ง optionId) -> เก็บ optionId ให้เอง', async () => {
+      evaluationFindUniqueMock.mockResolvedValue(null);
+
+      const result = await service.saveMyEvaluation(1, createEvaluatorUser(), {
+        items: [{ subCriteriaId: 1, score: 25 }],
+      });
+
+      const upsertArgs = firstUpsertArgs();
+      expect(upsertArgs.update).toEqual({ score: 25, optionId: 12 });
+      expect(result.items[0].score).toBe(25);
+      expect(result.items[0].optionId).toBe(12);
+    });
+
+    it('คะแนนกำหนดเองที่ไม่ตรงกับ option ไหน -> บันทึก score ตามที่ส่ง และ optionId = null', async () => {
+      evaluationFindUniqueMock.mockResolvedValue(null);
+
+      const result = await service.saveMyEvaluation(1, createEvaluatorUser(), {
+        items: [{ subCriteriaId: 1, score: 27 }],
+      });
+
+      const upsertArgs = firstUpsertArgs();
+      expect(upsertArgs.update).toEqual({ score: 27, optionId: null });
+      expect(upsertArgs.create).toEqual(
+        expect.objectContaining({ score: 27, optionId: null }),
+      );
+      expect(result.items[0].score).toBe(27);
+      expect(result.items[0].optionId).toBeNull();
+    });
+
+    it('score ไม่ตรงกับ option ที่ส่ง hint มา -> บันทึก score ตามที่ส่ง แต่ optionId = null', async () => {
+      evaluationFindUniqueMock.mockResolvedValue(null);
+
+      const result = await service.saveMyEvaluation(1, createEvaluatorUser(), {
+        items: [{ subCriteriaId: 1, optionId: 12, score: 27 }],
+      });
+
+      const upsertArgs = firstUpsertArgs();
+      expect(upsertArgs.update).toEqual({ score: 27, optionId: null });
+      expect(result.items[0].score).toBe(27);
+      expect(result.items[0].optionId).toBeNull();
+    });
+
+    it('ส่งเฉพาะ optionId -> derive score จาก option (รองรับ frontend เดิม)', async () => {
+      evaluationFindUniqueMock.mockResolvedValue(null);
+
+      const result = await service.saveMyEvaluation(1, createEvaluatorUser(), {
+        items: [{ subCriteriaId: 1, optionId: 13 }],
+      });
+
+      const upsertArgs = firstUpsertArgs();
+      expect(upsertArgs.update).toEqual({ score: 40, optionId: 13 });
+      expect(result.items[0].score).toBe(40);
+      expect(result.items[0].optionId).toBe(13);
+    });
+
+    it('คะแนนเกิน maxScore บนข้อที่มีตัวเลือก -> 422 SCORE_OUT_OF_RANGE และไม่เขียนอะไร', async () => {
+      evaluationFindUniqueMock.mockResolvedValue(null);
+
+      const error = await catchError(() =>
+        service.saveMyEvaluation(1, createEvaluatorUser(), {
+          items: [{ subCriteriaId: 1, optionId: 12, score: 41 }],
+        }),
+      );
+
+      expectAppException(error, 'SCORE_OUT_OF_RANGE', 422);
+      expect((error as AppException).params).toEqual({ max: 40 });
+      expectNoWrites();
+    });
+
+    it('optionId ที่ไม่ได้อยู่ในเกณฑ์ย่อยนี้ -> 422 OPTION_MISMATCH และไม่เขียนอะไร', async () => {
+      evaluationFindUniqueMock.mockResolvedValue(null);
+
+      const error = await catchError(() =>
+        service.saveMyEvaluation(1, createEvaluatorUser(), {
+          items: [{ subCriteriaId: 1, optionId: 999, score: 25 }],
+        }),
+      );
+
+      expectAppException(error, 'OPTION_MISMATCH', 422);
+      expectNoWrites();
+    });
+
+    it('optionId ของเกณฑ์ย่อยอื่น -> 422 OPTION_MISMATCH', async () => {
+      // ให้ข้อ 2 มีตัวเลือกของตัวเอง (id 21, 22) เพื่อทดสอบการข้ามเกณฑ์ย่อย
+      const subCriteriaWithTwoOptionGroups = [
+        SUB_CRITERIA_WITH_OPTIONS[0],
+        {
+          ...SUB_CRITERIA_LIST[1],
+          options: [
+            { id: 21, label: 'ดีมาก', score: 20, sortOrder: 1 },
+            { id: 22, label: 'ปานกลาง', score: 10, sortOrder: 2 },
+          ],
+        },
+        ...SUB_CRITERIA_LIST.slice(2),
+      ];
+      applicantFindUniqueMock.mockResolvedValue({
+        id: 1,
+        roundId: 2,
+        round: {
+          status: RoundStatus.OPEN,
+          criteria: { subCriteria: subCriteriaWithTwoOptionGroups },
+        },
+      });
+      evaluationFindUniqueMock.mockResolvedValue(null);
+
+      // optionId 12 เป็นของข้อ 1 ไม่ใช่ของข้อ 2
+      const error = await catchError(() =>
+        service.saveMyEvaluation(1, createEvaluatorUser(), {
+          items: [{ subCriteriaId: 2, optionId: 12, score: 20 }],
+        }),
+      );
+
+      expectAppException(error, 'OPTION_MISMATCH', 422);
+      expectNoWrites();
+    });
+
+    it('ข้อที่ไม่มีตัวเลือก: ส่ง optionId มาถูกเพิกเฉย พฤติกรรมเหมือนเดิมทุกประการ', async () => {
+      evaluationFindUniqueMock.mockResolvedValue(null);
+
+      const result = await service.saveMyEvaluation(1, createEvaluatorUser(), {
+        items: [{ subCriteriaId: 2, score: 15, optionId: 12 }],
+      });
+
+      const upsertArgs = firstUpsertArgs();
+      expect(upsertArgs.update).toEqual({ score: 15 });
+      expect(result.items[1].score).toBe(15);
+      expect(result.items[1].optionId).toBeNull();
+    });
+
+    it('เปลี่ยนตัวเลือก = score และ optionId เปลี่ยนตามตัวเลือกใหม่', async () => {
+      evaluationFindUniqueMock.mockResolvedValue({
+        id: 501,
+        status: EvaluationStatus.DRAFT,
+        totalScore: null,
+        submittedAt: null,
+        updatedAt: SAVED_AT,
+        items: [
+          {
+            subCriteriaId: 1,
+            score: 10,
+            comment: null,
+            textValue: null,
+            optionId: 11,
+          },
+        ],
+      });
+
+      const result = await service.saveMyEvaluation(1, createEvaluatorUser(), {
+        items: [{ subCriteriaId: 1, optionId: 13 }],
+      });
+
+      const upsertArgs = firstUpsertArgs();
+      expect(upsertArgs.update).toEqual({ score: 40, optionId: 13 });
+      expect(result.items[0].score).toBe(40);
+      expect(result.items[0].optionId).toBe(13);
+    });
+
+    it('ส่ง optionId: null = ล้างคำตอบ (score และ optionId เป็น null)', async () => {
+      evaluationFindUniqueMock.mockResolvedValue({
+        id: 501,
+        status: EvaluationStatus.DRAFT,
+        totalScore: null,
+        submittedAt: null,
+        updatedAt: SAVED_AT,
+        items: [
+          {
+            subCriteriaId: 1,
+            score: 25,
+            comment: null,
+            textValue: null,
+            optionId: 12,
+          },
+        ],
+      });
+
+      const result = await service.saveMyEvaluation(1, createEvaluatorUser(), {
+        items: [{ subCriteriaId: 1, optionId: null }],
+      });
+
+      const upsertArgs = firstUpsertArgs();
+      expect(upsertArgs.update).toEqual({ score: null, optionId: null });
+      expect(result.items[0].score).toBeNull();
+      expect(result.items[0].optionId).toBeNull();
+    });
+
+    it('ส่ง optionId เดิมซ้ำ = no-op ไม่เขียน DB (hasChanges เทียบค่าที่ derive)', async () => {
+      evaluationFindUniqueMock.mockResolvedValue({
+        id: 501,
+        status: EvaluationStatus.DRAFT,
+        totalScore: null,
+        submittedAt: null,
+        updatedAt: SAVED_AT,
+        items: [
+          {
+            subCriteriaId: 1,
+            score: 25,
+            comment: null,
+            textValue: null,
+            optionId: 12,
+          },
+        ],
+      });
+
+      const result = await service.saveMyEvaluation(1, createEvaluatorUser(), {
+        items: [{ subCriteriaId: 1, optionId: 12 }],
+      });
+
+      expect(transactionMock).not.toHaveBeenCalled();
+      expect(evaluationItemUpsertMock).not.toHaveBeenCalled();
+      expect(result.items[0].score).toBe(25);
+      expect(result.items[0].optionId).toBe(12);
+    });
+
+    it('submit รวมคะแนนจาก score snapshot (ที่มาพร้อม optionId) ได้ปกติ', async () => {
+      evaluationFindUniqueMock.mockResolvedValue({
+        id: 501,
+        status: EvaluationStatus.DRAFT,
+        totalScore: null,
+        submittedAt: null,
+        updatedAt: SAVED_AT,
+        items: [
+          {
+            subCriteriaId: 1,
+            score: 25,
+            comment: null,
+            textValue: null,
+            optionId: 12,
+          },
+          {
+            subCriteriaId: 2,
+            score: 30,
+            comment: null,
+            textValue: null,
+            optionId: null,
+          },
+          {
+            subCriteriaId: 3,
+            score: 30,
+            comment: null,
+            textValue: null,
+            optionId: null,
+          },
+        ],
+      });
+      evaluationUpdateMock.mockResolvedValue(SUBMITTED_RESULT_ROW);
+
+      const result = await service.submitMyEvaluation(1, createEvaluatorUser());
+
+      // 25 (จาก option) + 30 + 30 = 85 — TEXT ไม่นับ [BR-EVL-10]
+      const submitUpdateCall = evaluationUpdateMock.mock.calls[0] as [
+        { data: { totalScore: number } },
+      ];
+      expect(submitUpdateCall[0].data.totalScore).toBe(85);
+      expect(result.status).toBe(EvaluationStatus.SUBMITTED);
+      expect(auditLogCreateMock).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -916,6 +1250,253 @@ describe('EvaluationWriteService', () => {
       expect(
         JSON.stringify((error as AppException).params ?? {}),
       ).not.toContain('ความลับของ evaluator คนอื่น');
+    });
+  });
+
+  // =========================================================================
+  // Step 10.4 — PATCH: Evaluator แก้ผลที่ Submit แล้วของตัวเองได้ขณะรอบ OPEN
+  // ⚠️ Spec deviation: FR-EVL-12 / BR-EVL-09 / BR-EVL-14 (ฝั่ง Evaluator)
+  // =========================================================================
+  describe('editSubmittedEvaluation — แก้ผลหลัง Submit (Step 10.4)', () => {
+    const UPDATED_SUBMITTED_ROW = {
+      ...SUBMITTED_EVALUATION,
+      totalScore: 85,
+      updatedAt: new Date('2026-10-08T09:00:00.000Z'),
+    };
+
+    beforeEach(() => {
+      evaluationFindUniqueMock.mockResolvedValue(SUBMITTED_EVALUATION);
+      evaluationUpdateMock.mockResolvedValue(UPDATED_SUBMITTED_ROW);
+    });
+
+    it('ผู้สมัครไม่มีอยู่จริง -> 404 และไม่เขียนอะไร', async () => {
+      applicantFindUniqueMock.mockResolvedValue(null);
+
+      const error = await catchError(() =>
+        service.editSubmittedEvaluation(1, createEvaluatorUser(), {
+          items: [{ subCriteriaId: 1, score: 25 }],
+        }),
+      );
+
+      expectAppException(error, 'NOT_FOUND', 404);
+      expectNoDataWrites();
+    });
+
+    it('รอบยังเป็น DRAFT -> 404 (คำตอบเดียวกับไม่พบ กัน IDOR)', async () => {
+      applicantFindUniqueMock.mockResolvedValue(
+        createApplicantRow(RoundStatus.DRAFT),
+      );
+      roundFindUniqueMock.mockResolvedValue({
+        status: RoundStatus.DRAFT,
+        criteria: { subCriteria: SUB_CRITERIA_LIST },
+      });
+
+      const error = await catchError(() =>
+        service.editSubmittedEvaluation(1, createEvaluatorUser(), {
+          items: [{ subCriteriaId: 1, score: 25 }],
+        }),
+      );
+
+      expectAppException(error, 'NOT_FOUND', 404);
+      expectNoDataWrites();
+    });
+
+    it('รอบ CLOSED -> 409 ROUND_CLOSED แม้มีผลที่ Submit แล้ว', async () => {
+      roundFindUniqueMock.mockResolvedValue({
+        status: RoundStatus.CLOSED,
+        criteria: { subCriteria: SUB_CRITERIA_LIST },
+      });
+
+      const error = await catchError(() =>
+        service.editSubmittedEvaluation(1, createEvaluatorUser(), {
+          items: [{ subCriteriaId: 1, score: 25 }],
+        }),
+      );
+
+      expectAppException(error, 'ROUND_CLOSED', 409);
+      expectNoDataWrites();
+    });
+
+    it('ยังไม่มีแถวผลประเมิน -> 404', async () => {
+      evaluationFindUniqueMock.mockResolvedValue(null);
+
+      const error = await catchError(() =>
+        service.editSubmittedEvaluation(1, createEvaluatorUser(), {
+          items: [{ subCriteriaId: 1, score: 25 }],
+        }),
+      );
+
+      expectAppException(error, 'NOT_FOUND', 404);
+      expectNoDataWrites();
+    });
+
+    it('แถวยังเป็น DRAFT -> 409 EVALUATION_NOT_SUBMITTED (ให้ใช้ PUT auto-save)', async () => {
+      evaluationFindUniqueMock.mockResolvedValue(DRAFT_OF_EVALUATOR_2);
+
+      const error = await catchError(() =>
+        service.editSubmittedEvaluation(1, createEvaluatorUser(), {
+          items: [{ subCriteriaId: 1, score: 25 }],
+        }),
+      );
+
+      expectAppException(error, 'EVALUATION_NOT_SUBMITTED', 409);
+      expectNoDataWrites();
+    });
+
+    it('บัญชีหมดอายุ -> 422 EVALUATOR_EXPIRED และไม่เขียนอะไร', async () => {
+      const error = await catchError(() =>
+        service.editSubmittedEvaluation(
+          1,
+          createEvaluatorUser({
+            expiresAt: new Date('2020-01-01T00:00:00.000Z'),
+          }),
+          { items: [{ subCriteriaId: 1, score: 25 }] },
+        ),
+      );
+
+      expectAppException(error, 'EVALUATOR_EXPIRED', 422);
+      expectNoDataWrites();
+    });
+
+    it('แก้จนคะแนน SCORED ขาด -> 422 SCORES_INCOMPLETE พร้อมชื่อหัวข้อ', async () => {
+      const error = await catchError(() =>
+        service.editSubmittedEvaluation(1, createEvaluatorUser(), {
+          items: [{ subCriteriaId: 2, score: null }],
+        }),
+      );
+
+      expectAppException(error, 'SCORES_INCOMPLETE', 422);
+      expect((error as AppException).params).toEqual({
+        items: ['ผลการเรียนเฉลี่ยสะสม (GPA)'],
+      });
+      expectNoDataWrites();
+    });
+
+    it('คะแนนเกิน maxScore -> 422 SCORE_OUT_OF_RANGE และไม่เขียนอะไร', async () => {
+      const error = await catchError(() =>
+        service.editSubmittedEvaluation(1, createEvaluatorUser(), {
+          items: [{ subCriteriaId: 1, score: 41 }],
+        }),
+      );
+
+      expectAppException(error, 'SCORE_OUT_OF_RANGE', 422);
+      expectNoDataWrites();
+    });
+
+    it('optionId ไม่ใช่ของเกณฑ์ย่อยนี้ -> 422 OPTION_MISMATCH', async () => {
+      const withOptions = [
+        {
+          ...SUB_CRITERIA_LIST[0],
+          options: [
+            { id: 11, label: 'ดีมาก', score: 40, sortOrder: 1 },
+            { id: 12, label: 'พอใช้', score: 20, sortOrder: 2 },
+          ],
+        },
+        ...SUB_CRITERIA_LIST.slice(1),
+      ];
+      roundFindUniqueMock.mockResolvedValue({
+        status: RoundStatus.OPEN,
+        criteria: { subCriteria: withOptions },
+      });
+
+      const error = await catchError(() =>
+        service.editSubmittedEvaluation(1, createEvaluatorUser(), {
+          items: [{ subCriteriaId: 1, score: 20, optionId: 99 }],
+        }),
+      );
+
+      expectAppException(error, 'OPTION_MISMATCH', 422);
+      expectNoDataWrites();
+    });
+
+    it('payload เท่ากับ DB -> 200 ไม่เขียน DB ไม่มี audit (no-op)', async () => {
+      const result = await service.editSubmittedEvaluation(
+        1,
+        createEvaluatorUser(),
+        {
+          items: [
+            { subCriteriaId: 1, score: 40 },
+            { subCriteriaId: 2, score: 30 },
+            { subCriteriaId: 3, score: 30 },
+          ],
+        },
+      );
+
+      expectNoDataWrites();
+      expect(result.totalScore).toBe(100);
+      expect(result.status).toBe(EvaluationStatus.SUBMITTED);
+      expect(result.canEdit).toBe(true);
+    });
+
+    it('แก้จริง: คงสถานะ SUBMITTED + submittedAt เดิม, คำนวณ totalScore ใหม่, audit 1 แถว EVALUATION_UPDATE', async () => {
+      const result = await service.editSubmittedEvaluation(
+        1,
+        createEvaluatorUser(),
+        { items: [{ subCriteriaId: 1, score: 25 }] },
+      );
+
+      // อัปเดตเฉพาะ totalScore/updatedAt — ไม่แตะ status หรือ submittedAt
+      expect(evaluationUpdateMock).toHaveBeenCalledTimes(1);
+      const updateCall = evaluationUpdateMock.mock.calls[0] as [
+        { data: Record<string, unknown> },
+      ];
+      const updateArgs = updateCall[0];
+      expect(updateArgs.data.totalScore).toBe(85);
+      expect(updateArgs.data).not.toHaveProperty('status');
+      expect(updateArgs.data).not.toHaveProperty('submittedAt');
+
+      // items ถูก upsert เฉพาะข้อที่เปลี่ยน
+      expect(evaluationItemUpsertMock).toHaveBeenCalledTimes(1);
+
+      // audit 1 แถว พร้อมค่าเดิม/ค่าใหม่ [BR-PDP-02]
+      expect(auditLogCreateMock).toHaveBeenCalledTimes(1);
+      const auditCall = auditLogCreateMock.mock.calls[0] as [
+        { data: Record<string, unknown> },
+      ];
+      const auditArgs = auditCall[0];
+      expect(auditArgs.data.action).toBe(AuditAction.EVALUATION_UPDATE);
+      expect(auditArgs.data.oldValue).toEqual({
+        status: EvaluationStatus.SUBMITTED,
+        totalScore: 100,
+      });
+      expect(auditArgs.data.newValue).toEqual({
+        status: EvaluationStatus.SUBMITTED,
+        totalScore: 85,
+      });
+
+      // response: สถานะยัง Submitted และ submittedAt ไม่เปลี่ยน
+      expect(result.status).toBe(EvaluationStatus.SUBMITTED);
+      expect(result.submittedAt).toEqual(SUBMITTED_EVALUATION.submittedAt);
+      expect(result.totalScore).toBe(85);
+      expect(result.canEdit).toBe(true);
+    });
+
+    it('ผู้ประเมินอีกคนแก้ไม่ได้: query ใส่ evaluatorId ของผู้เรียก และได้ 404 [BR-SCR-01]', async () => {
+      evaluationFindUniqueMock.mockImplementation(fakeEvaluationTable);
+
+      // evaluator 2 ไม่มีแถวของผู้สมัคร 1 (fake คืน null) แม้ evaluator 3 มี Draft
+      const error = await catchError(() =>
+        service.editSubmittedEvaluation(1, createEvaluatorUser({ id: 2 }), {
+          items: [{ subCriteriaId: 1, score: 25 }],
+        }),
+      );
+
+      expectAppException(error, 'NOT_FOUND', 404);
+      expectQueriesUseEvaluator(2);
+      expect(evaluationUpdateMock).not.toHaveBeenCalled();
+      expect(auditLogCreateMock).not.toHaveBeenCalled();
+    });
+
+    it('PUT ยังคงตอบ 409 ALREADY_EVALUATED สำหรับแถวที่ Submit แล้ว', async () => {
+      evaluationFindUniqueMock.mockResolvedValue(SUBMITTED_EVALUATION);
+
+      const error = await catchError(() =>
+        service.saveMyEvaluation(1, createEvaluatorUser(), {
+          items: [{ subCriteriaId: 1, score: 25 }],
+        }),
+      );
+
+      expectAppException(error, 'ALREADY_EVALUATED', 409);
     });
   });
 });

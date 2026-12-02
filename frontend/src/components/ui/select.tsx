@@ -14,6 +14,7 @@ export interface SelectOption<T = string | number> {
 }
 
 export interface CustomSelectProps<T = string | number> {
+  id?: string;
   value: T;
   onChange: (value: T) => void;
   options: SelectOption<T>[];
@@ -21,11 +22,13 @@ export interface CustomSelectProps<T = string | number> {
   icon?: LucideIcon;
   className?: string;
   disabled?: boolean;
+  error?: boolean;
   align?: 'left' | 'right';
   width?: string;
 }
 
 export function CustomSelect<T extends string | number>({
+  id,
   value,
   onChange,
   options,
@@ -33,6 +36,7 @@ export function CustomSelect<T extends string | number>({
   icon: LeadingIcon,
   className,
   disabled = false,
+  error = false,
   align = 'left',
   width,
 }: CustomSelectProps<T>) {
@@ -120,16 +124,19 @@ export function CustomSelect<T extends string | number>({
     <div className={cn('relative inline-block', className)}>
       <button
         ref={triggerRef}
+        id={id}
         type="button"
         disabled={disabled}
         onClick={handleToggle}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
+        aria-invalid={error}
         className={cn(
-          'h-10 px-3.5 py-2 inline-flex items-center justify-between gap-2.5 rounded-xl border border-border/80 bg-background text-sm font-medium text-foreground transition-all select-none shadow-2xs cursor-pointer',
+          'w-full h-10 px-3.5 py-2 inline-flex items-center justify-between gap-2.5 rounded-xl border border-border/80 bg-background text-sm font-medium text-foreground transition-all select-none shadow-2xs cursor-pointer',
           'hover:border-primary/60 hover:bg-muted/30 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary',
+          error && 'border-destructive bg-destructive/5 text-destructive ring-2 ring-destructive/20 hover:border-destructive focus:border-destructive focus:ring-destructive/20',
           disabled && 'opacity-50 cursor-not-allowed bg-muted/20 border-border/50',
-          isOpen && 'border-primary ring-2 ring-primary/20 bg-muted/20',
+          isOpen && !error && 'border-primary ring-2 ring-primary/20 bg-muted/20',
         )}
       >
         <div className="flex items-center gap-2 truncate">
@@ -180,9 +187,9 @@ export function CustomSelect<T extends string | number>({
                   setIsOpen(false);
                 }}
                 className={cn(
-                  'flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-xs font-medium cursor-pointer transition-colors select-none',
+                  'flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-sm font-medium cursor-pointer transition-colors select-none',
                   isSelected
-                    ? 'bg-primary/10 text-primary font-bold'
+                    ? 'bg-primary/10 text-primary font-semibold'
                     : 'text-foreground hover:bg-muted/70',
                 )}
               >

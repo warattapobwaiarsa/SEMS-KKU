@@ -76,7 +76,19 @@ export interface EvaluatorApplicantDetail {
   pastScholarships?: EvaluatorPastScholarshipRecord[];
 }
 
-/** โครงสร้างเกณฑ์ย่อยที่ฝังในแต่ละข้อของแบบประเมิน (ไม่มี rubric) [FR-EVL-04] [FR-CRT-13] */
+/**
+ * ตัวเลือกคะแนน (dropdown) ของเกณฑ์ย่อย — Feature 1
+ * ⚠️ Spec deviation: FR-CRT-13 / คำตัดสิน E1 ไม่ให้เก็บ rubric แต่ทีมอนุมัติตัวเลือกนี้
+ *    (ดู report.md "spec deviations") — คืน [] เมื่อเกณฑ์ย่อยไม่มีตัวเลือก
+ */
+export interface SubCriteriaOptionView {
+  id: number;
+  label: string;
+  score: number;
+  sortOrder: number;
+}
+
+/** โครงสร้างเกณฑ์ย่อยที่ฝังในแต่ละข้อของแบบประเมิน [FR-EVL-04] (มีตัวเลือกคะแนน feature 1) */
 export interface EmbeddedSubCriteria {
   id: number;
   title: string;
@@ -84,6 +96,7 @@ export interface EmbeddedSubCriteria {
   maxScore: number | null;
   allowComment: boolean;
   sortOrder: number;
+  options: SubCriteriaOptionView[];
 }
 
 /** ผลประเมิน 1 ข้อ (OpenAPI `MyEvaluationItemDetailDto`) */
@@ -93,6 +106,8 @@ export interface MyEvaluationItemView {
   score: number | null;
   comment: string | null;
   textValue: string | null;
+  /** ตัวเลือกที่เลือกไว้ (feature 1) — null = ยังไม่เลือก/เกณฑ์ย่อยไม่มีตัวเลือก */
+  optionId: number | null;
   subCriteria: EmbeddedSubCriteria;
 }
 
@@ -105,6 +120,12 @@ export interface MyEvaluationView {
   status: EvaluationStatus | null;
   /** true = เป็น Draft ในรอบที่ปิดแล้ว (อ่านได้อย่างเดียว) */
   isLocked: boolean;
+  /**
+   * true = Evaluator แก้ไขผลที่ Submitted แล้วได้ (Step 10.4)
+   * ⚠️ Spec deviation: FR-EVL-12 / BR-EVL-09 / BR-EVL-14 เดิมห้ามแก้หลัง Submit
+   *    ทีมอนุมัติให้แก้ผลของตัวเองได้ขณะรอบ OPEN (ดู report.md "spec deviations")
+   */
+  canEdit: boolean;
   totalScore: number | null;
   submittedAt: Date | null;
   updatedAt: Date | null;
@@ -126,6 +147,14 @@ export interface EvaluatorRoundDetail {
 }
 
 /**
+ * บัญชีหมดอายุ = expiresAt อยู่ในอดีต (ยัง active อยู่เพราะผ่าน MockAuthGuard มาแล้ว)
+ * ใช้กติกาเดียวกับ EvaluationWriteService [BR-USR-11]
+ */
+function isAccountExpired(user: User): boolean {
+  return user.expiresAt !== null && user.expiresAt.getTime() < Date.now();
+}
+
+/**
  * Service สำหรับ "อ่านอย่างเดียว" ของหน้าประเมินแบบแบ่งจอ (ฝั่ง Evaluator)
  * ห้ามสร้าง / แก้ไขข้อมูลใดๆ ในไฟล์นี้ (การบันทึกอยู่ใน Step ถัดไป)
  */
@@ -135,10 +164,12 @@ export class EvaluationReadService {
 
   /**
    * GET /applicants/:id (มุมมอง Evaluator) [FR-APP-03] [BR-APP-04]
-   * - ผู้สมัครต้องมีอยู่จริง และรอบต้อง OPEN ไม่งั้นตอบ 404 เหมือนกัน (กัน IDOR)
+   * - ผู้สมัครต้องมีอยู่จริง และรอบต้องไม่เป็น DRAFT
+   * - หากรอบเป็น CLOSED ดูได้เฉพาะกรณี Evaluator มีผลประเมินของตัวเองอยู่แล้ว (ดูย้อนหลังแบบ Read-only)
    */
   async getApplicantDetailForEvaluator(
     applicantId: number,
+    evaluatorUser?: User,
   ): Promise<EvaluatorApplicantDetail> {
     // ใช้ select ระบุฟิลด์เอง จึงไม่โหลดตาราง contact (เลขบัตร/เบอร์/อีเมล) เลย
     // [FR-APP-03] [BR-APP-04] [BR-PDP-05]
@@ -192,9 +223,28 @@ export class EvaluationReadService {
       },
     });
 
-    // ไม่เจอ หรือรอบไม่ใช่ OPEN -> 404 แบบเดียวกัน [BR-EVL-01]
-    if (applicant === null || applicant.round.status !== RoundStatus.OPEN) {
+    // ไม่เจอ หรือรอบเป็น DRAFT -> 404 แบบเดียวกัน [BR-EVL-01]
+    if (applicant === null || applicant.round.status === RoundStatus.DRAFT) {
       throw new AppException('NOT_FOUND', HttpStatus.NOT_FOUND);
+    }
+
+    // รอบ CLOSED -> ดูได้เฉพาะกรณี Evaluator มีผลประเมินของตัวเองอยู่แล้ว (ดูย้อนหลังแบบ Read-only)
+    if (applicant.round.status === RoundStatus.CLOSED) {
+      if (!evaluatorUser) {
+        throw new AppException('NOT_FOUND', HttpStatus.NOT_FOUND);
+      }
+      const existingEval = await this.prismaService.evaluation.findUnique({
+        where: {
+          evaluatorId_applicantId: {
+            evaluatorId: evaluatorUser.id,
+            applicantId: applicant.id,
+          },
+        },
+        select: { id: true },
+      });
+      if (existingEval === null) {
+        throw new AppException('NOT_FOUND', HttpStatus.NOT_FOUND);
+      }
     }
 
     // ดึงประวัติการสมัครในรอบก่อนหน้าที่เป็น CLOSED ในระบบ SEMS
@@ -293,7 +343,7 @@ export class EvaluationReadService {
     evaluatorUser: User,
   ): Promise<MyEvaluationView> {
     // 1) ผู้สมัคร + สถานะรอบ + เกณฑ์ย่อยของรอบ (เรียงตาม sortOrder) ใน query เดียว
-    //    ไม่มีฟิลด์ rubric อยู่แล้วใน schema [FR-CRT-13]
+    //    ฝังตัวเลือกคะแนนของแต่ละข้อมาด้วย (nested select -> ไม่มี N+1) [Feature 1]
     const applicant = await this.prismaService.applicant.findUnique({
       where: { id: applicantId },
       select: {
@@ -312,6 +362,15 @@ export class EvaluationReadService {
                     maxScore: true,
                     allowComment: true,
                     sortOrder: true,
+                    options: {
+                      orderBy: { sortOrder: 'asc' },
+                      select: {
+                        id: true,
+                        label: true,
+                        score: true,
+                        sortOrder: true,
+                      },
+                    },
                   },
                 },
               },
@@ -348,6 +407,7 @@ export class EvaluationReadService {
             score: true,
             comment: true,
             textValue: true,
+            optionId: true,
           },
         },
       },
@@ -375,6 +435,7 @@ export class EvaluationReadService {
         score: savedItem === undefined ? null : savedItem.score,
         comment: savedItem === undefined ? null : savedItem.comment,
         textValue: savedItem === undefined ? null : savedItem.textValue,
+        optionId: savedItem === undefined ? null : savedItem.optionId,
         subCriteria: {
           id: subCriteria.id,
           title: subCriteria.title,
@@ -382,6 +443,7 @@ export class EvaluationReadService {
           maxScore: subCriteria.maxScore,
           allowComment: subCriteria.allowComment,
           sortOrder: subCriteria.sortOrder,
+          options: subCriteria.options,
         },
       };
     });
@@ -393,6 +455,8 @@ export class EvaluationReadService {
         applicantId: applicant.id,
         status: null,
         isLocked: false,
+        // ยังไม่มีแถว = ไม่มีอะไรให้แก้ (ไม่มีทาง Submitted)
+        canEdit: false,
         totalScore: null,
         submittedAt: null,
         updatedAt: null,
@@ -410,6 +474,11 @@ export class EvaluationReadService {
       applicantId: applicant.id,
       status: myEvaluation.status,
       isLocked,
+      // แก้ได้เฉพาะผลที่ Submit แล้ว ในรอบ OPEN และบัญชียังไม่หมดอายุ (Step 10.4)
+      canEdit:
+        myEvaluation.status === EvaluationStatus.SUBMITTED &&
+        roundStatus === RoundStatus.OPEN &&
+        !isAccountExpired(evaluatorUser),
       totalScore: myEvaluation.totalScore,
       submittedAt: myEvaluation.submittedAt,
       updatedAt: myEvaluation.updatedAt,

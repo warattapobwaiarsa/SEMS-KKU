@@ -90,6 +90,9 @@ export default function EvaluatorApplicantsPage({
   const [search, setSearch] = useState(searchParams.get('search') || '');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [submittedNotice, setSubmittedNotice] = useState(
+    searchParams.get('submitted') === '1',
+  );
 
   // Debounce search 400ms [FR-EVL-03]
   const debouncedSearch = useDebounce(search, 400);
@@ -206,15 +209,22 @@ export default function EvaluatorApplicantsPage({
     const applicantLink = `/evaluator/rounds/${roundId}/applicants/${row.id}`;
 
     if (status === 'SUBMITTED') {
+      const canReevaluate = roundDetail?.status !== 'CLOSED';
       return (
         <Link href={applicantLink}>
           <Button
             variant="outline"
             size="sm"
             className="min-w-[110px] justify-center whitespace-nowrap bg-muted/60 text-foreground border-border/60 hover:bg-muted font-medium text-xs px-2.5"
-            leftIcon={<Eye className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
+            leftIcon={
+              canReevaluate ? (
+                <Edit3 className="h-3.5 w-3.5 shrink-0 text-primary" />
+              ) : (
+                <Eye className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+              )
+            }
           >
-            ดูผล
+            {canReevaluate ? 'ดู / แก้ไขผล' : 'ดูผล'}
           </Button>
         </Link>
       );
@@ -277,6 +287,17 @@ export default function EvaluatorApplicantsPage({
         backHref="/evaluator/rounds"
         backLabel="กลับหน้ารอบทุนที่เปิดประเมิน"
       />
+
+      {/* Submitted Success Banner */}
+      {submittedNotice && (
+        <Alert
+          variant="success"
+          title="ส่งผลการประเมินเรียบร้อยแล้ว"
+          onClose={() => setSubmittedNotice(false)}
+        >
+          สามารถเลือกรายชื่อผู้สมัครคนถัดไปเพื่อประเมินต่อ หรือกด &quot;ดู / แก้ไขผล&quot; เพื่อทบทวนและแก้ไขได้ตลอดเวลาที่รอบทุนยังเปิดอยู่
+        </Alert>
+      )}
 
       {/* Error Banner with Retry */}
       {error && (

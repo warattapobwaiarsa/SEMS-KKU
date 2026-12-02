@@ -18,6 +18,8 @@ interface ScoreFormPanelProps {
   totalScore?: number;
   maxTotal?: number;
   onChange: (subCriteriaId: number, field: keyof ScoreFormValue, value: string) => void;
+  /** เลือกตัวเลือกคะแนน (Feature 1) */
+  onOptionChange?: (subCriteriaId: number, optionId: string, score: string) => void;
 }
 
 export function ScoreFormPanel({
@@ -26,6 +28,7 @@ export function ScoreFormPanel({
   scoreErrors,
   readOnly,
   onChange,
+  onOptionChange,
 }: ScoreFormPanelProps) {
   return (
     <div className="flex flex-col gap-4">
@@ -41,11 +44,17 @@ export function ScoreFormPanel({
             index={idx + 1}
             item={item}
             value={
-              values[item.subCriteriaId] ?? { score: '', comment: '', textValue: '' }
+              values[item.subCriteriaId] ?? {
+                score: '',
+                comment: '',
+                textValue: '',
+                optionId: '',
+              }
             }
             scoreError={scoreErrors[item.subCriteriaId] ?? null}
             readOnly={readOnly}
             onChange={onChange}
+            onOptionChange={onOptionChange}
           />
         ))
       )}

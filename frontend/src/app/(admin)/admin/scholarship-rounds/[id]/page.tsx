@@ -16,8 +16,14 @@ import {
   checkCloseStatus, 
   closeRound,
   updateRound,
-  linkRoundCriteria 
+  linkRoundCriteria,
+  updateRoundCriteriaOptions,
 } from '@/services/rounds.service';
+import {
+  CriteriaOptionsEditor,
+  validateSubCriteriaOptions,
+  type SubCriteriaOptionDraft,
+} from '@/components/admin/criteria-options-editor';
 import { fetchCriteriaList } from '@/services/criteria.service';
 import { 
   Layers, 
@@ -32,6 +38,7 @@ import {
   Sliders,
 } from 'lucide-react';
 import { DeleteRoundModal } from '@/components/rounds/delete-round-modal';
+import { ReopenRoundModal } from '@/components/rounds/reopen-round-modal';
 import { ImportApplicantModal } from '@/components/applicants/import-modal';
 import { 
   Modal, 
@@ -70,6 +77,7 @@ export default function RoundDetailPage() {
   const [loading, setLoading] = useState(true);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [showReopenModal, setShowReopenModal] = useState(false);
 
   // Criteria Linking State
   const [criteriaList, setCriteriaList] = useState<CriteriaDetail[]>([]);
@@ -77,6 +85,12 @@ export default function RoundDetailPage() {
   const [selectedCriteriaId, setSelectedCriteriaId] = useState<number | null>(null);
   const [savingCriteria, setSavingCriteria] = useState(false);
   const [criteriaError, setCriteriaError] = useState<string | null>(null);
+
+  // Score Options State (Feature 1 — เฉพาะรอบ Draft)
+  const [optionDrafts, setOptionDrafts] = useState<Record<number, SubCriteriaOptionDraft[]>>({});
+  const [savingOptions, setSavingOptions] = useState(false);
+  const [optionsError, setOptionsError] = useState<string | null>(null);
+  const [optionsSaved, setOptionsSaved] = useState(false);
 
   const handleOpenCriteriaModal = () => {
     if (!round || round.status !== 'DRAFT') return;
@@ -103,6 +117,57 @@ export default function RoundDetailPage() {
       setCriteriaError(msg);
     } finally {
       setSavingCriteria(false);
+    }
+  };
+
+  const handleSaveOptions = async () => {
+    if (!round || round.status !== 'DRAFT' || savingOptions) return;
+    const dirtySubIds = round.criteria?.subCriteria
+      .filter((sub) => sub.type === 'SCORED')
+      .filter((sub) => {
+        const draft = optionDrafts[sub.id] ?? [];
+        const original = (sub.options ?? []).map((option) => ({
+          label: option.label,
+          score: Number(option.score),
+        }));
+        return JSON.stringify(draft) !== JSON.stringify(original);
+      })
+      .map((sub) => sub.id) ?? [];
+
+    if (dirtySubIds.length === 0) return;
+
+    for (const subId of dirtySubIds) {
+      const sub = round.criteria?.subCriteria.find((item) => item.id === subId);
+      const optionError = validateSubCriteriaOptions(
+        optionDrafts[subId] ?? [],
+        Number(sub?.maxScore) || 0,
+      );
+      if (optionError) {
+        setOptionsError(`ข้อ \"${sub?.title ?? ''}\": ${optionError}`);
+        return;
+      }
+    }
+
+    try {
+      setSavingOptions(true);
+      setOptionsError(null);
+      setOptionsSaved(false);
+      await updateRoundCriteriaOptions(roundId, {
+        subCriteria: dirtySubIds.map((subId) => ({
+          id: subId,
+          options: (optionDrafts[subId] ?? []).map((option) => ({
+            label: option.label.trim(),
+            score: Number(option.score),
+          })),
+        })),
+      });
+      await loadData();
+      setOptionsSaved(true);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการบันทึกตัวเลือกคะแนน';
+      setOptionsError(msg);
+    } finally {
+      setSavingOptions(false);
     }
   };
 
@@ -181,6 +246,18 @@ export default function RoundDetailPage() {
         fetchCriteriaList({ limit: 100 }),
       ]);
       setRound(roundRes.data);
+      if (roundRes.data.status === 'DRAFT' && roundRes.data.criteria) {
+        const drafts: Record<number, SubCriteriaOptionDraft[]> = {};
+        roundRes.data.criteria.subCriteria.forEach((sub) => {
+          if (sub.type === 'SCORED') {
+            drafts[sub.id] = (sub.options ?? []).map((option) => ({
+              label: option.label,
+              score: Number(option.score),
+            }));
+          }
+        });
+        setOptionDrafts(drafts);
+      }
       setCriteriaList(criteriaRes.data);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'ไม่สามารถโหลดข้อมูลรอบทุนได้';
@@ -314,6 +391,19 @@ export default function RoundDetailPage() {
   const isCriteriaScoreValid = Boolean(round.criteria) && hasScoredCriteria;
   const isDraftRoundReady = hasBasicInfo && hasApplicants && isCriteriaScoreValid;
 
+  const hasDirtyOptions = Boolean(
+    round.criteria?.subCriteria
+      .filter((sub) => sub.type === 'SCORED')
+      .some((sub) => {
+        const draft = optionDrafts[sub.id] ?? [];
+        const original = (sub.options ?? []).map((option) => ({
+          label: option.label,
+          score: Number(option.score),
+        }));
+        return JSON.stringify(draft) !== JSON.stringify(original);
+      }),
+  );
+
   return (
     <div className="flex flex-col gap-6 w-full max-w-7xl mx-auto pb-12">
       {/* Page Header (Consistent with all other admin pages) */}
@@ -330,6 +420,8 @@ export default function RoundDetailPage() {
         onCloseCheckClick={handleCloseCheckClick}
         onShowDeleteModal={() => setShowDeleteModal(true)}
         onShowImportModal={() => setShowImportModal(true)}
+        canReopen
+        onReopenClick={() => setShowReopenModal(true)}
       />
 
       {errorBanner && (
@@ -498,25 +590,76 @@ export default function RoundDetailPage() {
             <div className="space-y-2">
               <div className="border border-border/80 rounded-xl overflow-hidden divide-y divide-border/60 text-xs">
                 {round.criteria.subCriteria.map((sub, idx) => (
-                  <div key={sub.id || idx} className="p-3.5 flex items-start justify-between gap-4 bg-background/50 hover:bg-background transition-colors">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="w-5 h-5 rounded-md bg-muted text-center leading-5 font-mono text-xs font-bold shrink-0">
-                        {idx + 1}
-                      </span>
-                      <span className="font-semibold text-foreground truncate">{sub.title}</span>
+                  <div key={sub.id || idx} className="bg-background/50 hover:bg-background transition-colors">
+                    <div className="p-3.5 flex items-start justify-between gap-4">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="w-5 h-5 rounded-md bg-muted text-center leading-5 font-mono text-xs font-bold shrink-0">
+                          {idx + 1}
+                        </span>
+                        <span className="font-semibold text-foreground truncate">{sub.title}</span>
+                      </div>
+                      <div className="font-mono font-bold text-foreground shrink-0 text-sm">
+                        {sub.type === 'TEXT' ? (
+                          <span className="text-xs font-normal text-muted-foreground">เกณฑ์ข้อความ</span>
+                        ) : sub.maxScore !== null && sub.maxScore !== undefined ? (
+                          <>{sub.maxScore} <span className="text-xs font-normal text-muted-foreground">คะแนน</span></>
+                        ) : (
+                          <span className="text-xs font-normal text-muted-foreground">มีคะแนน</span>
+                        )}
+                      </div>
                     </div>
-                    <div className="font-mono font-bold text-foreground shrink-0 text-sm">
-                      {sub.type === 'TEXT' ? (
-                        <span className="text-xs font-normal text-muted-foreground">เกณฑ์ข้อความ</span>
-                      ) : sub.maxScore !== null && sub.maxScore !== undefined ? (
-                        <>{sub.maxScore} <span className="text-xs font-normal text-muted-foreground">คะแนน</span></>
-                      ) : (
-                        <span className="text-xs font-normal text-muted-foreground">มีคะแนน</span>
-                      )}
-                    </div>
+                    {round.status === 'DRAFT' && sub.type === 'SCORED' && (
+                      <div className="px-3.5 pb-3.5">
+                        <CriteriaOptionsEditor
+                          options={optionDrafts[sub.id] ?? []}
+                          maxScore={Number(sub.maxScore) || 0}
+                          onChange={(next) => {
+                            setOptionDrafts((prev) => ({ ...prev, [sub.id]: next }));
+                            setOptionsSaved(false);
+                            setOptionsError(null);
+                          }}
+                        />
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
+
+              {round.status === 'DRAFT' && (
+                <div className="space-y-2 pt-1">
+                  {round.criteriaWillClone && hasDirtyOptions && (
+                    <div className="p-3 rounded-xl bg-amber-50/80 border border-amber-200/80 text-xs text-amber-800 dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-300 flex items-start gap-2">
+                      <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                      <span>
+                        การแก้ไขนี้จะสร้างเกณฑ์เฉพาะรอบนี้ ไม่กระทบรอบอื่น
+                      </span>
+                    </div>
+                  )}
+                  {optionsError && (
+                    <div className="p-3 rounded-xl bg-destructive/10 border border-destructive/30 text-destructive text-xs flex items-center gap-2">
+                      <AlertCircle className="h-4 w-4 shrink-0" />
+                      <span>{optionsError}</span>
+                    </div>
+                  )}
+                  {optionsSaved && (
+                    <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-400 text-xs flex items-center gap-2">
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                      <span>บันทึกตัวเลือกคะแนนเรียบร้อยแล้ว</span>
+                    </div>
+                  )}
+                  <div className="flex justify-end">
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={!hasDirtyOptions || savingOptions}
+                      isLoading={savingOptions}
+                      onClick={handleSaveOptions}
+                    >
+                      บันทึกตัวเลือกคะแนน
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             <div className="p-8 text-center bg-muted/20 rounded-xl border border-dashed border-border/80 space-y-3">
@@ -773,7 +916,7 @@ export default function RoundDetailPage() {
                       พบผู้สมัครที่ยังไม่มีผลประเมิน Submitted ({closeCheck.unsubmittedCount} คน)
                     </div>
                     <p className="leading-relaxed">
-                      หากปิดรอบ ผู้สมัครที่ไม่มีผลประเมินจะได้รับคะแนน 0.00 และผลการประเมินแบบร่างทั้งหมดจะถูกล็อกถาวร
+                      หากปิดรอบ ผู้สมัครที่ไม่มีผลประเมินจะได้รับคะแนน 0.00 และผลการประเมินแบบร่างทั้งหมดจะถูกล็อกจนกว่าจะเปิดรอบอีกครั้ง
                     </p>
                   </div>
 
@@ -850,6 +993,19 @@ export default function RoundDetailPage() {
           onSuccess={() => {
             setShowDeleteModal(false);
             router.push('/admin/scholarship-rounds');
+          }}
+        />
+      )}
+
+      {/* Reopen CLOSED Round Modal */}
+      {round && (
+        <ReopenRoundModal
+          isOpen={showReopenModal}
+          roundId={round.id}
+          roundName={round.name}
+          onClose={() => setShowReopenModal(false)}
+          onSuccess={() => {
+            void loadData();
           }}
         />
       )}

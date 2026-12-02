@@ -4,12 +4,15 @@ import {
   IsInt,
   Min,
   Max,
+  MaxLength,
   IsOptional,
   IsBoolean,
   ValidateNested,
+  ArrayMinSize,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, TransformFnParams, Type } from 'class-transformer';
 import { CreateCriteriaDto } from '../../criteria/dto/create-criteria.dto';
+import { SubCriteriaOptionDto } from '../../criteria/dto/sub-criteria-option.dto';
 
 export class CreateScholarshipRoundDto {
   @IsString()
@@ -73,6 +76,25 @@ export class LinkCriteriaDto {
   criteriaId: number | null;
 }
 
+export class UpdateRoundSubCriteriaOptionsDto {
+  @IsInt()
+  @Min(1)
+  id: number;
+
+  /** undefined = ไม่แก้ไข, [] = ล้างตัวเลือกทั้งหมด, [..] = แทนที่ทั้งชุด */
+  @IsOptional()
+  @ValidateNested({ each: true })
+  @Type(() => SubCriteriaOptionDto)
+  options?: SubCriteriaOptionDto[];
+}
+
+export class UpdateRoundCriteriaOptionsDto {
+  @ValidateNested({ each: true })
+  @Type(() => UpdateRoundSubCriteriaOptionsDto)
+  @ArrayMinSize(1)
+  subCriteria: UpdateRoundSubCriteriaOptionsDto[];
+}
+
 export class CloseRoundDto {
   @IsOptional()
   @IsBoolean()
@@ -81,4 +103,17 @@ export class CloseRoundDto {
   @IsOptional()
   @IsInt()
   acknowledgedCount?: number;
+}
+
+export class ReopenRoundDto {
+  @Transform(({ value }: TransformFnParams) => {
+    if (typeof value === 'string') {
+      return value.trim();
+    }
+    return value as unknown;
+  })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  reason: string;
 }

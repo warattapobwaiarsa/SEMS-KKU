@@ -55,6 +55,27 @@ export async function linkRoundCriteria(id: number, criteriaId: number | null): 
   });
 }
 
+export interface UpdateRoundCriteriaOptionsPayload {
+  subCriteria: {
+    id: number;
+    options?: { label: string; score: number }[];
+  }[];
+}
+
+/** แก้ไขตัวเลือกคะแนนของเกณฑ์ที่ผูกกับรอบ (DRAFT) — อาจ clone เกณฑ์เฉพาะรอบ */
+export async function updateRoundCriteriaOptions(
+  id: number,
+  payload: UpdateRoundCriteriaOptionsPayload,
+): Promise<ApiResponse<ScholarshipRoundDetail>> {
+  return apiClient<ApiResponse<ScholarshipRoundDetail>>(
+    `/scholarship-rounds/${id}/criteria/options`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
 export async function checkOpenReadiness(id: number): Promise<ApiResponse<OpenReadinessCheck>> {
   return apiClient<ApiResponse<OpenReadinessCheck>>(`/scholarship-rounds/${id}/open-check`, {
     cache: 'no-store',
@@ -78,6 +99,16 @@ export async function closeRound(
   payload: { acknowledged?: boolean; acknowledgedCount?: number },
 ): Promise<ApiResponse<ScholarshipRoundDetail>> {
   return apiClient<ApiResponse<ScholarshipRoundDetail>>(`/scholarship-rounds/${id}/close`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function reopenRound(
+  id: number,
+  payload: { reason: string },
+): Promise<ApiResponse<ScholarshipRoundDetail>> {
+  return apiClient<ApiResponse<ScholarshipRoundDetail>>(`/scholarship-rounds/${id}/reopen`, {
     method: 'POST',
     body: JSON.stringify(payload),
   });

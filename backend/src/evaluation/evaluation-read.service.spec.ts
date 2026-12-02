@@ -86,10 +86,12 @@ const FORBIDDEN_KEYS = [
 ];
 
 // key ที่อนุญาตในโครงสร้างเกณฑ์ย่อยที่ฝังมา (ไม่มี rubric) [FR-CRT-13]
+// + options = ตัวเลือกคะแนน feature 1 (ทีมอนุมัติ — ดู report.md "spec deviations")
 const ALLOWED_SUB_CRITERIA_KEYS = [
   'allowComment',
   'id',
   'maxScore',
+  'options',
   'sortOrder',
   'title',
   'type',
@@ -161,6 +163,7 @@ function createApplicantDetailRow(roundStatus: RoundStatus) {
 }
 
 // เกณฑ์ย่อย 3 ข้อของรอบ (DB คืนมาเรียงตาม sortOrder แล้ว)
+// options = [] คือค่า default ของ feature 1 (ยังไม่มีตัวเลือกคะแนน)
 const SUB_CRITERIA_ROWS = [
   {
     id: 1,
@@ -169,6 +172,7 @@ const SUB_CRITERIA_ROWS = [
     maxScore: 40,
     allowComment: true,
     sortOrder: 1,
+    options: [],
   },
   {
     id: 2,
@@ -177,6 +181,7 @@ const SUB_CRITERIA_ROWS = [
     maxScore: 30,
     allowComment: false,
     sortOrder: 2,
+    options: [],
   },
   {
     id: 3,
@@ -185,6 +190,7 @@ const SUB_CRITERIA_ROWS = [
     maxScore: null,
     allowComment: false,
     sortOrder: 3,
+    options: [],
   },
 ];
 
@@ -208,8 +214,21 @@ const EVALUATION_OF_EVALUATOR_2 = {
   updatedAt: new Date('2026-10-07T03:00:00.000Z'),
   items: [
     // ข้อ 1 กรอก 35 คะแนน, ข้อ 2 ยังไม่กรอก (score null), ข้อ 3 ไม่มีแถวเลย
-    { subCriteriaId: 1, score: 35, comment: 'ดีมาก', textValue: null },
-    { subCriteriaId: 2, score: null, comment: null, textValue: null },
+    // optionId = null คือแถวจริงที่ยังไม่เคยเลือกตัวเลือก (feature 1)
+    {
+      subCriteriaId: 1,
+      score: 35,
+      comment: 'ดีมาก',
+      textValue: null,
+      optionId: null,
+    },
+    {
+      subCriteriaId: 2,
+      score: null,
+      comment: null,
+      textValue: null,
+      optionId: null,
+    },
   ],
 };
 const EVALUATION_OF_EVALUATOR_3 = {
@@ -224,13 +243,21 @@ const EVALUATION_OF_EVALUATOR_3 = {
       score: 40,
       comment: 'ความลับของคนอื่น',
       textValue: null,
+      optionId: null,
     },
-    { subCriteriaId: 2, score: 29, comment: null, textValue: null },
+    {
+      subCriteriaId: 2,
+      score: 29,
+      comment: null,
+      textValue: null,
+      optionId: null,
+    },
     {
       subCriteriaId: 3,
       score: null,
       comment: null,
       textValue: 'ข้อความของคนอื่น',
+      optionId: null,
     },
   ],
 };
@@ -300,6 +327,42 @@ describe('EvaluationReadService', () => {
         expectNotFound(error);
       },
     );
+
+    it('รอบ CLOSED + Evaluator มีผลประเมินของตัวเอง -> คืนรายละเอียดผู้สมัครสำหรับดูย้อนหลังได้', async () => {
+      applicantFindUniqueMock.mockResolvedValue(
+        createApplicantDetailRow(RoundStatus.CLOSED),
+      );
+      evaluationFindUniqueMock.mockResolvedValue({ id: 10 });
+
+      const result = await service.getApplicantDetailForEvaluator(
+        1,
+        createMockUser({}),
+      );
+
+      expect(result.id).toBe(1);
+      expect(evaluationFindUniqueMock).toHaveBeenCalledWith({
+        where: {
+          evaluatorId_applicantId: {
+            evaluatorId: 2,
+            applicantId: 1,
+          },
+        },
+        select: { id: true },
+      });
+    });
+
+    it('รอบ CLOSED + Evaluator ไม่มีผลประเมินของตัวเอง -> ตอบ 404 NOT_FOUND', async () => {
+      applicantFindUniqueMock.mockResolvedValue(
+        createApplicantDetailRow(RoundStatus.CLOSED),
+      );
+      evaluationFindUniqueMock.mockResolvedValue(null);
+
+      const error = await catchError(() =>
+        service.getApplicantDetailForEvaluator(1, createMockUser({})),
+      );
+
+      expectNotFound(error);
+    });
 
     it('ตอบ 404 NOT_FOUND แบบเดียวกันเมื่อไม่พบผู้สมัคร', async () => {
       applicantFindUniqueMock.mockResolvedValue(null);
@@ -587,6 +650,7 @@ describe('EvaluationReadService', () => {
         );
         expect(Object.keys(item).sort()).toEqual([
           'comment',
+          'optionId',
           'score',
           'subCriteria',
           'subCriteriaId',
@@ -623,6 +687,7 @@ describe('EvaluationReadService', () => {
         applicantId: 1,
         status: null,
         isLocked: false,
+        canEdit: false,
         totalScore: null,
         submittedAt: null,
         updatedAt: null,
@@ -681,6 +746,226 @@ describe('EvaluationReadService', () => {
       // จำนวน query คงที่ต่อคำขอ (2 ครั้ง) ไม่ขึ้นกับจำนวนเกณฑ์ย่อย -> ไม่มี N+1
       expect(applicantFindUniqueMock).toHaveBeenCalledTimes(2);
       expect(evaluationFindUniqueMock).toHaveBeenCalledTimes(2);
+    });
+
+    // Step 10.4 — canEdit: SUBMITTED + รอบ OPEN + บัญชียังไม่หมดอายุ
+    // ⚠️ Spec deviation: FR-EVL-12 / BR-EVL-09 / BR-EVL-14 (ฝั่ง Evaluator)
+    describe('canEdit (Step 10.4)', () => {
+      const EXPIRED_AT = new Date('2020-01-01T00:00:00.000Z');
+
+      it('SUBMITTED + OPEN + ยังไม่หมดอายุ -> canEdit = true', async () => {
+        applicantFindUniqueMock.mockResolvedValue(
+          createApplicantFormRow(RoundStatus.OPEN),
+        );
+        evaluationFindUniqueMock.mockImplementation(fakeEvaluationTable);
+
+        const result = await service.getMyEvaluation(
+          1,
+          createMockUser({ id: 3 }),
+        );
+
+        expect(result.status).toBe('SUBMITTED');
+        expect(result.canEdit).toBe(true);
+      });
+
+      it('SUBMITTED + CLOSED -> canEdit = false', async () => {
+        applicantFindUniqueMock.mockResolvedValue(
+          createApplicantFormRow(RoundStatus.CLOSED),
+        );
+        evaluationFindUniqueMock.mockImplementation(fakeEvaluationTable);
+
+        const result = await service.getMyEvaluation(
+          1,
+          createMockUser({ id: 3 }),
+        );
+
+        expect(result.canEdit).toBe(false);
+      });
+
+      it('DRAFT + OPEN -> canEdit = false (Draft ใช้ PUT ตามเดิม)', async () => {
+        applicantFindUniqueMock.mockResolvedValue(
+          createApplicantFormRow(RoundStatus.OPEN),
+        );
+        evaluationFindUniqueMock.mockImplementation(fakeEvaluationTable);
+
+        const result = await service.getMyEvaluation(
+          1,
+          createMockUser({ id: 2 }),
+        );
+
+        expect(result.status).toBe('DRAFT');
+        expect(result.canEdit).toBe(false);
+      });
+
+      it('SUBMITTED + OPEN + บัญชีหมดอายุ -> canEdit = false', async () => {
+        applicantFindUniqueMock.mockResolvedValue(
+          createApplicantFormRow(RoundStatus.OPEN),
+        );
+        evaluationFindUniqueMock.mockImplementation(fakeEvaluationTable);
+
+        const result = await service.getMyEvaluation(
+          1,
+          createMockUser({ id: 3, expiresAt: EXPIRED_AT }),
+        );
+
+        expect(result.canEdit).toBe(false);
+      });
+
+      it('ยังไม่มีแถว -> canEdit = false และยังใช้จำนวน query คงที่', async () => {
+        applicantFindUniqueMock.mockResolvedValue(
+          createApplicantFormRow(RoundStatus.OPEN),
+        );
+        evaluationFindUniqueMock.mockResolvedValue(null);
+
+        const result = await service.getMyEvaluation(1, createMockUser({}));
+
+        expect(result.canEdit).toBe(false);
+        expect(applicantFindUniqueMock).toHaveBeenCalledTimes(1);
+        expect(evaluationFindUniqueMock).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    // =======================================================================
+    // Feature 1 — ตัวเลือกคะแนน (embed options + optionId) [BR-EVL-03]
+    // ⚠️ Spec deviation: FR-CRT-13 / E1 ไม่ให้เก็บ rubric — ทีมอนุมัติตัวเลือกนี้
+    // =======================================================================
+    describe('ตัวเลือกคะแนน (Feature 1)', () => {
+      const SUB_CRITERIA_WITH_OPTIONS = [
+        {
+          id: 1,
+          title: 'ผลการเรียน',
+          type: SubCriteriaType.SCORED,
+          maxScore: 10,
+          allowComment: false,
+          sortOrder: 1,
+          options: [
+            { id: 11, label: 'ต่ำ', score: 0, sortOrder: 1 },
+            { id: 12, label: 'กลาง', score: 5, sortOrder: 2 },
+            { id: 13, label: 'สูง', score: 10, sortOrder: 3 },
+          ],
+        },
+        {
+          id: 2,
+          title: 'ข้อความเพิ่มเติม',
+          type: SubCriteriaType.TEXT,
+          maxScore: null,
+          allowComment: false,
+          sortOrder: 2,
+          options: [],
+        },
+      ];
+
+      function applicantRowWithOptions() {
+        return {
+          id: 1,
+          round: {
+            status: RoundStatus.OPEN,
+            criteria: { subCriteria: SUB_CRITERIA_WITH_OPTIONS },
+          },
+        };
+      }
+
+      it('คืน options เรียงตาม sortOrder ในแต่ละข้อ + optionId ของทุกข้อ', async () => {
+        applicantFindUniqueMock.mockResolvedValue(applicantRowWithOptions());
+        evaluationFindUniqueMock.mockResolvedValue({
+          id: 60,
+          status: EvaluationStatus.DRAFT,
+          totalScore: null,
+          submittedAt: null,
+          updatedAt: new Date('2026-10-07T03:00:00.000Z'),
+          items: [
+            {
+              subCriteriaId: 1,
+              score: 5,
+              comment: null,
+              textValue: null,
+              optionId: 12,
+            },
+            {
+              subCriteriaId: 2,
+              score: null,
+              comment: null,
+              textValue: null,
+              optionId: null,
+            },
+          ],
+        });
+
+        const result = await service.getMyEvaluation(
+          1,
+          createMockUser({ id: 2 }),
+        );
+
+        // ข้อ SCORED มีตัวเลือก 3 รายการ (เรียงตาม sortOrder)
+        expect(result.items[0].subCriteria.options).toEqual([
+          { id: 11, label: 'ต่ำ', score: 0, sortOrder: 1 },
+          { id: 12, label: 'กลาง', score: 5, sortOrder: 2 },
+          { id: 13, label: 'สูง', score: 10, sortOrder: 3 },
+        ]);
+        expect(result.items[0].optionId).toBe(12);
+        // ข้อ TEXT ไม่มีตัวเลือก -> [] และ optionId null
+        expect(result.items[1].subCriteria.options).toEqual([]);
+        expect(result.items[1].optionId).toBeNull();
+        // ไม่มีฟิลด์ที่ไม่ได้ขอ (peer-blind [BR-SCR-01] ยังครบ)
+        expectNoWrites();
+      });
+
+      it('ยังไม่เคยประเมิน -> optionId = null ทุกข้อ และ options คงครบ (no regression)', async () => {
+        applicantFindUniqueMock.mockResolvedValue(applicantRowWithOptions());
+        evaluationFindUniqueMock.mockResolvedValue(null);
+
+        const result = await service.getMyEvaluation(
+          1,
+          createMockUser({ id: 2 }),
+        );
+
+        expect(result.items).toHaveLength(2);
+        for (const item of result.items) {
+          expect(item.optionId).toBeNull();
+        }
+        expect(result.items[0].subCriteria.options).toHaveLength(3);
+        expect(result.items[1].subCriteria.options).toEqual([]);
+        expectNoWrites();
+      });
+
+      it('nested select ฝัง options ใน query เดิม (จำนวน query คงที่ ไม่มี N+1)', async () => {
+        applicantFindUniqueMock.mockResolvedValue(applicantRowWithOptions());
+        evaluationFindUniqueMock.mockResolvedValue(null);
+
+        await service.getMyEvaluation(1, createMockUser({ id: 2 }));
+
+        const args = firstCallArgs<{
+          select: {
+            round: {
+              select: {
+                criteria: {
+                  select: {
+                    subCriteria: {
+                      select: {
+                        options: {
+                          orderBy: unknown;
+                          select: Record<string, unknown>;
+                        };
+                      };
+                    };
+                  };
+                };
+              };
+            };
+          };
+        }>(applicantFindUniqueMock);
+        const optionsSelect =
+          args.select.round.select.criteria.select.subCriteria.select.options;
+        expect(optionsSelect.orderBy).toEqual({ sortOrder: 'asc' });
+        expect(Object.keys(optionsSelect.select).sort()).toEqual([
+          'id',
+          'label',
+          'score',
+          'sortOrder',
+        ]);
+        // ยังคง 2 แม้มีตัวเลือก (ไม่ queryแยก)
+        expect(applicantFindUniqueMock).toHaveBeenCalledTimes(1);
+      });
     });
   });
 

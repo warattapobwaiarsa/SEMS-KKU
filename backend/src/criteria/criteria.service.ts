@@ -9,17 +9,17 @@ import {
   AuditAction,
   Prisma,
 } from '@prisma/client';
+import {
+  validateSubCriteriaOptions,
+  type SubCriteriaRuleInput,
+} from './sub-criteria-options.util';
 
 @Injectable()
 export class CriteriaService {
   constructor(private readonly prisma: PrismaService) {}
 
   private validateCriteriaRules(
-    subCriteria: {
-      title?: string;
-      type: SubCriteriaType;
-      maxScore?: number;
-    }[],
+    subCriteria: SubCriteriaRuleInput[],
     targetScore: number = 100,
   ) {
     if (
@@ -67,6 +67,9 @@ export class CriteriaService {
         message: 'เกณฑ์ต้องมีข้อแบบ Scored อย่างน้อย 1 ข้อ',
       });
     }
+
+    // Feature 1: ตรวจตัวเลือกคะแนนของเกณฑ์ย่อย (ถ้ามีส่งมา)
+    validateSubCriteriaOptions(subCriteria);
   }
 
   async findAll(query?: {
@@ -115,6 +118,9 @@ export class CriteriaService {
         include: {
           subCriteria: {
             orderBy: { sortOrder: 'asc' },
+            include: {
+              options: { orderBy: { sortOrder: 'asc' } },
+            },
           },
           rounds: {
             select: {
@@ -188,6 +194,9 @@ export class CriteriaService {
       include: {
         subCriteria: {
           orderBy: { sortOrder: 'asc' },
+          include: {
+            options: { orderBy: { sortOrder: 'asc' } },
+          },
         },
         rounds: {
           select: {
@@ -271,12 +280,27 @@ export class CriteriaService {
                 sub.type === SubCriteriaType.SCORED
                   ? (sub.allowComment ?? false)
                   : false,
+              // Feature 1: สร้างตัวเลือกคะแนนพร้อมกัน (sortOrder = ลำดับใน array)
+              ...(sub.options && sub.options.length > 0
+                ? {
+                    options: {
+                      create: sub.options.map((option, optionIdx) => ({
+                        label: option.label.trim(),
+                        score: option.score,
+                        sortOrder: optionIdx + 1,
+                      })),
+                    },
+                  }
+                : {}),
             })),
           },
         },
         include: {
           subCriteria: {
             orderBy: { sortOrder: 'asc' },
+            include: {
+              options: { orderBy: { sortOrder: 'asc' } },
+            },
           },
           rounds: {
             select: {
@@ -400,17 +424,39 @@ export class CriteriaService {
               ? (sub.allowComment ?? false)
               : false,
         };
+        // Feature 1: แปลงตัวเลือกคะแนน (sortOrder = ลำดับใน array)
+        const optionRows = (sub.options ?? []).map((option, optionIdx) => ({
+          label: option.label.trim(),
+          score: option.score,
+          sortOrder: optionIdx + 1,
+        }));
+
+        // undefined = ไม่ได้ส่งมา -> คงตัวเลือกเดิมไว้ (ห้ามลบ)
+        // [] = ตั้งใจล้างทั้งหมด -> แทนด้วยชุดว่าง
+        // [..] = แทนชุดเดิมทั้งหมด (ลบเก่าแล้วสร้างใหม่ใน tx เดียว)
+        const optionsUpdate =
+          sub.options === undefined
+            ? {}
+            : optionRows.length > 0
+              ? { options: { deleteMany: {}, create: optionRows } }
+              : { options: { deleteMany: {} } };
 
         if (sub.id && existingSubIds.has(sub.id)) {
           await tx.subCriteria.update({
             where: { id: sub.id },
-            data: payload,
+            data: {
+              ...payload,
+              ...optionsUpdate,
+            },
           });
         } else {
           await tx.subCriteria.create({
             data: {
               ...payload,
               criteriaId: id,
+              ...(optionRows.length > 0
+                ? { options: { create: optionRows } }
+                : {}),
             },
           });
         }

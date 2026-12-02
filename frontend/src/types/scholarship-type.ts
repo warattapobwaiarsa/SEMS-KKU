@@ -1,3 +1,5 @@
+import type { SubCriteriaOption, SubCriteriaOptionInput } from './criteria';
+
 export interface ScholarshipTypeListItem {
   id: number;
   name: string;
@@ -29,6 +31,8 @@ export interface ScholarshipTypeDetail {
       maxScore?: number | null;
       allowComment?: boolean;
       sortOrder: number;
+      /** ตัวเลือกคะแนน (feature 1) */
+      options?: SubCriteriaOption[];
     }[];
   } | null;
   isActive: boolean;
@@ -46,6 +50,8 @@ export interface NestedSubCriteriaItem {
   maxScore?: number | null;
   allowComment?: boolean;
   sortOrder?: number;
+  /** ตัวเลือกคะแนน (feature 1) — ต้องแนบไปด้วยเมื่อคัดลอกเกณฑ์ */
+  options?: SubCriteriaOptionInput[];
 }
 
 export interface NestedCriteriaPayload {

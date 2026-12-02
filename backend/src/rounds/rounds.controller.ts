@@ -14,13 +14,17 @@ import {
   ValidationPipe,
   UseGuards,
   Req,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
 import { RoundsService } from './rounds.service';
 import {
   CreateScholarshipRoundDto,
   UpdateScholarshipRoundDto,
   LinkCriteriaDto,
+  UpdateRoundCriteriaOptionsDto,
   CloseRoundDto,
+  ReopenRoundDto,
 } from './dto/round.dto';
 import { SetBudgetDto, SaveAllocationsDto } from './dto/allocation.dto';
 import { RoundStatus, UserRole } from '@prisma/client';
@@ -113,6 +117,19 @@ export class RoundsController {
     return this.roundsService.linkCriteria(id, dto);
   }
 
+  @Patch(':id/criteria/options')
+  @UseGuards(RoleDispatchGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @UsePipes(new ValidationPipe({ whitelist: true, transform: true }))
+  async updateCriteriaOptions(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateRoundCriteriaOptionsDto,
+    @Req() request?: RequestWithResolvedRole,
+  ) {
+    const actorId = request?.user?.id;
+    return this.roundsService.updateCriteriaOptions(id, dto, actorId);
+  }
+
   @Get(':id/open-check')
   @UseGuards(RoleDispatchGuard, RolesGuard)
   @Roles(UserRole.ADMIN)
@@ -143,6 +160,20 @@ export class RoundsController {
     @Body() dto: CloseRoundDto,
   ) {
     return this.roundsService.closeRound(id, dto);
+  }
+
+  @Post(':id/reopen')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(RoleDispatchGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @UsePipes(new ValidationPipe({ whitelist: true, transform: true }))
+  async reopenRound(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ReopenRoundDto,
+    @Req() request?: RequestWithResolvedRole,
+  ) {
+    const actorId = request?.user?.id;
+    return this.roundsService.reopenRound(id, dto, actorId);
   }
 
   @Get(':id/allocation')

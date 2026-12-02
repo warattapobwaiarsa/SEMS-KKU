@@ -609,9 +609,23 @@ export default function MyEvaluationsPage() {
                               variant="outline"
                               size="sm"
                               className="w-full justify-center text-xs"
-                              leftIcon={isSubmitted ? <Eye className="h-3.5 w-3.5" /> : <Edit3 className="h-3.5 w-3.5" />}
+                              leftIcon={
+                                isSubmitted ? (
+                                  activeRound.status === 'OPEN' ? (
+                                    <Edit3 className="h-3.5 w-3.5 text-primary" />
+                                  ) : (
+                                    <Eye className="h-3.5 w-3.5" />
+                                  )
+                                ) : (
+                                  <Edit3 className="h-3.5 w-3.5" />
+                                )
+                              }
                             >
-                              {isSubmitted ? 'ดูผลคะแนน' : 'ประเมินต่อ'}
+                              {isSubmitted
+                                ? activeRound.status === 'OPEN'
+                                  ? 'ดู / แก้ไขผล'
+                                  : 'ดูผลคะแนน'
+                                : 'ประเมินต่อ'}
                             </Button>
                           </Link>
                         </div>
@@ -669,13 +683,21 @@ export default function MyEvaluationsPage() {
                                     }`}
                                     leftIcon={
                                       isSubmitted ? (
-                                        <Eye className="h-3.5 w-3.5 text-muted-foreground" />
+                                        activeRound.status === 'OPEN' ? (
+                                          <Edit3 className="h-3.5 w-3.5 text-primary" />
+                                        ) : (
+                                          <Eye className="h-3.5 w-3.5 text-muted-foreground" />
+                                        )
                                       ) : (
                                         <Edit3 className="h-3.5 w-3.5" />
                                       )
                                     }
                                   >
-                                    {isSubmitted ? 'ดูผล' : 'ประเมินต่อ'}
+                                    {isSubmitted
+                                      ? activeRound.status === 'OPEN'
+                                        ? 'ดู / แก้ไขผล'
+                                        : 'ดูผล'
+                                      : 'ประเมินต่อ'}
                                   </Button>
                                 </Link>
                               </div>

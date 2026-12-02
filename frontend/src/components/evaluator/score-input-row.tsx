@@ -1,6 +1,7 @@
 /**
  * แถวเดียวของเกณฑ์ย่อยในฟอร์มประเมิน (ฝั่งขวา)
- * - แบบ SCORED: ช่องกรอกคะแนน + "เต็ม {maxScore}" + ตรวจค่า 0 ถึง maxScore [FR-EVL-05] [BR-EVL-03]
+ * - แบบ SCORED: เลือกคะแนนจาก Dropdown (Guide คะแนนที่ Admin กำหนด) + Badge "เต็ม {maxScore}" [FR-EVL-05] [BR-EVL-03]
+ *   หากยังไม่มี Guide ตัวเลือกจะแสดง Alert แจ้งเตือนแทนช่องกรอกคะแนน
  * - แบบ TEXT: ช่องกรอกข้อความ
  * - ช่องคอมเมนต์ แสดงเฉพาะข้อที่ allowComment = true [FR-EVL-06] [BR-EVL-04]
  */
@@ -8,13 +9,21 @@
 
 import React from 'react';
 import type { MyEvaluationItem } from '@/types/evaluation';
+import { Card, CardContent } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Alert } from '@/components/ui/alert';
+import { CustomSelect } from '@/components/ui/select';
+import { matchOptionId } from '@/lib/evaluator-score-form';
+import { cn } from '@/lib/utils';
 import { MessageSquare, Check } from 'lucide-react';
 
-// ค่าในฟอร์มของ 1 ข้อ (เก็บเป็น string เพื่อให้พิมพ์ได้อิสระว่าง) [FR-EVL-07]
+// ค่าในฟอร์มของ 1 ข้อ (เก็บเป็น string เพื่อให้จัดการค่าว่างได้สะดวก) [FR-EVL-07]
 export interface ScoreFormValue {
   score: string;
   comment: string;
   textValue: string;
+  /** id ของตัวเลือกที่เลือก ('' = ยังไม่เลือก) [BR-EVL-03] */
+  optionId: string;
 }
 
 // ค่าทั้งฟอร์ม: key = subCriteriaId
@@ -28,6 +37,8 @@ interface ScoreInputRowProps {
   scoreError: string | null;
   readOnly: boolean;
   onChange: (subCriteriaId: number, field: keyof ScoreFormValue, value: string) => void;
+  /** เลือกตัวเลือกคะแนน: อัปเดต optionId + score พร้อมกัน */
+  onOptionChange?: (subCriteriaId: number, optionId: string, score: string) => void;
 }
 
 export function ScoreInputRow({
@@ -37,127 +48,138 @@ export function ScoreInputRow({
   scoreError,
   readOnly,
   onChange,
+  onOptionChange,
 }: ScoreInputRowProps) {
   const sub = item.subCriteria;
   const isScored = sub.type === 'SCORED';
+  const options = sub.options ?? [];
+  const hasOptions = isScored && options.length > 0;
   const isFilled = isScored
     ? value.score.trim() !== '' && !scoreError
     : value.textValue.trim() !== '';
 
+  // ค่าที่แสดงใน dropdown มาจากคะแนนจริงที่ตรงกับ Guide ตัวเลือก
+  const matchedOptionId = hasOptions
+    ? matchOptionId(value.score, options, value.optionId)
+    : '';
+  const optionSelectValue: number | '' =
+    value.score.trim() !== '' && matchedOptionId !== '' ? Number(matchedOptionId) : '';
+
   return (
-    <div
+    <Card
       id={`criteria-row-${item.subCriteriaId}`}
-      className={`flex flex-col gap-3 p-4 sm:p-5 rounded-2xl border transition-all duration-200 ${
+      className={cn(
+        'transition-all duration-200',
         scoreError
           ? 'border-destructive/80 bg-destructive/5'
           : isFilled
             ? 'border-primary/40 bg-primary/[0.02] shadow-2xs'
-            : 'border-border/80 bg-card hover:border-border'
-      }`}
+            : 'border-border/80 bg-card hover:border-border',
+      )}
     >
-      {/* หัวข้อเกณฑ์ย่อย + คะแนนเต็ม + ป้ายบอกสถานะกรอกแล้ว */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-start gap-2.5">
-          {isFilled && (
-            <span className="shrink-0 mt-0.5 w-4.5 h-4.5 rounded-full bg-emerald-500/15 text-emerald-600 flex items-center justify-center">
-              <Check className="w-3 h-3 stroke-[3]" />
-            </span>
-          )}
-          <span className="text-base font-semibold text-foreground leading-snug">
-            {index}. {sub.title}
-          </span>
-        </div>
-        {isScored && sub.maxScore !== null && (
-          <span className="shrink-0 text-xs sm:text-sm font-mono font-semibold px-2.5 py-0.5 rounded-lg bg-muted text-muted-foreground border border-border/50">
-            เต็ม {sub.maxScore}
-          </span>
-        )}
-      </div>
-
-      {isScored ? (
-        <div className="space-y-1.5">
-          {/* ช่องกรอกคะแนน (จำนวนเต็ม >= 0) */}
-          <div className="flex items-center gap-2.5">
-            <input
-              id={`score-input-${item.subCriteriaId}`}
-              type="number"
-              inputMode="numeric"
-              min={0}
-              max={sub.maxScore ?? undefined}
-              step={1}
-              value={value.score}
-              disabled={readOnly}
-              onWheel={(e) => {
-                if (document.activeElement === e.currentTarget) {
-                  e.currentTarget.blur();
-                }
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-                  e.preventDefault();
-                }
-              }}
-              onChange={(e) => onChange(item.subCriteriaId, 'score', e.target.value)}
-              className={`w-32 h-11 px-3 text-center text-base font-mono font-bold border rounded-xl bg-background
-                focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition
-                disabled:cursor-not-allowed disabled:text-muted-foreground disabled:bg-muted/50
-                ${scoreError ? 'border-destructive bg-destructive/5 text-destructive ring-2 ring-destructive/20' : 'border-border'}`}
-              placeholder="0"
-            />
-            <span className="text-sm sm:text-base font-medium text-muted-foreground">
-              {sub.maxScore ? `/ ${sub.maxScore} คะแนน` : 'คะแนน'}
+      <CardContent className="p-4 sm:p-5 flex flex-col gap-3">
+        {/* หัวข้อเกณฑ์ย่อย + คะแนนเต็ม + ป้ายบอกสถานะกรอกแล้ว */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            {isFilled && (
+              <span className="shrink-0 mt-0.5 w-4.5 h-4.5 rounded-full bg-emerald-500/15 text-emerald-600 flex items-center justify-center">
+                <Check className="w-3 h-3 stroke-[3]" />
+              </span>
+            )}
+            <span className="text-sm sm:text-base font-semibold text-foreground leading-snug">
+              {index}. {sub.title}
             </span>
           </div>
-
-          {/* ข้อผิดพลาดของคะแนน (เช่น ค่าเกินเต็ม หรือไม่ใช่จำนวนเต็ม หรือยังไม่ได้กรอก) */}
-          {scoreError && (
-            <p className="text-xs sm:text-sm text-destructive mt-1 font-medium flex items-center gap-1.5">
-              <span>•</span> {scoreError}
-            </p>
+          {isScored && sub.maxScore !== null && (
+            <Badge variant="secondary" size="sm" className="shrink-0 font-mono">
+              เต็ม {sub.maxScore}
+            </Badge>
           )}
         </div>
-      ) : (
-        /* แบบ TEXT: ช่องกรอกข้อความ */
-        <div className="space-y-1.5">
-          <textarea
-            id={`text-input-${item.subCriteriaId}`}
-            value={value.textValue}
-            disabled={readOnly}
-            onChange={(e) => onChange(item.subCriteriaId, 'textValue', e.target.value)}
-            rows={3}
-            placeholder="กรอกข้อความสรุปการประเมิน..."
-            className={`w-full p-3 text-sm sm:text-base border rounded-xl bg-background resize-y
-              focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition
-              disabled:cursor-not-allowed disabled:text-muted-foreground disabled:bg-muted/50
-              ${scoreError ? 'border-destructive bg-destructive/5 text-destructive ring-2 ring-destructive/20' : 'border-border'}`}
-          />
-          {scoreError && (
-            <p className="text-xs sm:text-sm text-destructive mt-1 font-medium flex items-center gap-1.5">
-              <span>•</span> {scoreError}
-            </p>
-          )}
-        </div>
-      )}
 
-      {/* ช่องคอมเมนต์ แสดงเฉพาะข้อที่เปิดรับคอมเมนต์ */}
-      {sub.allowComment && (
-        <div className="flex flex-col gap-1.5 pt-2 border-t border-border/60">
-          <label className="text-xs sm:text-sm font-medium text-muted-foreground flex items-center gap-1.5">
-            <MessageSquare className="w-4 h-4 text-primary" />
-            ความคิดเห็นเพิ่มเติมรายข้อ (ไม่บังคับ):
-          </label>
-          <textarea
-            value={value.comment}
-            disabled={readOnly}
-            onChange={(e) => onChange(item.subCriteriaId, 'comment', e.target.value)}
-            rows={2}
-            placeholder="ระบุข้อคิดเห็นเพื่อประกอบการพิจารณา..."
-            className="w-full p-2.5 text-sm sm:text-base border border-border rounded-xl bg-background resize-y
-              focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition
-              disabled:cursor-not-allowed disabled:text-muted-foreground disabled:bg-muted/50"
-          />
-        </div>
-      )}
-    </div>
+        {isScored ? (
+          hasOptions ? (
+            <div className="space-y-1.5">
+              <CustomSelect<number | ''>
+                id={`score-option-${item.subCriteriaId}`}
+                value={optionSelectValue}
+                error={Boolean(scoreError)}
+                onChange={(next) => {
+                  if (next === '') return;
+                  const option = options.find((row) => row.id === next);
+                  if (option) {
+                    onOptionChange?.(
+                      item.subCriteriaId,
+                      String(option.id),
+                      String(option.score),
+                    );
+                  }
+                }}
+                options={options.map((option) => ({
+                  value: option.id,
+                  label: `${option.label} (${option.score} คะแนน)`,
+                }))}
+                placeholder="เลือกระดับคะแนนตาม Guide..."
+                disabled={readOnly}
+                className="w-full max-w-xl"
+              />
+
+              {scoreError && (
+                <p className="text-xs text-destructive mt-1 font-medium flex items-center gap-1.5">
+                  <span>•</span> {scoreError}
+                </p>
+              )}
+            </div>
+          ) : (
+            <Alert variant="warning" className="py-2.5">
+              ยังไม่ได้กำหนดตัวเลือกคะแนน (Guide) สำหรับเกณฑ์นี้ กรุณาติดต่อผู้ดูแลระบบ
+            </Alert>
+          )
+        ) : (
+          /* แบบ TEXT: ช่องกรอกข้อความ */
+          <div className="space-y-1.5">
+            <textarea
+              id={`text-input-${item.subCriteriaId}`}
+              value={value.textValue}
+              disabled={readOnly}
+              onChange={(e) => onChange(item.subCriteriaId, 'textValue', e.target.value)}
+              rows={3}
+              placeholder={readOnly ? 'ไม่ได้ระบุข้อความ' : 'กรอกข้อความสรุปการประเมิน...'}
+              className={cn(
+                'w-full p-3 text-sm border rounded-xl bg-background/60 resize-y transition-all duration-150',
+                'placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary',
+                'disabled:opacity-100 disabled:cursor-default disabled:bg-muted/30 disabled:text-foreground',
+                scoreError
+                  ? 'border-destructive bg-destructive/5 text-destructive ring-2 ring-destructive/20'
+                  : 'border-border hover:border-slate-300',
+              )}
+            />
+            {scoreError && (
+              <p className="text-xs text-destructive mt-1 font-medium flex items-center gap-1.5">
+                <span>•</span> {scoreError}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* ช่องคอมเมนต์ แสดงเฉพาะข้อที่เปิดรับคอมเมนต์ */}
+        {sub.allowComment && (
+          <div className="flex flex-col gap-1.5 pt-2 border-t border-border/60">
+            <label className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+              <MessageSquare className="w-4 h-4 text-primary" />
+              ความคิดเห็นเพิ่มเติมรายข้อ (ไม่บังคับ):
+            </label>
+            <textarea
+              value={value.comment}
+              disabled={readOnly}
+              onChange={(e) => onChange(item.subCriteriaId, 'comment', e.target.value)}
+              rows={2}
+              placeholder={readOnly ? 'ไม่มีความคิดเห็นเพิ่มเติม' : 'ระบุข้อคิดเห็นเพื่อประกอบการพิจารณา...'}
+              className="w-full p-2.5 text-sm border border-border rounded-xl bg-background/60 resize-y transition-all duration-150 placeholder:text-muted-foreground/70 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:opacity-100 disabled:cursor-default disabled:bg-muted/30 disabled:text-foreground"
+            />
+          </div>
+        )}
+      </CardContent>
+    </Card>
   );
 }

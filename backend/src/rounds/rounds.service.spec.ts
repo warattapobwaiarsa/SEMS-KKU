@@ -7,7 +7,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { RoundsService } from './rounds.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { BusinessException } from '../common/http-exception.filter';
-import { RoundStatus, SubCriteriaType } from '@prisma/client';
+import { AllocationStatus, RoundStatus, SubCriteriaType } from '@prisma/client';
 
 describe('RoundsService', () => {
   let service: RoundsService;
@@ -42,9 +42,14 @@ describe('RoundsService', () => {
     },
     criteria: {
       findUnique: jest.fn(),
+      create: jest.fn(),
     },
     scholarshipType: {
       findUnique: jest.fn(),
+      count: jest.fn(),
+    },
+    subCriteria: {
+      update: jest.fn(),
     },
     auditLog: {
       create: jest.fn(),
@@ -64,6 +69,7 @@ describe('RoundsService', () => {
     user: {
       findUnique: jest.fn(),
     },
+    $queryRaw: jest.fn(),
     $transaction: jest.fn((cb: (tx: unknown) => unknown) =>
       cb(mockPrismaService),
     ),
@@ -82,6 +88,9 @@ describe('RoundsService', () => {
 
     service = module.get<RoundsService>(RoundsService);
     jest.clearAllMocks();
+    // ค่าเริ่มต้นสำหรับการนับ usage ใน findOne / updateCriteriaOptions
+    mockPrismaService.scholarshipRound.count.mockResolvedValue(0);
+    mockPrismaService.scholarshipType.count.mockResolvedValue(0);
   });
 
   describe('findAll', () => {
@@ -328,6 +337,55 @@ describe('RoundsService', () => {
       );
       expect(result.criteriaId).toBe(10);
     });
+
+    it('should carry score options when creating a round-specific criteria', async () => {
+      mockPrismaService.criteria.findUnique.mockResolvedValueOnce(null);
+      mockPrismaService.criteria.create.mockResolvedValueOnce({
+        id: 77,
+        name: 'เกณฑ์เฉพาะรอบ',
+        targetScore: 100,
+      });
+      mockPrismaService.scholarshipRound.create.mockResolvedValueOnce({
+        id: 5,
+        name: 'ทุนทั่วไป 2569/1',
+        academicYear: 2569,
+        semester: 1,
+        status: RoundStatus.DRAFT,
+        scholarshipTypeId: null,
+        criteriaId: 77,
+        criteria: { id: 77, name: 'เกณฑ์เฉพาะรอบ' },
+        scholarshipType: null,
+        createdAt: new Date(),
+        openedAt: null,
+        closedAt: null,
+        updatedAt: new Date(),
+      });
+
+      await service.create({
+        name: 'ทุนทั่วไป 2569/1',
+        academicYear: 2569,
+        semester: 1,
+        criteria: {
+          name: 'เกณฑ์เฉพาะรอบ',
+          targetScore: 100,
+          subCriteria: [
+            {
+              sortOrder: 1,
+              title: 'จิตอาสา',
+              type: SubCriteriaType.SCORED,
+              maxScore: 100,
+              options: [{ label: 'ดีมาก', score: 100 }],
+            },
+          ],
+        },
+      });
+
+      const criteriaCreateArgs =
+        mockPrismaService.criteria.create.mock.calls[0][0];
+      expect(
+        criteriaCreateArgs.data.subCriteria.create[0].options.create,
+      ).toEqual([{ label: 'ดีมาก', score: 100, sortOrder: 1 }]);
+    });
   });
 
   describe('update', () => {
@@ -560,6 +618,265 @@ describe('RoundsService', () => {
         data: { criteriaId: 5 },
       });
       expect(result.criteriaId).toBe(5);
+    });
+  });
+
+  describe('updateCriteriaOptions (Feature 1 — ตัวเลือกคะแนนบนหน้าของรอบ)', () => {
+    const criteriaBase = {
+      id: 5,
+      name: 'เกณฑ์กลาง',
+      targetScore: 100,
+      subCriteria: [
+        {
+          id: 10,
+          sortOrder: 1,
+          title: 'ผลการเรียน',
+          type: SubCriteriaType.SCORED,
+          maxScore: 10,
+          allowComment: true,
+          options: [{ id: 1, label: 'เดิม', score: 5, sortOrder: 1 }],
+        },
+        {
+          id: 11,
+          sortOrder: 2,
+          title: 'หมายเหตุ',
+          type: SubCriteriaType.TEXT,
+          maxScore: null,
+          allowComment: false,
+          options: [],
+        },
+      ],
+    };
+
+    const draftRound = {
+      id: 1,
+      name: 'รอบ 1/2569',
+      academicYear: 2569,
+      semester: 1,
+      status: RoundStatus.DRAFT,
+      criteriaId: 5,
+      criteria: criteriaBase,
+    };
+
+    const findOneShape = {
+      id: 1,
+      name: 'รอบ 1/2569',
+      academicYear: 2569,
+      semester: 1,
+      status: RoundStatus.DRAFT,
+      criteriaId: 5,
+      scholarshipTypeId: null,
+      scholarshipTypeName: null,
+      scholarshipType: null,
+      criteria: criteriaBase,
+      _count: { applicants: 0 },
+      importBatches: [],
+      createdAt: new Date(),
+      openedAt: null,
+      closedAt: null,
+      updatedAt: new Date(),
+    };
+
+    it('should reject non-DRAFT round with INVALID_ROUND_STATUS', async () => {
+      mockPrismaService.scholarshipRound.findUnique.mockResolvedValueOnce({
+        ...draftRound,
+        status: RoundStatus.OPEN,
+      });
+
+      await expect(
+        service.updateCriteriaOptions(1, { subCriteria: [{ id: 10 }] }),
+      ).rejects.toMatchObject({ errorCode: 'INVALID_ROUND_STATUS' });
+      expect(mockPrismaService.scholarshipRound.update).not.toHaveBeenCalled();
+    });
+
+    it('should update options in place when criteria is used only by this round and is not a default', async () => {
+      mockPrismaService.scholarshipRound.findUnique
+        .mockResolvedValueOnce(draftRound)
+        .mockResolvedValueOnce(findOneShape);
+      mockPrismaService.scholarshipRound.count.mockResolvedValueOnce(1);
+      mockPrismaService.scholarshipType.count.mockResolvedValueOnce(0);
+      mockPrismaService.subCriteria.update.mockResolvedValue({});
+
+      const result = await service.updateCriteriaOptions(1, {
+        subCriteria: [{ id: 10, options: [{ label: 'ดีมาก', score: 9 }] }],
+      });
+
+      expect(mockPrismaService.subCriteria.update).toHaveBeenCalledWith({
+        where: { id: 10 },
+        data: {
+          options: {
+            deleteMany: {},
+            create: [{ label: 'ดีมาก', score: 9, sortOrder: 1 }],
+          },
+        },
+      });
+      expect(mockPrismaService.criteria.create).not.toHaveBeenCalled();
+      expect(mockPrismaService.scholarshipRound.update).not.toHaveBeenCalled();
+      expect(mockPrismaService.auditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            action: 'CRITERIA_UPDATE',
+            roundId: 1,
+            detail: { mode: 'in_place', subCriteriaIds: [10] },
+          }),
+        }),
+      );
+      expect(result.criteriaId).toBe(5);
+    });
+
+    it('should clear options in place when an empty array is sent', async () => {
+      mockPrismaService.scholarshipRound.findUnique
+        .mockResolvedValueOnce(draftRound)
+        .mockResolvedValueOnce(findOneShape);
+      mockPrismaService.scholarshipRound.count.mockResolvedValueOnce(1);
+      mockPrismaService.scholarshipType.count.mockResolvedValueOnce(0);
+
+      await service.updateCriteriaOptions(1, {
+        subCriteria: [{ id: 10, options: [] }],
+      });
+
+      expect(mockPrismaService.subCriteria.update).toHaveBeenCalledWith({
+        where: { id: 10 },
+        data: { options: { deleteMany: {} } },
+      });
+    });
+
+    it('should clone criteria and copy preserved options when criteria is shared', async () => {
+      mockPrismaService.scholarshipRound.findUnique
+        .mockResolvedValueOnce(draftRound)
+        .mockResolvedValueOnce(findOneShape);
+      mockPrismaService.scholarshipRound.count.mockResolvedValueOnce(2);
+      mockPrismaService.scholarshipType.count.mockResolvedValueOnce(0);
+      mockPrismaService.criteria.findUnique.mockResolvedValueOnce(null);
+      mockPrismaService.criteria.create.mockResolvedValueOnce({
+        id: 99,
+        name: 'เกณฑ์กลาง (เฉพาะรอบ รอบ 1/2569)',
+      });
+      mockPrismaService.scholarshipRound.update.mockResolvedValueOnce({
+        id: 1,
+      });
+
+      await service.updateCriteriaOptions(1, {
+        subCriteria: [{ id: 10, options: [{ label: 'ใหม่', score: 8 }] }],
+      });
+
+      const createArgs = mockPrismaService.criteria.create.mock.calls[0][0];
+      expect(createArgs.data.name).toBe('เกณฑ์กลาง (เฉพาะรอบ รอบ 1/2569)');
+      expect(createArgs.data.subCriteria.create[0]).toMatchObject({
+        title: 'ผลการเรียน',
+        type: SubCriteriaType.SCORED,
+        maxScore: 10,
+        options: {
+          create: [{ label: 'ใหม่', score: 8, sortOrder: 1 }],
+        },
+      });
+      expect(createArgs.data.subCriteria.create[1]).toMatchObject({
+        title: 'หมายเหตุ',
+        type: SubCriteriaType.TEXT,
+        maxScore: null,
+        allowComment: false,
+      });
+      expect(createArgs.data.subCriteria.create[1].options).toBeUndefined();
+      expect(mockPrismaService.scholarshipRound.update).toHaveBeenCalledWith({
+        where: { id: 1 },
+        data: { criteriaId: 99 },
+      });
+      expect(mockPrismaService.auditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            action: 'CRITERIA_CREATE',
+            entityId: '99',
+            detail: expect.objectContaining({ mode: 'cloned' }),
+          }),
+        }),
+      );
+    });
+
+    it('should clone when criteria is the default of a scholarship type', async () => {
+      mockPrismaService.scholarshipRound.findUnique
+        .mockResolvedValueOnce(draftRound)
+        .mockResolvedValueOnce(findOneShape);
+      mockPrismaService.scholarshipRound.count.mockResolvedValueOnce(1);
+      mockPrismaService.scholarshipType.count.mockResolvedValueOnce(1);
+      mockPrismaService.criteria.findUnique.mockResolvedValueOnce(null);
+      mockPrismaService.criteria.create.mockResolvedValueOnce({
+        id: 99,
+        name: 'เกณฑ์กลาง (เฉพาะรอบ รอบ 1/2569)',
+      });
+      mockPrismaService.scholarshipRound.update.mockResolvedValueOnce({
+        id: 1,
+      });
+
+      await service.updateCriteriaOptions(1, {
+        subCriteria: [{ id: 10, options: [{ label: 'ใหม่', score: 8 }] }],
+      });
+
+      expect(mockPrismaService.criteria.create).toHaveBeenCalled();
+      expect(mockPrismaService.subCriteria.update).not.toHaveBeenCalled();
+    });
+
+    it('should add a numeric suffix when the clone name already exists', async () => {
+      mockPrismaService.scholarshipRound.findUnique
+        .mockResolvedValueOnce(draftRound)
+        .mockResolvedValueOnce(findOneShape);
+      mockPrismaService.scholarshipRound.count.mockResolvedValueOnce(2);
+      mockPrismaService.criteria.findUnique
+        .mockResolvedValueOnce({ id: 7 })
+        .mockResolvedValueOnce(null);
+      mockPrismaService.criteria.create.mockResolvedValueOnce({
+        id: 99,
+        name: 'เกณฑ์กลาง (เฉพาะรอบ รอบ 1/2569) (2)',
+      });
+      mockPrismaService.scholarshipRound.update.mockResolvedValueOnce({
+        id: 1,
+      });
+
+      await service.updateCriteriaOptions(1, {
+        subCriteria: [{ id: 10, options: [{ label: 'ใหม่', score: 8 }] }],
+      });
+
+      expect(mockPrismaService.criteria.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            name: 'เกณฑ์กลาง (เฉพาะรอบ รอบ 1/2569) (2)',
+          }),
+        }),
+      );
+    });
+
+    it('should not re-link the round when cloning fails (no orphan/mislink)', async () => {
+      mockPrismaService.scholarshipRound.findUnique.mockResolvedValueOnce(
+        draftRound,
+      );
+      mockPrismaService.scholarshipRound.count.mockResolvedValueOnce(2);
+      mockPrismaService.criteria.findUnique.mockResolvedValueOnce(null);
+      mockPrismaService.criteria.create.mockRejectedValueOnce(
+        new Error('create failed'),
+      );
+
+      await expect(
+        service.updateCriteriaOptions(1, {
+          subCriteria: [{ id: 10, options: [{ label: 'ใหม่', score: 8 }] }],
+        }),
+      ).rejects.toThrow('create failed');
+
+      expect(mockPrismaService.scholarshipRound.update).not.toHaveBeenCalled();
+    });
+
+    it('should reuse the same options validation as criteria (SCORE_OUT_OF_RANGE)', async () => {
+      mockPrismaService.scholarshipRound.findUnique.mockResolvedValueOnce(
+        draftRound,
+      );
+
+      await expect(
+        service.updateCriteriaOptions(1, {
+          subCriteria: [{ id: 10, options: [{ label: 'เกิน', score: 99 }] }],
+        }),
+      ).rejects.toMatchObject({ errorCode: 'SCORE_OUT_OF_RANGE' });
+
+      expect(mockPrismaService.subCriteria.update).not.toHaveBeenCalled();
+      expect(mockPrismaService.criteria.create).not.toHaveBeenCalled();
+      expect(mockPrismaService.auditLog.create).not.toHaveBeenCalled();
     });
   });
 
@@ -1020,6 +1337,167 @@ describe('RoundsService', () => {
           }),
         }),
       );
+    });
+  });
+
+  describe('reopenRound', () => {
+    const openedAt = new Date('2026-01-01T00:00:00.000Z');
+    const closedAt = new Date('2026-02-01T00:00:00.000Z');
+
+    const closedRound = {
+      id: 7,
+      name: 'รอบที่ปิดแล้ว',
+      academicYear: 2569,
+      semester: 1,
+      status: RoundStatus.CLOSED,
+      openedAt,
+      closedAt,
+      criteria: {
+        id: 1,
+        name: 'เกณฑ์ประเมิน',
+        targetScore: 100,
+        subCriteria: [{ id: 10, type: SubCriteriaType.SCORED }],
+      },
+      _count: { applicants: 3 },
+      importBatches: [],
+      allocation: { status: AllocationStatus.EDITING },
+    };
+
+    const reopenedRound = {
+      id: 7,
+      name: 'รอบที่ปิดแล้ว',
+      academicYear: 2569,
+      semester: 1,
+      status: RoundStatus.OPEN,
+      scholarshipTypeId: null,
+      criteriaId: 1,
+      scholarshipType: null,
+      criteria: null,
+      createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      openedAt,
+      closedAt: null,
+      updatedAt: new Date('2026-03-01T00:00:00.000Z'),
+      _count: { applicants: 3 },
+      importBatches: [],
+    };
+
+    it('should reopen a CLOSED round, keep openedAt, clear closedAt and write audit', async () => {
+      mockPrismaService.scholarshipRound.findUnique
+        .mockResolvedValueOnce(closedRound)
+        .mockResolvedValueOnce(reopenedRound);
+
+      const result = await service.reopenRound(
+        7,
+        { reason: '  เปิดรอบเพิ่มเติม  ' },
+        1,
+      );
+
+      expect(mockPrismaService.$queryRaw).toHaveBeenCalled();
+      expect(mockPrismaService.scholarshipRound.update).toHaveBeenCalledWith({
+        where: { id: 7 },
+        data: { status: RoundStatus.OPEN, closedAt: null },
+      });
+
+      const updateData =
+        mockPrismaService.scholarshipRound.update.mock.calls[0][0].data;
+      expect(updateData).not.toHaveProperty('openedAt');
+
+      expect(mockPrismaService.auditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            actorId: 1,
+            action: 'ROUND_STATUS_CHANGE',
+            oldValue: {
+              status: RoundStatus.CLOSED,
+              closedAt,
+            },
+            newValue: {
+              status: RoundStatus.OPEN,
+              openedAt,
+              closedAt: null,
+            },
+            detail: expect.objectContaining({
+              reason: 'เปิดรอบเพิ่มเติม',
+              previousStatus: RoundStatus.CLOSED,
+            }),
+          }),
+        }),
+      );
+
+      expect(result.status).toBe(RoundStatus.OPEN);
+    });
+
+    it('should reject a non-CLOSED round with INVALID_ROUND_STATUS', async () => {
+      mockPrismaService.scholarshipRound.findUnique.mockResolvedValueOnce({
+        ...closedRound,
+        status: RoundStatus.OPEN,
+      });
+
+      await expect(
+        service.reopenRound(7, { reason: 'เปิดอีกครั้ง' }, 1),
+      ).rejects.toMatchObject({ errorCode: 'INVALID_ROUND_STATUS' });
+
+      expect(mockPrismaService.scholarshipRound.update).not.toHaveBeenCalled();
+    });
+
+    it('should block reopening when allocation is FINALIZED', async () => {
+      mockPrismaService.scholarshipRound.findUnique.mockResolvedValueOnce({
+        ...closedRound,
+        allocation: { status: AllocationStatus.FINALIZED },
+      });
+
+      await expect(
+        service.reopenRound(7, { reason: 'เปิดอีกครั้ง' }, 1),
+      ).rejects.toMatchObject({ errorCode: 'ALLOCATION_FINALIZED' });
+
+      expect(mockPrismaService.scholarshipRound.update).not.toHaveBeenCalled();
+    });
+
+    it('should require a non-empty reason', async () => {
+      await expect(
+        service.reopenRound(7, { reason: '   ' }, 1),
+      ).rejects.toMatchObject({ errorCode: 'ROUND_REOPEN_REASON_REQUIRED' });
+
+      expect(mockPrismaService.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('should reject a reason longer than 500 characters', async () => {
+      await expect(
+        service.reopenRound(7, { reason: 'x'.repeat(501) }, 1),
+      ).rejects.toMatchObject({ errorCode: 'ROUND_REOPEN_REASON_TOO_LONG' });
+
+      expect(mockPrismaService.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('should run the open readiness checks again', async () => {
+      mockPrismaService.scholarshipRound.findUnique.mockResolvedValueOnce({
+        ...closedRound,
+        criteria: null,
+      });
+
+      await expect(
+        service.reopenRound(7, { reason: 'เปิดอีกครั้ง' }, 1),
+      ).rejects.toMatchObject({ errorCode: 'ROUND_OPEN_PRECHECK_FAILED' });
+    });
+
+    it('should return NOT_FOUND when the round does not exist', async () => {
+      mockPrismaService.scholarshipRound.findUnique.mockResolvedValueOnce(null);
+
+      await expect(
+        service.reopenRound(999, { reason: 'เปิดอีกครั้ง' }, 1),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('should expose OPEN status to the evaluator gate after reopening', async () => {
+      mockPrismaService.scholarshipRound.findUnique
+        .mockResolvedValueOnce(closedRound)
+        .mockResolvedValueOnce(reopenedRound)
+        .mockResolvedValueOnce(reopenedRound);
+
+      await service.reopenRound(7, { reason: 'เปิดอีกครั้ง' }, 1);
+
+      const evaluatorView = await service.findOne(7, 'EVALUATOR');
+      expect(evaluatorView.status).toBe(RoundStatus.OPEN);
     });
   });
 });
