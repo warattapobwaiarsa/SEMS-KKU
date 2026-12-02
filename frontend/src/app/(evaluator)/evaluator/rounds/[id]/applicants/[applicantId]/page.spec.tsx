@@ -86,7 +86,11 @@ function buildEvaluation(
           maxScore: 10,
           allowComment: true,
           sortOrder: 1,
-          options: [{ id: 1, label: 'ดีมาก', score: 5, sortOrder: 1 }],
+          options: [
+            { id: 1, label: 'ดีมาก', score: 5, sortOrder: 1 },
+            { id: 2, label: 'ดี', score: 8, sortOrder: 2 },
+            { id: 3, label: 'พอใช้', score: 9, sortOrder: 3 },
+          ],
         },
       },
       {
@@ -130,14 +134,21 @@ async function enterEditMode() {
   );
   fireEvent.click(await screen.findByRole('button', { name: /เริ่มแก้ไข/ }));
   await waitFor(() => {
-    expect(
-      (document.getElementById('score-input-1') as HTMLInputElement).disabled,
-    ).toBe(false);
+    expect(scoreOption().disabled).toBe(false);
   });
 }
 
-function scoreInput(): HTMLInputElement {
-  return document.getElementById('score-input-1') as HTMLInputElement;
+function scoreOption(): HTMLButtonElement {
+  return document.getElementById('score-option-1') as HTMLButtonElement;
+}
+
+// เลือกตัวเลือกคะแนนจาก dropdown (แทนการพิมพ์ตัวเลขในช่อง score-input เดิม)
+async function selectScoreOption(label: RegExp) {
+  fireEvent.click(scoreOption());
+  fireEvent.click(await screen.findByRole('option', { name: label }));
+  await waitFor(() => {
+    expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
+  });
 }
 
 beforeEach(() => {
@@ -151,13 +162,13 @@ beforeEach(() => {
 });
 
 describe('Evaluator scoring page — edit after submit (Step 10.4)', () => {
-  it('แสดงปุ่มแก้ไขเมื่อ canEdit = true และ input ยังถูกล็อกก่อนเข้า edit mode', async () => {
+  it('แสดงปุ่มแก้ไขเมื่อ canEdit = true และ dropdown ยังถูกล็อกก่อนเข้า edit mode', async () => {
     await renderPage();
 
     expect(
       await screen.findByRole('button', { name: /แก้ไขผลการประเมิน/ }),
     ).toBeInTheDocument();
-    expect(scoreInput().disabled).toBe(true);
+    expect(scoreOption().disabled).toBe(true);
   });
 
   it('ไม่แสดงปุ่มแก้ไขเมื่อ canEdit = false', async () => {
@@ -173,7 +184,7 @@ describe('Evaluator scoring page — edit after submit (Step 10.4)', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('ยืนยันแล้วเข้า edit mode: เปิด input, ซ่อนปุ่มส่ง, แสดงปุ่มบันทึก/ยกเลิก', async () => {
+  it('ยืนยันแล้วเข้า edit mode: เปิด dropdown, ซ่อนปุ่มส่ง, แสดงปุ่มบันทึก/ยกเลิก', async () => {
     await renderPage();
     await enterEditMode();
 
@@ -192,10 +203,7 @@ describe('Evaluator scoring page — edit after submit (Step 10.4)', () => {
     await renderPage();
     await enterEditMode();
 
-    fireEvent.change(scoreInput(), { target: { value: '8' } });
-    await waitFor(() => {
-      expect(scoreInput().value).toBe('8');
-    });
+    await selectScoreOption(/ดี \(8 คะแนน\)/);
 
     expect(evaluationService.saveMyEvaluation).not.toHaveBeenCalled();
   });
@@ -209,8 +217,8 @@ describe('Evaluator scoring page — edit after submit (Step 10.4)', () => {
     await enterEditMode();
 
     // 8 -> 5 เพื่อให้ optionId ตรงกับ option id 1 (คะแนน 5)
-    fireEvent.change(scoreInput(), { target: { value: '8' } });
-    fireEvent.change(scoreInput(), { target: { value: '5' } });
+    await selectScoreOption(/ดี \(8 คะแนน\)/);
+    await selectScoreOption(/ดีมาก \(5 คะแนน\)/);
 
     fireEvent.click(
       screen.getByRole('button', { name: /บันทึกการแก้ไข/ }),
@@ -239,7 +247,7 @@ describe('Evaluator scoring page — edit after submit (Step 10.4)', () => {
     await renderPage();
     await enterEditMode();
 
-    fireEvent.change(scoreInput(), { target: { value: '9' } });
+    await selectScoreOption(/พอใช้ \(9 คะแนน\)/);
     fireEvent.click(screen.getByRole('button', { name: /ยกเลิก/ }));
 
     expect(await screen.findByText('ยกเลิกการแก้ไข?')).toBeInTheDocument();
@@ -251,7 +259,7 @@ describe('Evaluator scoring page — edit after submit (Step 10.4)', () => {
       expect(evaluationService.fetchMyEvaluation).toHaveBeenCalledTimes(2);
     });
     await waitFor(() => {
-      expect(scoreInput().value).toBe('5');
+      expect(scoreOption()).toHaveTextContent('ดีมาก (5 คะแนน)');
     });
     expect(
       await screen.findByRole('button', { name: /แก้ไขผลการประเมิน/ }),
@@ -271,7 +279,7 @@ describe('Evaluator scoring page — edit after submit (Step 10.4)', () => {
     await renderPage();
     await enterEditMode();
 
-    fireEvent.change(scoreInput(), { target: { value: '8' } });
+    await selectScoreOption(/ดี \(8 คะแนน\)/);
     fireEvent.click(
       screen.getByRole('button', { name: /บันทึกการแก้ไข/ }),
     );
@@ -302,7 +310,7 @@ describe('Evaluator scoring page — edit after submit (Step 10.4)', () => {
     await renderPage();
     await enterEditMode();
 
-    fireEvent.change(scoreInput(), { target: { value: '8' } });
+    await selectScoreOption(/ดี \(8 คะแนน\)/);
     fireEvent.click(
       screen.getByRole('button', { name: /บันทึกการแก้ไข/ }),
     );
