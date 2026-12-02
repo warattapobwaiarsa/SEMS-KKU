@@ -196,7 +196,7 @@ export default function EvaluatorScoringPage({
         }, 2500);
       }
       const inputEl =
-        (document.getElementById(`score-input-${subId}`) as HTMLInputElement | null) ||
+        (document.getElementById(`score-option-${subId}`) as HTMLButtonElement | null) ||
         (document.getElementById(`text-input-${subId}`) as HTMLTextAreaElement | null);
       if (inputEl) {
         inputEl.focus();

@@ -31,8 +31,8 @@ function value(overrides: Partial<ScoreFormValue> = {}): ScoreFormValue {
   return { score: '', comment: '', textValue: '', optionId: '', ...overrides };
 }
 
-describe('ScoreInputRow (score field + preset dropdown)', () => {
-  it('เกณฑ์ย่อยที่มี options แสดงทั้งช่องตัวเลขและ dropdown และเลือก preset เติมคะแนน', () => {
+describe('ScoreInputRow (Dropdown-only scoring)', () => {
+  it('เกณฑ์ย่อยที่มี options แสดงเฉพาะ Dropdown (ไม่มีช่องกรอกตัวเลขและไม่มี "กำหนดเอง")', () => {
     const onOptionChange = vi.fn();
     render(
       <ScoreInputRow
@@ -46,38 +46,20 @@ describe('ScoreInputRow (score field + preset dropdown)', () => {
       />,
     );
 
-    // ช่องกรอกคะแนนยังอยู่เสมอ
-    expect(screen.getByRole('spinbutton')).toBeInTheDocument();
+    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
+
     fireEvent.click(
-      screen.getByRole('button', { name: /เลือกตัวเลือกสำเร็จรูป/ }),
+      screen.getByRole('button', { name: /เลือกระดับคะแนนตาม Guide/ }),
     );
+    expect(screen.queryByText('กำหนดเอง')).not.toBeInTheDocument();
 
     const option = screen.getByText('พักกับครอบครัว (5 คะแนน)');
     fireEvent.click(option);
 
-    // เลือก preset = เติมคะแนนของตัวเลือกนั้น (แก้ต่อได้)
     expect(onOptionChange).toHaveBeenCalledWith(7, '2', '5');
   });
 
-  it('แก้ตัวเลขให้ไม่ตรงกับ option -> dropdown แสดง "กำหนดเอง"', () => {
-    render(
-      <ScoreInputRow
-        index={1}
-        item={item(true)}
-        value={value({ score: '7' })}
-        scoreError={null}
-        readOnly={false}
-        onChange={vi.fn()}
-        onOptionChange={vi.fn()}
-      />,
-    );
-
-    expect(
-      screen.getByRole('button', { name: /กำหนดเอง/ }),
-    ).toBeInTheDocument();
-  });
-
-  it('แก้ตัวเลขให้ตรงกับ option -> dropdown แสดง option นั้น', () => {
+  it('แสดงตัวเลือกที่ตรงกับคะแนนที่บันทึกไว้ใน Dropdown', () => {
     render(
       <ScoreInputRow
         index={1}
@@ -95,7 +77,25 @@ describe('ScoreInputRow (score field + preset dropdown)', () => {
     ).toBeInTheDocument();
   });
 
-  it('โหมดอ่านอย่างเดียวแสดงคะแนนและชื่อตัวเลือกที่เลือก และกดแก้ไม่ได้', () => {
+  it('คะแนนที่ไม่ตรงกับ option ใดเลยจะแสดงเป็นสถานะยังไม่เลือก', () => {
+    render(
+      <ScoreInputRow
+        index={1}
+        item={item(true)}
+        value={value({ score: '7' })}
+        scoreError={null}
+        readOnly={false}
+        onChange={vi.fn()}
+        onOptionChange={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole('button', { name: /เลือกระดับคะแนนตาม Guide/ }),
+    ).toBeInTheDocument();
+  });
+
+  it('โหมดอ่านอย่างเดียวแสดงชื่อตัวเลือกที่เลือกและกดแก้ไม่ได้', () => {
     render(
       <ScoreInputRow
         index={1}
@@ -107,15 +107,14 @@ describe('ScoreInputRow (score field + preset dropdown)', () => {
       />,
     );
 
-    expect(screen.getByRole('spinbutton')).toBeDisabled();
-    expect(screen.getByRole('spinbutton')).toHaveValue(10);
+    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
     const trigger = screen.getByRole('button', {
       name: /หอในมหาวิทยาลัย \(10 คะแนน\)/,
     });
     expect(trigger).toBeDisabled();
   });
 
-  it('เกณฑ์ย่อยที่ไม่มี options ยังใช้ช่องกรอกตัวเลขอย่างเดียว (fallback)', () => {
+  it('เกณฑ์ย่อยที่ไม่มี options แสดง Alert แจ้งเตือนแทนช่องกรอกตัวเลข', () => {
     render(
       <ScoreInputRow
         index={1}
@@ -127,30 +126,29 @@ describe('ScoreInputRow (score field + preset dropdown)', () => {
       />,
     );
 
-    expect(screen.getByRole('spinbutton')).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: /เลือกตัวเลือกสำเร็จรูป/ }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      /ยังไม่ได้กำหนดตัวเลือกคะแนน/,
+    );
   });
 
-  it('พิมพ์คะแนนเองได้แม้ข้อนั้นมี options', () => {
-    const onChange = vi.fn();
+  it('แสดงข้อความ error และใส่ aria-invalid เมื่อมี scoreError', () => {
     render(
       <ScoreInputRow
         index={1}
         item={item(true)}
         value={value()}
-        scoreError={null}
+        scoreError="กรุณาเลือกคะแนนในข้อนี้ (เต็ม 10 คะแนน)"
         readOnly={false}
-        onChange={onChange}
-        onOptionChange={vi.fn()}
+        onChange={vi.fn()}
       />,
     );
 
-    fireEvent.change(screen.getByRole('spinbutton'), {
-      target: { value: '7' },
-    });
-
-    expect(onChange).toHaveBeenCalledWith(7, 'score', '7');
+    expect(
+      screen.getByText('กรุณาเลือกคะแนนในข้อนี้ (เต็ม 10 คะแนน)'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /เลือกระดับคะแนนตาม Guide/ }),
+    ).toHaveAttribute('aria-invalid', 'true');
   });
 });

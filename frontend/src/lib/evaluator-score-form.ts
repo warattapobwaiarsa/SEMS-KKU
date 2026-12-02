@@ -88,7 +88,6 @@ export function validateScores(
     const val = values[item.subCriteriaId];
 
     if (isScored) {
-      // ทุกข้อ SCORED (มีหรือไม่มีตัวเลือก) ใช้ช่องคะแนนเดียวกัน: ต้องกรอกจำนวนเต็ม 0..maxScore
       const raw = val?.score ?? '';
       const max = item.subCriteria.maxScore;
 
@@ -96,8 +95,8 @@ export function validateScores(
         if (requireFilled) {
           errors[item.subCriteriaId] =
             max !== null && max !== undefined
-              ? `กรุณากรอกคะแนนในข้อนี้ (เต็ม ${max} คะแนน)`
-              : 'กรุณากรอกคะแนนในข้อนี้';
+              ? `กรุณาเลือกคะแนนในข้อนี้ (เต็ม ${max} คะแนน)`
+              : 'กรุณาเลือกคะแนนในข้อนี้';
         }
         continue;
       }

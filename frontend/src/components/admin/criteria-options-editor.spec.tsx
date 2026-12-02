@@ -94,4 +94,15 @@ describe('CriteriaOptionsEditor (Feature 1)', () => {
     expect(screen.getByLabelText('ชื่อตัวเลือกที่ 1')).toBeDisabled();
     expect(screen.getByLabelText('คะแนนตัวเลือกที่ 1')).toBeDisabled();
   });
+
+  it('ปิดปุ่มเพิ่มตัวเลือกและแสดงคำเตือนเมื่อยังไม่กำหนดคะแนนเต็ม (maxScore <= 0)', () => {
+    render(<CriteriaOptionsEditor options={[]} maxScore={0} onChange={vi.fn()} />);
+
+    expect(
+      screen.getByRole('button', { name: /เพิ่มตัวเลือกคะแนน/ }),
+    ).toBeDisabled();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      /กรุณากำหนดคะแนนเต็มของข้อย่อยให้มากกว่า 0/,
+    );
+  });
 });

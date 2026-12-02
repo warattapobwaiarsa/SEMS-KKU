@@ -90,7 +90,7 @@ describe('RoundDetailPage — score options editor (Feature 1)', () => {
     render(<RoundDetailPage />);
 
     expect(
-      await screen.findByText('ตัวเลือกคะแนนแนะนำ (Dropdown)'),
+      await screen.findByText('Guide คะแนนสำหรับ Dropdown'),
     ).toBeInTheDocument();
     // read mapping: existing option from GET /scholarship-rounds/:id
     expect(screen.getByLabelText('ชื่อตัวเลือกที่ 1')).toHaveValue('เดิม');
@@ -108,7 +108,7 @@ describe('RoundDetailPage — score options editor (Feature 1)', () => {
 
     await screen.findByText('ผลการเรียน');
     expect(
-      screen.queryByText('ตัวเลือกคะแนนแนะนำ (Dropdown)'),
+      screen.queryByText('Guide คะแนนสำหรับ Dropdown'),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'บันทึกตัวเลือกคะแนน' }),
