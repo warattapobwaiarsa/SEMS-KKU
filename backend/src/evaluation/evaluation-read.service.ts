@@ -164,10 +164,12 @@ export class EvaluationReadService {
 
   /**
    * GET /applicants/:id (มุมมอง Evaluator) [FR-APP-03] [BR-APP-04]
-   * - ผู้สมัครต้องมีอยู่จริง และรอบต้อง OPEN ไม่งั้นตอบ 404 เหมือนกัน (กัน IDOR)
+   * - ผู้สมัครต้องมีอยู่จริง และรอบต้องไม่เป็น DRAFT
+   * - หากรอบเป็น CLOSED ดูได้เฉพาะกรณี Evaluator มีผลประเมินของตัวเองอยู่แล้ว (ดูย้อนหลังแบบ Read-only)
    */
   async getApplicantDetailForEvaluator(
     applicantId: number,
+    evaluatorUser?: User,
   ): Promise<EvaluatorApplicantDetail> {
     // ใช้ select ระบุฟิลด์เอง จึงไม่โหลดตาราง contact (เลขบัตร/เบอร์/อีเมล) เลย
     // [FR-APP-03] [BR-APP-04] [BR-PDP-05]
@@ -221,9 +223,28 @@ export class EvaluationReadService {
       },
     });
 
-    // ไม่เจอ หรือรอบไม่ใช่ OPEN -> 404 แบบเดียวกัน [BR-EVL-01]
-    if (applicant === null || applicant.round.status !== RoundStatus.OPEN) {
+    // ไม่เจอ หรือรอบเป็น DRAFT -> 404 แบบเดียวกัน [BR-EVL-01]
+    if (applicant === null || applicant.round.status === RoundStatus.DRAFT) {
       throw new AppException('NOT_FOUND', HttpStatus.NOT_FOUND);
+    }
+
+    // รอบ CLOSED -> ดูได้เฉพาะกรณี Evaluator มีผลประเมินของตัวเองอยู่แล้ว (ดูย้อนหลังแบบ Read-only)
+    if (applicant.round.status === RoundStatus.CLOSED) {
+      if (!evaluatorUser) {
+        throw new AppException('NOT_FOUND', HttpStatus.NOT_FOUND);
+      }
+      const existingEval = await this.prismaService.evaluation.findUnique({
+        where: {
+          evaluatorId_applicantId: {
+            evaluatorId: evaluatorUser.id,
+            applicantId: applicant.id,
+          },
+        },
+        select: { id: true },
+      });
+      if (existingEval === null) {
+        throw new AppException('NOT_FOUND', HttpStatus.NOT_FOUND);
+      }
     }
 
     // ดึงประวัติการสมัครในรอบก่อนหน้าที่เป็น CLOSED ในระบบ SEMS

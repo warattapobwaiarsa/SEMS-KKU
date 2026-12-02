@@ -144,11 +144,11 @@ export function ScoreInputRow({
               disabled={readOnly}
               onChange={(e) => onChange(item.subCriteriaId, 'textValue', e.target.value)}
               rows={3}
-              placeholder="กรอกข้อความสรุปการประเมิน..."
+              placeholder={readOnly ? 'ไม่ได้ระบุข้อความ' : 'กรอกข้อความสรุปการประเมิน...'}
               className={cn(
                 'w-full p-3 text-sm border rounded-xl bg-background/60 resize-y transition-all duration-150',
                 'placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary',
-                'disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-muted/50',
+                'disabled:opacity-100 disabled:cursor-default disabled:bg-muted/30 disabled:text-foreground',
                 scoreError
                   ? 'border-destructive bg-destructive/5 text-destructive ring-2 ring-destructive/20'
                   : 'border-border hover:border-slate-300',
@@ -174,8 +174,8 @@ export function ScoreInputRow({
               disabled={readOnly}
               onChange={(e) => onChange(item.subCriteriaId, 'comment', e.target.value)}
               rows={2}
-              placeholder="ระบุข้อคิดเห็นเพื่อประกอบการพิจารณา..."
-              className="w-full p-2.5 text-sm border border-border rounded-xl bg-background/60 resize-y transition-all duration-150 placeholder:text-muted-foreground/70 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-muted/50"
+              placeholder={readOnly ? 'ไม่มีความคิดเห็นเพิ่มเติม' : 'ระบุข้อคิดเห็นเพื่อประกอบการพิจารณา...'}
+              className="w-full p-2.5 text-sm border border-border rounded-xl bg-background/60 resize-y transition-all duration-150 placeholder:text-muted-foreground/70 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:opacity-100 disabled:cursor-default disabled:bg-muted/30 disabled:text-foreground"
             />
           </div>
         )}

@@ -157,4 +157,38 @@ describe('SubmitConfirmModal Component', () => {
     const submitBtn = screen.getByRole('button', { name: /ยืนยันส่งผลการประเมิน/i });
     expect(submitBtn).toBeDisabled();
   });
+
+  it('renders edit confirmation mode with previousTotalScore comparison', () => {
+    const onConfirmMock = vi.fn();
+    const values: ScoreFormValues = {
+      1: { score: '45', comment: '', textValue: '', optionId: '' },
+      2: { score: '45', comment: '', textValue: '', optionId: '' },
+    };
+
+    render(
+      <SubmitConfirmModal
+        isOpen={true}
+        mode="edit"
+        previousTotalScore={85}
+        onClose={vi.fn()}
+        onConfirm={onConfirmMock}
+        applicantName="นายสมชาย ใจดี"
+        studentCode="643020001-1"
+        totalScore={90}
+        maxTotal={100}
+        submitting={false}
+        items={mockItems}
+        values={values}
+      />,
+    );
+
+    expect(screen.getByText('ยืนยันการบันทึกการแก้ไขผลการประเมิน')).toBeInTheDocument();
+    expect(screen.getByText('คะแนนเดิม:')).toBeInTheDocument();
+    expect(screen.getByText('85')).toBeInTheDocument();
+    expect(screen.getByText('90')).toBeInTheDocument();
+
+    const confirmBtn = screen.getByRole('button', { name: /ยืนยันบันทึกการแก้ไข/i });
+    fireEvent.click(confirmBtn);
+    expect(onConfirmMock).toHaveBeenCalledTimes(1);
+  });
 });

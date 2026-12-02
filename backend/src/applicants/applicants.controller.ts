@@ -159,7 +159,10 @@ export class ApplicantsController {
     }
 
     // EVALUATOR path: ใช้ service ของ Evaluator
-    return this.evaluationReadService.getApplicantDetailForEvaluator(id);
+    return this.evaluationReadService.getApplicantDetailForEvaluator(
+      id,
+      request?.user,
+    );
   }
 
   @Get('applicants/:id/travel-distance')
