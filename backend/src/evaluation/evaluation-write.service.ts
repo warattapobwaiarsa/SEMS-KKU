@@ -161,6 +161,18 @@ export class EvaluationWriteService {
     if (applicant === null || applicant.round.status === RoundStatus.DRAFT) {
       throw new AppException('NOT_FOUND', HttpStatus.NOT_FOUND);
     }
+    const assigned = await this.prismaService.roundEvaluator.findUnique({
+      where: {
+        roundId_evaluatorId: {
+          roundId: applicant.roundId,
+          evaluatorId: evaluatorUser.id,
+        },
+      },
+      select: { id: true },
+    });
+    if (assigned === null) {
+      throw new AppException('NOT_FOUND', HttpStatus.NOT_FOUND);
+    }
     const roundStatus = applicant.round.status;
     const subCriteriaList: SubCriteriaRow[] =
       applicant.round.criteria === null
@@ -343,6 +355,19 @@ export class EvaluationWriteService {
         select: { id: true, roundId: true },
       });
       if (applicant === null) {
+        throw new AppException('NOT_FOUND', HttpStatus.NOT_FOUND);
+      }
+
+      const assigned = await tx.roundEvaluator.findUnique({
+        where: {
+          roundId_evaluatorId: {
+            roundId: applicant.roundId,
+            evaluatorId: evaluatorUser.id,
+          },
+        },
+        select: { id: true },
+      });
+      if (assigned === null) {
         throw new AppException('NOT_FOUND', HttpStatus.NOT_FOUND);
       }
 
@@ -529,6 +554,19 @@ export class EvaluationWriteService {
         select: { id: true, roundId: true },
       });
       if (applicant === null) {
+        throw new AppException('NOT_FOUND', HttpStatus.NOT_FOUND);
+      }
+
+      const assigned = await tx.roundEvaluator.findUnique({
+        where: {
+          roundId_evaluatorId: {
+            roundId: applicant.roundId,
+            evaluatorId: evaluatorUser.id,
+          },
+        },
+        select: { id: true },
+      });
+      if (assigned === null) {
         throw new AppException('NOT_FOUND', HttpStatus.NOT_FOUND);
       }
 

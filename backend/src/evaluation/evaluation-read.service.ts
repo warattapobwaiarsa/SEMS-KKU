@@ -162,6 +162,24 @@ function isAccountExpired(user: User): boolean {
 export class EvaluationReadService {
   constructor(private readonly prismaService: PrismaService) {}
 
+  private async assertEvaluatorAssigned(
+    roundId: number,
+    evaluatorId: number,
+  ): Promise<void> {
+    const assigned = await this.prismaService.roundEvaluator.findUnique({
+      where: {
+        roundId_evaluatorId: {
+          roundId,
+          evaluatorId,
+        },
+      },
+      select: { id: true },
+    });
+    if (assigned === null) {
+      throw new AppException('NOT_FOUND', HttpStatus.NOT_FOUND);
+    }
+  }
+
   /**
    * GET /applicants/:id (มุมมอง Evaluator) [FR-APP-03] [BR-APP-04]
    * - ผู้สมัครต้องมีอยู่จริง และรอบต้องไม่เป็น DRAFT
@@ -229,6 +247,10 @@ export class EvaluationReadService {
     }
 
     // รอบ CLOSED -> ดูได้เฉพาะกรณี Evaluator มีผลประเมินของตัวเองอยู่แล้ว (ดูย้อนหลังแบบ Read-only)
+    if (evaluatorUser) {
+      await this.assertEvaluatorAssigned(applicant.roundId, evaluatorUser.id);
+    }
+
     if (applicant.round.status === RoundStatus.CLOSED) {
       if (!evaluatorUser) {
         throw new AppException('NOT_FOUND', HttpStatus.NOT_FOUND);
@@ -348,6 +370,7 @@ export class EvaluationReadService {
       where: { id: applicantId },
       select: {
         id: true,
+        roundId: true,
         round: {
           select: {
             status: true,
@@ -384,6 +407,7 @@ export class EvaluationReadService {
     if (applicant === null || applicant.round.status === RoundStatus.DRAFT) {
       throw new AppException('NOT_FOUND', HttpStatus.NOT_FOUND);
     }
+    await this.assertEvaluatorAssigned(applicant.roundId, evaluatorUser.id);
     const roundStatus = applicant.round.status;
 
     // 2) ผลประเมินของ "ตัวเอง" เท่านั้น: ใส่ evaluatorId ของผู้เรียกใน WHERE เลย
@@ -490,7 +514,10 @@ export class EvaluationReadService {
    * GET /scholarship-rounds/:id (มุมมอง Evaluator) [BR-EVL-01]
    * - รอบต้องมีอยู่จริงและเป็น OPEN ไม่งั้นตอบ 404 เหมือนกัน (กัน IDOR)
    */
-  async getRoundForEvaluator(roundId: number): Promise<EvaluatorRoundDetail> {
+  async getRoundForEvaluator(
+    roundId: number,
+    evaluatorId?: number,
+  ): Promise<EvaluatorRoundDetail> {
     const openRound = await this.prismaService.scholarshipRound.findUnique({
       where: { id: roundId },
       select: {
@@ -509,6 +536,9 @@ export class EvaluationReadService {
 
     if (openRound === null || openRound.status === RoundStatus.DRAFT) {
       throw new AppException('NOT_FOUND', HttpStatus.NOT_FOUND);
+    }
+    if (evaluatorId !== undefined) {
+      await this.assertEvaluatorAssigned(roundId, evaluatorId);
     }
     return openRound;
   }

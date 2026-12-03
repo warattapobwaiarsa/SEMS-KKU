@@ -58,6 +58,7 @@ import {
   type AmountOptionDraft,
 } from '@/components/rounds/amount-options-editor';
 import { QuickCreateScholarshipTypeModal } from '@/components/scholarship-types/quick-create-scholarship-type-modal';
+import { EvaluatorMultiSelect } from '@/components/rounds/evaluator-multi-select';
 
 type CriteriaMode = 'DEFAULT' | 'CUSTOM';
 
@@ -91,6 +92,7 @@ export default function CreateScholarshipRoundPage() {
   ]);
   const [totalBudget, setTotalBudget] = useState<string>('');
   const [maxRecipients, setMaxRecipients] = useState<string>('');
+  const [evaluatorIds, setEvaluatorIds] = useState<number[]>([]);
 
   // Criteria Configuration State
   const [criteriaMode, setCriteriaMode] = useState<CriteriaMode>('DEFAULT');
@@ -539,6 +541,7 @@ export default function CreateScholarshipRoundPage() {
           amount: Number(opt.amount),
           sortOrder: idx + 1,
         })),
+        evaluatorIds,
       };
 
       if (criteriaMode === 'DEFAULT') {
@@ -894,6 +897,20 @@ export default function CreateScholarshipRoundPage() {
                   setAmountOptions(next);
                   clearFieldError('amountOptions');
                 }}
+              />
+            </div>
+
+            <div id="field-evaluators" className="space-y-1.5 pt-2 border-t border-border/60">
+              <label className="text-xs font-semibold text-foreground block">
+                ผู้ประเมินประจำรอบทุน (Select Evaluators)
+              </label>
+              <p className="text-xs text-muted-foreground">
+                เฉพาะผู้ประเมินที่ถูกเลือกเท่านั้นที่จะมองเห็นและเข้าไปประเมินรอบทุนนี้ได้เมื่อเปิดรอบ
+              </p>
+              <EvaluatorMultiSelect
+                id="round-evaluators-select"
+                selectedIds={evaluatorIds}
+                onChange={setEvaluatorIds}
               />
             </div>
           </CardContent>

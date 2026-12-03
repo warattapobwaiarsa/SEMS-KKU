@@ -21,6 +21,13 @@ export interface ScholarshipRoundListItem {
   updatedAt: string;
 }
 
+export interface AssignedEvaluator {
+  id: number;
+  name: string;
+  email: string;
+  isActive: boolean;
+}
+
 export interface ScholarshipRoundDetail extends ScholarshipRoundListItem {
   scholarshipType?: {
     id: number;
@@ -47,6 +54,7 @@ export interface ScholarshipRoundDetail extends ScholarshipRoundListItem {
   totalBudget?: number;
   maxRecipients?: number | null;
   lastInvalidRowsCount: number;
+  evaluators?: AssignedEvaluator[];
 }
 
 export interface CreateRoundPayload {
@@ -59,6 +67,7 @@ export interface CreateRoundPayload {
   amountOptions: AllocationAmountOption[];
   totalBudget: number;
   maxRecipients: number;
+  evaluatorIds?: number[];
 }
 
 export interface UpdateRoundPayload {
@@ -70,6 +79,7 @@ export interface UpdateRoundPayload {
   amountOptions?: AllocationAmountOption[];
   totalBudget?: number;
   maxRecipients?: number;
+  evaluatorIds?: number[];
 }
 
 export interface OpenReadinessCheck {

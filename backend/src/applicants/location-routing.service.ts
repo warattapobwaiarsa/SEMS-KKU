@@ -261,6 +261,7 @@ export class LocationRoutingService {
   async calculateTravelDistance(
     applicantId: number,
     userRole?: string,
+    userId?: number,
   ): Promise<TravelDistanceResponse> {
     const applicant = await this.prisma.applicant.findUnique({
       where: { id: applicantId },
@@ -279,12 +280,25 @@ export class LocationRoutingService {
       throw new AppException('NOT_FOUND', HttpStatus.NOT_FOUND);
     }
 
-    // IDOR / Security check: ถ้าเป็น Evaluator อนุญาตเฉพาะรอบ OPEN
-    if (
-      userRole === 'EVALUATOR' &&
-      applicant.round.status !== RoundStatus.OPEN
-    ) {
-      throw new AppException('NOT_FOUND', HttpStatus.NOT_FOUND);
+    // IDOR / Security check: ถ้าเป็น Evaluator อนุญาตเฉพาะรอบ OPEN และต้องถูก Assign ในรอบนั้น
+    if (userRole === 'EVALUATOR') {
+      if (applicant.round.status !== RoundStatus.OPEN) {
+        throw new AppException('NOT_FOUND', HttpStatus.NOT_FOUND);
+      }
+      if (userId !== undefined) {
+        const assigned = await this.prisma.roundEvaluator.findUnique({
+          where: {
+            roundId_evaluatorId: {
+              roundId: applicant.roundId,
+              evaluatorId: userId,
+            },
+          },
+          select: { id: true },
+        });
+        if (!assigned) {
+          throw new AppException('NOT_FOUND', HttpStatus.NOT_FOUND);
+        }
+      }
     }
 
     // ตรวจสอบ Cache ก่อนคำนวณใหม่ (Cache Hit)

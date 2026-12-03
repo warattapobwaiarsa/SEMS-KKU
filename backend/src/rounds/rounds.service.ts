@@ -16,6 +16,7 @@ import {
   AllocationStatus,
   AuditAction,
   Prisma,
+  UserRole,
 } from '@prisma/client';
 import {
   SetBudgetDto,
@@ -52,6 +53,7 @@ export class RoundsService {
     status?: RoundStatus;
     includeClosed?: boolean;
     userRole?: string;
+    userId?: number;
   }) {
     const page = Number(query?.page) || 1;
     const limit = Number(query?.limit) || 20;
@@ -75,6 +77,11 @@ export class RoundsService {
       where.status = query.includeClosed
         ? { in: [RoundStatus.OPEN, RoundStatus.CLOSED] }
         : RoundStatus.OPEN;
+      if (query.userId !== undefined) {
+        where.evaluators = {
+          some: { evaluatorId: query.userId },
+        };
+      }
     } else if (query?.status) {
       where.status = query.status;
     }
@@ -198,6 +205,19 @@ export class RoundsService {
             maxRecipients: true,
           },
         },
+        evaluators: {
+          orderBy: { evaluatorId: 'asc' },
+          select: {
+            evaluator: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+                isActive: true,
+              },
+            },
+          },
+        },
       },
     });
 
@@ -250,6 +270,7 @@ export class RoundsService {
       maxRecipients: round.allocation?.maxRecipients ?? null,
       applicantCount: round._count.applicants,
       lastInvalidRowsCount: latestBatch ? latestBatch.invalidRows : 0,
+      evaluators: (round.evaluators ?? []).map((re) => re.evaluator),
       createdAt: round.createdAt,
       openedAt: round.openedAt,
       closedAt: round.closedAt,
@@ -355,6 +376,10 @@ export class RoundsService {
     );
 
     return await this.prisma.$transaction(async (tx) => {
+      const validEvaluatorIds = await this.validateEvaluatorIds(
+        tx,
+        dto.evaluatorIds,
+      );
       let criteriaId = dto.criteriaId ?? null;
 
       if (dto.scholarshipTypeId) {
@@ -455,6 +480,15 @@ export class RoundsService {
               status: AllocationStatus.EDITING,
             },
           },
+          ...(validEvaluatorIds.length > 0
+            ? {
+                evaluators: {
+                  create: validEvaluatorIds.map((evaluatorId) => ({
+                    evaluatorId,
+                  })),
+                },
+              }
+            : {}),
         },
         include: {
           scholarshipType: {
@@ -470,6 +504,19 @@ export class RoundsService {
             select: {
               totalBudget: true,
               maxRecipients: true,
+            },
+          },
+          evaluators: {
+            orderBy: { evaluatorId: 'asc' },
+            select: {
+              evaluator: {
+                select: {
+                  id: true,
+                  name: true,
+                  email: true,
+                  isActive: true,
+                },
+              },
             },
           },
         },
@@ -496,6 +543,7 @@ export class RoundsService {
         maxRecipients:
           created.allocation?.maxRecipients ?? dto.maxRecipients ?? null,
         applicantCount: 0,
+        evaluators: (created.evaluators ?? []).map((re) => re.evaluator),
         createdAt: created.createdAt,
         openedAt: created.openedAt,
         closedAt: created.closedAt,
@@ -610,6 +658,22 @@ export class RoundsService {
         });
       }
 
+      if (dto.evaluatorIds !== undefined) {
+        const validEvaluatorIds = await this.validateEvaluatorIds(
+          tx,
+          dto.evaluatorIds,
+        );
+        await tx.roundEvaluator.deleteMany({ where: { roundId: id } });
+        if (validEvaluatorIds.length > 0) {
+          await tx.roundEvaluator.createMany({
+            data: validEvaluatorIds.map((evaluatorId) => ({
+              roundId: id,
+              evaluatorId,
+            })),
+          });
+        }
+      }
+
       return tx.scholarshipRound.update({
         where: { id },
         data: {
@@ -627,6 +691,80 @@ export class RoundsService {
     });
 
     return this.findOne(updated.id);
+  }
+
+  private async validateEvaluatorIds(
+    tx: Prisma.TransactionClient,
+    evaluatorIds?: number[],
+  ): Promise<number[]> {
+    if (!evaluatorIds || evaluatorIds.length === 0) {
+      return [];
+    }
+    const uniqueIds = Array.from(new Set(evaluatorIds));
+    const validUsers = await tx.user.findMany({
+      where: {
+        id: { in: uniqueIds },
+        role: UserRole.EVALUATOR,
+        isActive: true,
+      },
+      select: { id: true },
+    });
+
+    if (validUsers.length !== uniqueIds.length) {
+      throw new BusinessException({
+        errorCode: 'INVALID_EVALUATOR_SELECTION',
+        statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+        message:
+          'พบรายชื่อผู้ประเมินที่ไม่ถูกต้อง ไม่มีอยู่ในระบบ หรือถูกปิดใช้งาน',
+      });
+    }
+    return uniqueIds;
+  }
+
+  async assignEvaluators(id: number, evaluatorIds: number[], actorId?: number) {
+    const existing = await this.prisma.scholarshipRound.findUnique({
+      where: { id },
+      include: {
+        evaluators: {
+          select: { evaluatorId: true },
+        },
+      },
+    });
+    if (!existing) {
+      throw new NotFoundException({
+        errorCode: 'NOT_FOUND',
+        message: `ไม่พบรอบทุนการศึกษารหัส ${id}`,
+      });
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      const validIds = await this.validateEvaluatorIds(tx, evaluatorIds);
+      const oldIds = existing.evaluators.map((e) => e.evaluatorId);
+
+      await tx.roundEvaluator.deleteMany({ where: { roundId: id } });
+      if (validIds.length > 0) {
+        await tx.roundEvaluator.createMany({
+          data: validIds.map((evaluatorId) => ({
+            roundId: id,
+            evaluatorId,
+          })),
+        });
+      }
+
+      await tx.auditLog.create({
+        data: {
+          actorId: actorId ?? null,
+          action: AuditAction.ROUND_EVALUATORS_UPDATE,
+          entityType: 'ScholarshipRound',
+          entityId: String(id),
+          roundId: id,
+          oldValue: { evaluatorIds: oldIds },
+          newValue: { evaluatorIds: validIds },
+        },
+      });
+    });
+
+    return this.findOne(id);
   }
 
   async linkCriteria(id: number, dto: LinkCriteriaDto) {
@@ -914,6 +1052,19 @@ export class RoundsService {
           select: {
             totalBudget: true,
             maxRecipients: true,
+          },
+        },
+        evaluators: {
+          orderBy: { evaluatorId: 'asc' },
+          select: {
+            evaluator: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+                isActive: true,
+              },
+            },
           },
         },
       },
@@ -1447,6 +1598,19 @@ export class RoundsService {
           select: {
             totalBudget: true,
             maxRecipients: true,
+          },
+        },
+        evaluators: {
+          orderBy: { evaluatorId: 'asc' },
+          select: {
+            evaluator: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+                isActive: true,
+              },
+            },
           },
         },
       },

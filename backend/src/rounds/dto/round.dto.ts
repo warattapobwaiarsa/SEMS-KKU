@@ -60,6 +60,11 @@ export class CreateScholarshipRoundDto {
   @IsInt({ message: 'กรุณาระบุจำนวนทุนการศึกษาที่ให้ได้เป็นจำนวนเต็ม' })
   @Min(1, { message: 'จำนวนทุนการศึกษาที่ให้ได้ต้องอย่างน้อย 1 ทุน' })
   maxRecipients: number;
+
+  @IsOptional()
+  @IsArray({ message: 'รายชื่อผู้ประเมินต้องเป็นรายการตัวเลข' })
+  @IsInt({ each: true, message: 'รหัสผู้ประเมินต้องเป็นจำนวนเต็ม' })
+  evaluatorIds?: number[];
 }
 
 export class UpdateScholarshipRoundDto {
@@ -98,6 +103,11 @@ export class UpdateScholarshipRoundDto {
   amountOptions?: AllocationAmountOptionDto[];
 
   @IsOptional()
+  @IsArray({ message: 'รายชื่อผู้ประเมินต้องเป็นรายการตัวเลข' })
+  @IsInt({ each: true, message: 'รหัสผู้ประเมินต้องเป็นจำนวนเต็ม' })
+  evaluatorIds?: number[];
+
+  @IsOptional()
   @IsNumber()
   @Min(0, { message: 'งบประมาณรวมต้องไม่ต่ำกว่า 0 บาท' })
   totalBudget?: number;
@@ -106,6 +116,12 @@ export class UpdateScholarshipRoundDto {
   @IsInt()
   @Min(1, { message: 'จำนวนทุนการศึกษาที่ให้ได้ต้องอย่างน้อย 1 ทุน' })
   maxRecipients?: number;
+}
+
+export class AssignRoundEvaluatorsDto {
+  @IsArray({ message: 'กรุณาระบุรายชื่อผู้ประเมิน' })
+  @IsInt({ each: true, message: 'รหัสผู้ประเมินต้องเป็นจำนวนเต็ม' })
+  evaluatorIds: number[];
 }
 
 export class LinkCriteriaDto {
