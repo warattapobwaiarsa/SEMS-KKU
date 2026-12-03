@@ -29,6 +29,14 @@ export interface EvaluatorApplicantListItem {
   canStart: boolean;
 }
 
+/** สรุปจำนวนผู้สมัครแยกตามสถานะการประเมินของตัวเอง (อิงตามเงื่อนไข search) */
+export interface EvaluatorApplicantStatusCounts {
+  all: number;
+  notStarted: number;
+  draft: number;
+  submitted: number;
+}
+
 /** ผลลัพธ์แบบแบ่งหน้า (ResponseTransformInterceptor จะยก meta ขึ้นไปไว้ใน envelope) */
 export interface PaginatedApplicantList {
   data: EvaluatorApplicantListItem[];
@@ -37,6 +45,7 @@ export interface PaginatedApplicantList {
     limit: number;
     total: number;
     totalPages: number;
+    statusCounts: EvaluatorApplicantStatusCounts;
   };
 }
 
@@ -62,56 +71,94 @@ export class EvaluationService {
       where: { id: roundId },
       select: { id: true, status: true },
     });
-    if (openRound === null || openRound.status !== RoundStatus.OPEN) {
+    if (openRound === null || openRound.status === RoundStatus.DRAFT) {
       throw new AppException('NOT_FOUND', HttpStatus.NOT_FOUND);
     }
 
-    // 2) สร้างเงื่อนไขค้นหา: รหัสนักศึกษา หรือ ชื่อ / นามสกุล (ค้นบางส่วน) [FR-EVL-01]
-    const where = this.buildSearchWhere(roundId, query.search);
+    // 2) สร้างเงื่อนไขค้นหา + กรองสถานะของตัวเอง [FR-EVL-01]
+    //    หากรอบ CLOSED แล้ว: ดูได้เฉพาะผู้สมัครที่ผู้ประเมินคนนี้เคยประเมินไว้ (Read-only)
+    const effectiveMyStatus =
+      openRound.status === RoundStatus.CLOSED
+        ? query.myStatus === 'DRAFT' || query.myStatus === 'SUBMITTED'
+          ? query.myStatus
+          : 'EVALUATED'
+        : query.myStatus;
+
+    const searchWhere = this.buildSearchWhere(roundId, query.search);
+    const filteredWhere = this.buildStatusWhere(
+      searchWhere,
+      evaluatorUser.id,
+      effectiveMyStatus,
+    );
 
     // 3) คำนวณการแบ่งหน้า
     const page = query.page;
     const limit = query.limit;
     const skip = (page - 1) * limit;
 
-    // 4) ดึงข้อมูลผู้สมัคร + จำนวนทั้งหมด พร้อมกัน (2 query ไม่ว่าจะมีกี่แถว -> ไม่มี N+1)
+    // 4) ดึงข้อมูลผู้สมัคร + จำนวนทั้งหมด + สรุปจำนวนแยกตามสถานะ พร้อมกัน (ไม่มี N+1)
     //    ใช้ select ระบุฟิลด์เอง จึงไม่โหลดตาราง contact (เลขบัตร/เบอร์/อีเมล) มาเลย
     //    [FR-APP-03] [BR-APP-04] [BR-PDP-05]
-    const [applicants, total] = await Promise.all([
-      this.prismaService.applicant.findMany({
-        where,
-        // เรียงตามรหัสนักศึกษา แล้วตาม id กันกรณีค่าเท่ากัน
-        // ทำให้ลำดับคงที่ เปลี่ยนหน้าแล้วไม่ได้แถวซ้ำ
-        orderBy: [{ studentCode: 'asc' }, { id: 'asc' }],
-        skip,
-        take: limit,
-        select: {
-          id: true,
-          roundId: true,
-          legacySeq: true,
-          studentCode: true,
-          titlePrefix: true,
-          firstName: true,
-          lastName: true,
-          faculty: true,
-          major: true,
-          studyYear: true,
-          gpa: true,
-          // นับเฉพาะผลที่ SUBMITTED (Draft ไม่นับ) และไม่ดึงคะแนน/ตัวตนผู้ประเมินอื่น [BR-SCR-01]
-          _count: {
-            select: {
-              evaluations: { where: { status: EvaluationStatus.SUBMITTED } },
+    const [applicants, total, allCount, groupedEvaluations] = await Promise.all(
+      [
+        this.prismaService.applicant.findMany({
+          where: filteredWhere,
+          // เรียงตามรหัสนักศึกษา แล้วตาม id กันกรณีค่าเท่ากัน
+          // ทำให้ลำดับคงที่ เปลี่ยนหน้าแล้วไม่ได้แถวซ้ำ
+          orderBy: [{ studentCode: 'asc' }, { id: 'asc' }],
+          skip,
+          take: limit,
+          select: {
+            id: true,
+            roundId: true,
+            legacySeq: true,
+            studentCode: true,
+            titlePrefix: true,
+            firstName: true,
+            lastName: true,
+            faculty: true,
+            major: true,
+            studyYear: true,
+            gpa: true,
+            // นับเฉพาะผลที่ SUBMITTED (Draft ไม่นับ) และไม่ดึงคะแนน/ตัวตนผู้ประเมินอื่น [BR-SCR-01]
+            _count: {
+              select: {
+                evaluations: { where: { status: EvaluationStatus.SUBMITTED } },
+              },
+            },
+            // ดึงเฉพาะผลประเมินของ "ตัวเอง" และเอาแค่สถานะ
+            evaluations: {
+              where: { evaluatorId: evaluatorUser.id },
+              select: { status: true },
             },
           },
-          // ดึงเฉพาะผลประเมินของ "ตัวเอง" และเอาแค่สถานะ
-          evaluations: {
-            where: { evaluatorId: evaluatorUser.id },
-            select: { status: true },
+        }),
+        this.prismaService.applicant.count({ where: filteredWhere }),
+        query.myStatus
+          ? this.prismaService.applicant.count({ where: searchWhere })
+          : Promise.resolve<number | null>(null),
+        this.prismaService.evaluation.groupBy({
+          by: ['status'],
+          where: {
+            evaluatorId: evaluatorUser.id,
+            applicant: searchWhere,
           },
-        },
-      }),
-      this.prismaService.applicant.count({ where }),
-    ]);
+          _count: { _all: true },
+        }),
+      ],
+    );
+
+    const resolvedAllCount = allCount ?? total;
+    const draftCount =
+      groupedEvaluations.find((g) => g.status === EvaluationStatus.DRAFT)
+        ?._count._all ?? 0;
+    const submittedCount =
+      groupedEvaluations.find((g) => g.status === EvaluationStatus.SUBMITTED)
+        ?._count._all ?? 0;
+    const notStartedCount = Math.max(
+      0,
+      resolvedAllCount - draftCount - submittedCount,
+    );
 
     // 5) บัญชีหมดอายุแต่ยังเปิดอยู่หรือไม่ [FR-EVL-03] [BR-USR-11]
     const isEvaluatorExpired = this.isAccountExpired(evaluatorUser);
@@ -126,7 +173,9 @@ export class EvaluationService {
 
       // canStart ตาม spec: false เมื่อบัญชีหมดอายุ และยังไม่มี Draft ของผู้สมัครคนนี้ [BR-USR-11]
       const hasDraft = myStatus === 'DRAFT';
-      const canStart = !(isEvaluatorExpired && !hasDraft);
+      const canStart =
+        openRound.status === RoundStatus.OPEN &&
+        !(isEvaluatorExpired && !hasDraft);
 
       return {
         id: applicant.id,
@@ -154,7 +203,50 @@ export class EvaluationService {
         limit,
         total,
         totalPages: Math.ceil(total / limit),
+        statusCounts: {
+          all: resolvedAllCount,
+          notStarted: notStartedCount,
+          draft: draftCount,
+          submitted: submittedCount,
+        },
       },
+    };
+  }
+
+  /**
+   * เพิ่มเงื่อนไขกรองตามสถานะการประเมินของตัวเอง (NOT_STARTED / DRAFT / SUBMITTED / EVALUATED)
+   */
+  private buildStatusWhere(
+    searchWhere: Prisma.ApplicantWhereInput,
+    evaluatorId: number,
+    myStatus?: MyEvaluationStatus | 'EVALUATED',
+  ): Prisma.ApplicantWhereInput {
+    if (!myStatus) {
+      return searchWhere;
+    }
+
+    if (myStatus === 'NOT_STARTED') {
+      return {
+        ...searchWhere,
+        evaluations: { none: { evaluatorId } },
+      };
+    }
+
+    if (myStatus === 'EVALUATED') {
+      return {
+        ...searchWhere,
+        evaluations: { some: { evaluatorId } },
+      };
+    }
+
+    const evaluationStatus =
+      myStatus === 'DRAFT'
+        ? EvaluationStatus.DRAFT
+        : EvaluationStatus.SUBMITTED;
+
+    return {
+      ...searchWhere,
+      evaluations: { some: { evaluatorId, status: evaluationStatus } },
     };
   }
 

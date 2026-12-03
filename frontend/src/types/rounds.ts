@@ -1,5 +1,8 @@
 import { RoundStatus, SubCriteriaOption } from './criteria';
 import { NestedCriteriaPayload } from './scholarship-type';
+import type { AllocationAmountOption } from './allocation';
+
+export type { AllocationAmountOption };
 
 export interface ScholarshipRoundListItem {
   id: number;
@@ -40,6 +43,9 @@ export interface ScholarshipRoundDetail extends ScholarshipRoundListItem {
   } | null;
   /** true = การบันทึกตัวเลือกคะแนนจะ clone เกณฑ์เฉพาะรอบนี้ */
   criteriaWillClone?: boolean;
+  amountOptions?: AllocationAmountOption[];
+  totalBudget?: number;
+  maxRecipients?: number | null;
   lastInvalidRowsCount: number;
 }
 
@@ -50,6 +56,9 @@ export interface CreateRoundPayload {
   criteriaId?: number;
   scholarshipTypeId?: number;
   criteria?: NestedCriteriaPayload;
+  amountOptions: AllocationAmountOption[];
+  totalBudget: number;
+  maxRecipients: number;
 }
 
 export interface UpdateRoundPayload {
@@ -58,6 +67,9 @@ export interface UpdateRoundPayload {
   semester?: number;
   scholarshipTypeId?: number;
   confirmCriteriaReset?: boolean;
+  amountOptions?: AllocationAmountOption[];
+  totalBudget?: number;
+  maxRecipients?: number;
 }
 
 export interface OpenReadinessCheck {
@@ -67,6 +79,26 @@ export interface OpenReadinessCheck {
   criteriaName?: string | null;
   targetScore?: number;
   lastInvalidRowsCount: number;
+}
+
+export interface RoundStatusCounts {
+  total: number;
+  draft: number;
+  open: number;
+  closed: number;
+}
+
+export interface RoundListResponse {
+  success: boolean;
+  statusCode: number;
+  data: ScholarshipRoundListItem[];
+  meta?: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+    statusCounts?: RoundStatusCounts;
+  };
 }
 
 export interface CloseStatusCheck {

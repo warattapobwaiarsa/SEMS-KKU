@@ -17,6 +17,7 @@ describe('RoundsService', () => {
       count: jest.fn(),
       findMany: jest.fn(),
       findUnique: jest.fn(),
+      groupBy: jest.fn().mockResolvedValue([]),
       create: jest.fn(),
       update: jest.fn(),
       delete: jest.fn(),
@@ -65,6 +66,10 @@ describe('RoundsService', () => {
       findMany: jest.fn().mockResolvedValue([]),
       upsert: jest.fn(),
       deleteMany: jest.fn(),
+    },
+    allocationAmountOption: {
+      deleteMany: jest.fn(),
+      createMany: jest.fn(),
     },
     user: {
       findUnique: jest.fn(),
@@ -220,11 +225,18 @@ describe('RoundsService', () => {
   });
 
   describe('create', () => {
+    const defaultAmountOptions = [{ amount: 5000 }, { amount: 10000 }];
+    const defaultTotalBudget = 100000;
+    const defaultMaxRecipients = 5;
+
     it('should throw ACADEMIC_YEAR_OUT_OF_RANGE if year is not 2550-2700 (BR-RND-01)', async () => {
       const dto = {
         name: 'ทุนทั่วไป',
         academicYear: 2549,
         semester: 1,
+        amountOptions: defaultAmountOptions,
+        totalBudget: defaultTotalBudget,
+        maxRecipients: defaultMaxRecipients,
       };
 
       try {
@@ -240,6 +252,9 @@ describe('RoundsService', () => {
         name: 'ทุนทั่วไป',
         academicYear: 2569,
         semester: 3,
+        amountOptions: defaultAmountOptions,
+        totalBudget: defaultTotalBudget,
+        maxRecipients: defaultMaxRecipients,
       };
 
       try {
@@ -248,6 +263,32 @@ describe('RoundsService', () => {
         const error = err as BusinessException;
         expect(error.errorCode).toBe('SEMESTER_OUT_OF_RANGE');
       }
+    });
+
+    it('should throw AMOUNT_OPTIONS_REQUIRED if amountOptions is empty', async () => {
+      await expect(
+        service.create({
+          name: 'ทุนทั่วไป 2569/1',
+          academicYear: 2569,
+          semester: 1,
+          amountOptions: [],
+          totalBudget: defaultTotalBudget,
+          maxRecipients: defaultMaxRecipients,
+        }),
+      ).rejects.toThrow(BusinessException);
+    });
+
+    it('should throw DUPLICATE_AMOUNT_OPTION if amountOptions contains duplicates', async () => {
+      await expect(
+        service.create({
+          name: 'ทุนทั่วไป 2569/1',
+          academicYear: 2569,
+          semester: 1,
+          amountOptions: [{ amount: 5000 }, { amount: 5000 }],
+          totalBudget: defaultTotalBudget,
+          maxRecipients: defaultMaxRecipients,
+        }),
+      ).rejects.toThrow(BusinessException);
     });
 
     it('should create round in DRAFT status', async () => {
@@ -259,6 +300,14 @@ describe('RoundsService', () => {
         status: RoundStatus.DRAFT,
         criteriaId: null,
         criteria: null,
+        amountOptions: [
+          { id: 1, amount: 5000, sortOrder: 1 },
+          { id: 2, amount: 10000, sortOrder: 2 },
+        ],
+        allocation: {
+          totalBudget: defaultTotalBudget,
+          maxRecipients: defaultMaxRecipients,
+        },
         createdAt: new Date(),
         openedAt: null,
         closedAt: null,
@@ -269,11 +318,17 @@ describe('RoundsService', () => {
         name: 'ทุนทั่วไป 2569/1',
         academicYear: 2569,
         semester: 1,
+        amountOptions: defaultAmountOptions,
+        totalBudget: defaultTotalBudget,
+        maxRecipients: defaultMaxRecipients,
       });
 
       expect(result.id).toBe(1);
       expect(result.status).toBe(RoundStatus.DRAFT);
       expect(result.applicantCount).toBe(0);
+      expect(result.amountOptions).toHaveLength(2);
+      expect(result.totalBudget).toBe(defaultTotalBudget);
+      expect(result.maxRecipients).toBe(defaultMaxRecipients);
     });
 
     it('should throw SCHOLARSHIP_TYPE_INACTIVE when creating round with inactive type', async () => {
@@ -289,6 +344,9 @@ describe('RoundsService', () => {
           academicYear: 2569,
           semester: 1,
           scholarshipTypeId: 2,
+          amountOptions: defaultAmountOptions,
+          totalBudget: defaultTotalBudget,
+          maxRecipients: defaultMaxRecipients,
         });
         fail('Should throw');
       } catch (err: unknown) {
@@ -314,6 +372,7 @@ describe('RoundsService', () => {
         criteriaId: 10,
         criteria: { id: 10, name: 'เกณฑ์ขาดแคลน' },
         scholarshipType: { id: 1, name: 'ทุนขาดแคลน' },
+        amountOptions: [],
         createdAt: new Date(),
         openedAt: null,
         closedAt: null,
@@ -325,6 +384,9 @@ describe('RoundsService', () => {
         academicYear: 2569,
         semester: 1,
         scholarshipTypeId: 1,
+        amountOptions: defaultAmountOptions,
+        totalBudget: defaultTotalBudget,
+        maxRecipients: defaultMaxRecipients,
       });
 
       expect(mockPrismaService.scholarshipRound.create).toHaveBeenCalledWith(
@@ -355,6 +417,7 @@ describe('RoundsService', () => {
         criteriaId: 77,
         criteria: { id: 77, name: 'เกณฑ์เฉพาะรอบ' },
         scholarshipType: null,
+        amountOptions: [],
         createdAt: new Date(),
         openedAt: null,
         closedAt: null,
@@ -365,6 +428,9 @@ describe('RoundsService', () => {
         name: 'ทุนทั่วไป 2569/1',
         academicYear: 2569,
         semester: 1,
+        amountOptions: defaultAmountOptions,
+        totalBudget: defaultTotalBudget,
+        maxRecipients: defaultMaxRecipients,
         criteria: {
           name: 'เกณฑ์เฉพาะรอบ',
           targetScore: 100,
@@ -1250,6 +1316,160 @@ describe('RoundsService', () => {
             { applicantId: 101, isAwarded: true, amount: 20000 }, // 20,000 > 10,000
           ],
         }),
+      ).rejects.toThrow(BusinessException);
+    });
+
+    it('should reject saveAllocations when isAwarded is true and amount is 0', async () => {
+      mockPrismaService.scholarshipRound.findUnique.mockResolvedValueOnce({
+        id: 1,
+        allocation: {
+          id: 10,
+          roundId: 1,
+          totalBudget: 50000,
+          status: 'EDITING',
+        },
+        amountOptions: [{ id: 1, amount: 5000, sortOrder: 1 }],
+      });
+
+      await expect(
+        service.saveAllocations(1, {
+          allocations: [{ applicantId: 101, isAwarded: true, amount: 0 }],
+        }),
+      ).rejects.toThrow(BusinessException);
+    });
+
+    it('should reject saveAllocations when amount is not in configured amountOptions', async () => {
+      mockPrismaService.scholarshipRound.findUnique.mockResolvedValueOnce({
+        id: 1,
+        allocation: {
+          id: 10,
+          roundId: 1,
+          totalBudget: 50000,
+          status: 'EDITING',
+        },
+        amountOptions: [
+          { id: 1, amount: 5000, sortOrder: 1 },
+          { id: 2, amount: 10000, sortOrder: 2 },
+        ],
+      });
+
+      await expect(
+        service.saveAllocations(1, {
+          allocations: [{ applicantId: 101, isAwarded: true, amount: 7500 }],
+        }),
+      ).rejects.toThrow(BusinessException);
+    });
+
+    it('should update allocation amount options regardless of round status', async () => {
+      mockPrismaService.scholarshipRound.findUnique
+        .mockResolvedValueOnce({
+          id: 1,
+          status: RoundStatus.CLOSED,
+          amountOptions: [{ id: 1, amount: 5000, sortOrder: 1 }],
+        })
+        .mockResolvedValueOnce({
+          id: 1,
+          name: 'รอบ 1',
+          status: RoundStatus.CLOSED,
+          applicants: [],
+          allocation: {
+            id: 10,
+            roundId: 1,
+            totalBudget: 50000,
+            status: 'EDITING',
+            statusChangedAt: null,
+            allocations: [],
+          },
+          amountOptions: [
+            { id: 2, amount: 5000, sortOrder: 1 },
+            { id: 3, amount: 15000, sortOrder: 2 },
+          ],
+        });
+
+      const res = await service.updateAllocationAmountOptions(1, {
+        options: [{ amount: 5000 }, { amount: 15000 }],
+      });
+
+      expect(
+        mockPrismaService.allocationAmountOption.deleteMany,
+      ).toHaveBeenCalledWith({
+        where: { roundId: 1 },
+      });
+      expect(
+        mockPrismaService.allocationAmountOption.createMany,
+      ).toHaveBeenCalled();
+      expect(res.data.amountOptions).toHaveLength(2);
+    });
+
+    it('should reject saveAllocations when total awarded recipients exceed maxRecipients', async () => {
+      mockPrismaService.scholarshipRound.findUnique.mockResolvedValueOnce({
+        id: 1,
+        allocation: {
+          id: 10,
+          roundId: 1,
+          totalBudget: 100000,
+          maxRecipients: 2,
+          status: 'EDITING',
+        },
+        amountOptions: [{ id: 1, amount: 5000, sortOrder: 1 }],
+      });
+      mockPrismaService.applicant.findMany.mockResolvedValueOnce([
+        { id: 102 },
+        { id: 103 },
+      ]);
+      // 1 person already awarded in DB + 2 in payload = 3 > maxRecipients (2)
+      mockPrismaService.allocation.findMany.mockResolvedValueOnce([
+        { applicantId: 101, isAwarded: true, amount: 5000 },
+      ]);
+
+      await expect(
+        service.saveAllocations(1, {
+          allocations: [
+            { applicantId: 102, isAwarded: true, amount: 5000 },
+            { applicantId: 103, isAwarded: true, amount: 5000 },
+          ],
+        }),
+      ).rejects.toThrow(BusinessException);
+    });
+
+    it('should reject updateRoundQuota when new totalBudget is below already allocated amount', async () => {
+      mockPrismaService.scholarshipRound.findUnique.mockResolvedValueOnce({
+        id: 1,
+        allocation: {
+          id: 10,
+          roundId: 1,
+          totalBudget: 50000,
+          maxRecipients: 5,
+          status: 'EDITING',
+          allocations: [{ applicantId: 101, isAwarded: true, amount: 15000 }],
+        },
+        amountOptions: [],
+      });
+
+      await expect(
+        service.updateRoundQuota(1, { totalBudget: 10000 }),
+      ).rejects.toThrow(BusinessException);
+    });
+
+    it('should reject updateRoundQuota when new maxRecipients is below already awarded count', async () => {
+      mockPrismaService.scholarshipRound.findUnique.mockResolvedValueOnce({
+        id: 1,
+        allocation: {
+          id: 10,
+          roundId: 1,
+          totalBudget: 50000,
+          maxRecipients: 5,
+          status: 'EDITING',
+          allocations: [
+            { applicantId: 101, isAwarded: true, amount: 5000 },
+            { applicantId: 102, isAwarded: true, amount: 5000 },
+          ],
+        },
+        amountOptions: [],
+      });
+
+      await expect(
+        service.updateRoundQuota(1, { maxRecipients: 1 }),
       ).rejects.toThrow(BusinessException);
     });
   });

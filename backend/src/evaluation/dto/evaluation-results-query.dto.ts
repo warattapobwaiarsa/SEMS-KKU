@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 
 export class EvaluationResultsQueryDto {
   @IsOptional()
@@ -22,4 +22,8 @@ export class EvaluationResultsQueryDto {
   @IsOptional()
   @IsString()
   faculty?: string;
+
+  @IsOptional()
+  @IsIn(['COMPLETED', 'PENDING'])
+  status?: 'COMPLETED' | 'PENDING';
 }

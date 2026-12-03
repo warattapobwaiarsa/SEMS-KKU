@@ -83,6 +83,7 @@ export default function RoundEvaluationResultsDetailPage() {
           page,
           limit,
           search: debouncedSearch.trim() || undefined,
+          status: statusFilter === 'ALL' ? undefined : statusFilter,
         }),
       ]);
 
@@ -107,7 +108,7 @@ export default function RoundEvaluationResultsDetailPage() {
       setLoading(false);
       setLoadingRound(false);
     }
-  }, [roundId, page, debouncedSearch]);
+  }, [roundId, page, debouncedSearch, statusFilter]);
 
   useEffect(() => {
     void loadData();
@@ -124,17 +125,8 @@ export default function RoundEvaluationResultsDetailPage() {
     setModalOpen(true);
   };
 
-  // Filter items by status tab (ALL / COMPLETED / PENDING)
-  const displayItems = useMemo(() => {
-    if (!resultsData?.items) return [];
-    if (statusFilter === 'COMPLETED') {
-      return resultsData.items.filter((item) => item.submittedCount > 0);
-    }
-    if (statusFilter === 'PENDING') {
-      return resultsData.items.filter((item) => item.submittedCount === 0);
-    }
-    return resultsData.items;
-  }, [resultsData, statusFilter]);
+  // ใช้ข้อมูลที่กรองและแบ่งหน้ามาจากเซิร์ฟเวอร์โดยตรง (รักษา rank จริงทั้งรอบ)
+  const displayItems = resultsData?.items ?? [];
 
   if (!roundId || isNaN(roundId)) {
     return (
@@ -149,7 +141,7 @@ export default function RoundEvaluationResultsDetailPage() {
     );
   }
 
-  const roundName = round?.name || resultsData?.round?.name || `รอบทุน #${roundId}`;
+  const roundName = round?.name || resultsData?.round?.name || 'รอบทุนการศึกษา';
   const academicYear = round?.academicYear || resultsData?.round?.academicYear;
   const semester = round?.semester || resultsData?.round?.semester;
   const status = round?.status || resultsData?.round?.status || 'OPEN';

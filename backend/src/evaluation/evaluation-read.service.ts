@@ -507,7 +507,7 @@ export class EvaluationReadService {
       },
     });
 
-    if (openRound === null || openRound.status !== RoundStatus.OPEN) {
+    if (openRound === null || openRound.status === RoundStatus.DRAFT) {
       throw new AppException('NOT_FOUND', HttpStatus.NOT_FOUND);
     }
     return openRound;

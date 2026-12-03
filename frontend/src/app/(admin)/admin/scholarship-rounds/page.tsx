@@ -73,16 +73,16 @@ export default function ScholarshipRoundsPage() {
       setRounds(res.data);
       if (res.meta) {
         setMeta(res.meta);
-      }
-
-      // Update counts when no filter is applied
-      if (!statusFilter && !debouncedSearch.trim()) {
-        setStatusCounts({
-          total: res.meta?.total ?? res.data.length,
-          draft: res.data.filter((r) => r.status === 'DRAFT').length,
-          open: res.data.filter((r) => r.status === 'OPEN').length,
-          closed: res.data.filter((r) => r.status === 'CLOSED').length,
-        });
+        if (res.meta.statusCounts) {
+          setStatusCounts(res.meta.statusCounts);
+        } else if (!statusFilter && !debouncedSearch.trim()) {
+          setStatusCounts({
+            total: res.meta.total ?? res.data.length,
+            draft: res.data.filter((r) => r.status === 'DRAFT').length,
+            open: res.data.filter((r) => r.status === 'OPEN').length,
+            closed: res.data.filter((r) => r.status === 'CLOSED').length,
+          });
+        }
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการโหลดรอบทุน';

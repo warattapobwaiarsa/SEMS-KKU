@@ -984,16 +984,25 @@ describe('EvaluationReadService', () => {
       updatedAt: new Date('2026-10-01T00:00:00.000Z'),
     };
 
-    it.each([RoundStatus.DRAFT, RoundStatus.CLOSED])(
-      'ตอบ 404 NOT_FOUND เมื่อรอบเป็น %s',
-      async (status) => {
-        roundFindUniqueMock.mockResolvedValue({ ...roundRow, status });
+    it('ตอบ 404 NOT_FOUND เมื่อรอบเป็น DRAFT', async () => {
+      roundFindUniqueMock.mockResolvedValue({
+        ...roundRow,
+        status: RoundStatus.DRAFT,
+      });
 
-        const error = await catchError(() => service.getRoundForEvaluator(2));
+      const error = await catchError(() => service.getRoundForEvaluator(2));
 
-        expectNotFound(error);
-      },
-    );
+      expectNotFound(error);
+    });
+
+    it('คืนรายละเอียดรอบ CLOSED ได้เพื่อให้ผู้ประเมินดูผลประเมินย้อนหลังแบบ Read-only', async () => {
+      const closedRow = { ...roundRow, status: RoundStatus.CLOSED };
+      roundFindUniqueMock.mockResolvedValue(closedRow);
+
+      const res = await service.getRoundForEvaluator(2);
+
+      expect(res.status).toBe(RoundStatus.CLOSED);
+    });
 
     it('ตอบ 404 NOT_FOUND แบบเดียวกันเมื่อไม่พบรอบ', async () => {
       roundFindUniqueMock.mockResolvedValue(null);

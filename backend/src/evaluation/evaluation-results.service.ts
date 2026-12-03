@@ -235,6 +235,12 @@ export class EvaluationResultsService {
       );
     }
 
+    if (query.status === 'COMPLETED') {
+      filteredList = filteredList.filter((item) => item.submittedCount > 0);
+    } else if (query.status === 'PENDING') {
+      filteredList = filteredList.filter((item) => item.submittedCount === 0);
+    }
+
     // 6) แบ่งหน้า (Pagination)
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;

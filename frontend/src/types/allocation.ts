@@ -5,6 +5,12 @@
 
 export type AllocationStatus = 'EDITING' | 'FINALIZED';
 
+export interface AllocationAmountOption {
+  id?: number;
+  amount: number;
+  sortOrder?: number;
+}
+
 export interface AllocationApplicantItem {
   id: number;
   applicantId: number;
@@ -19,6 +25,7 @@ export interface AllocationApplicantItem {
   finalScore: number;
   rank: number;
   isAwarded: boolean;
+  isDecided?: boolean;
   amount: number;
   /** เลขบัตรประชาชนแบบปิดบังบางส่วน เช่น 1-1002-xxxxx-xx-x [PDPA] */
   maskedCitizenId: string;
@@ -33,11 +40,13 @@ export interface AllocationSummaryData {
   roundName: string;
   roundStatus: 'DRAFT' | 'OPEN' | 'CLOSED';
   totalBudget: number;
+  maxRecipients: number | null;
   allocatedAmount: number;
   remainingBudget: number;
   recipientsCount: number;
   status: AllocationStatus;
   statusChangedAt: string | null;
+  amountOptions: AllocationAmountOption[];
   allocations: AllocationApplicantItem[];
 }
 

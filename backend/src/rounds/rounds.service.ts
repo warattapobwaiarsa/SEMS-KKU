@@ -17,7 +17,13 @@ import {
   AuditAction,
   Prisma,
 } from '@prisma/client';
-import { SetBudgetDto, SaveAllocationsDto } from './dto/allocation.dto';
+import {
+  SetBudgetDto,
+  SaveAllocationsDto,
+  AllocationAmountOptionDto,
+  UpdateAllocationOptionsDto,
+  UpdateRoundQuotaDto,
+} from './dto/allocation.dto';
 import { validateSubCriteriaOptions } from '../criteria/sub-criteria-options.util';
 
 interface OpenReadinessRound {
@@ -44,31 +50,36 @@ export class RoundsService {
     academicYear?: number;
     semester?: number;
     status?: RoundStatus;
+    includeClosed?: boolean;
     userRole?: string;
   }) {
     const page = Number(query?.page) || 1;
     const limit = Number(query?.limit) || 20;
     const skip = (page - 1) * limit;
 
-    const where: Prisma.ScholarshipRoundWhereInput = {};
+    const baseWhere: Prisma.ScholarshipRoundWhereInput = {};
+
+    if (query?.academicYear) {
+      baseWhere.academicYear = Number(query.academicYear);
+    }
+    if (query?.semester) {
+      baseWhere.semester = Number(query.semester);
+    }
+    if (query?.search) {
+      baseWhere.name = { contains: query.search, mode: 'insensitive' };
+    }
+
+    const where: Prisma.ScholarshipRoundWhereInput = { ...baseWhere };
 
     if (query?.userRole === 'EVALUATOR') {
-      where.status = RoundStatus.OPEN;
+      where.status = query.includeClosed
+        ? { in: [RoundStatus.OPEN, RoundStatus.CLOSED] }
+        : RoundStatus.OPEN;
     } else if (query?.status) {
       where.status = query.status;
     }
 
-    if (query?.academicYear) {
-      where.academicYear = Number(query.academicYear);
-    }
-    if (query?.semester) {
-      where.semester = Number(query.semester);
-    }
-    if (query?.search) {
-      where.name = { contains: query.search, mode: 'insensitive' };
-    }
-
-    const [total, items] = await Promise.all([
+    const [total, items, groupedByStatus] = await Promise.all([
       this.prisma.scholarshipRound.count({ where }),
       this.prisma.scholarshipRound.findMany({
         where,
@@ -95,7 +106,22 @@ export class RoundsService {
           },
         },
       }),
+      this.prisma.scholarshipRound.groupBy({
+        by: ['status'],
+        where: query?.userRole === 'EVALUATOR' ? where : baseWhere,
+        _count: { _all: true },
+      }),
     ]);
+
+    const draftCount =
+      groupedByStatus.find((g) => g.status === RoundStatus.DRAFT)?._count
+        ._all ?? 0;
+    const openCount =
+      groupedByStatus.find((g) => g.status === RoundStatus.OPEN)?._count._all ??
+      0;
+    const closedCount =
+      groupedByStatus.find((g) => g.status === RoundStatus.CLOSED)?._count
+        ._all ?? 0;
 
     const formatted = items.map((r) => ({
       id: r.id,
@@ -121,6 +147,12 @@ export class RoundsService {
         limit,
         total,
         totalPages: Math.ceil(total / limit) || 1,
+        statusCounts: {
+          total: draftCount + openCount + closedCount,
+          draft: draftCount,
+          open: openCount,
+          closed: closedCount,
+        },
       },
     };
   }
@@ -156,6 +188,15 @@ export class RoundsService {
         importBatches: {
           orderBy: { importedAt: 'desc' },
           take: 1,
+        },
+        amountOptions: {
+          orderBy: { sortOrder: 'asc' },
+        },
+        allocation: {
+          select: {
+            totalBudget: true,
+            maxRecipients: true,
+          },
         },
       },
     });
@@ -200,6 +241,13 @@ export class RoundsService {
       criteriaId: round.criteriaId,
       criteria: criteriaResponse,
       criteriaWillClone,
+      amountOptions: (round.amountOptions ?? []).map((opt) => ({
+        id: opt.id,
+        amount: Number(opt.amount),
+        sortOrder: opt.sortOrder,
+      })),
+      totalBudget: round.allocation ? Number(round.allocation.totalBudget) : 0,
+      maxRecipients: round.allocation?.maxRecipients ?? null,
       applicantCount: round._count.applicants,
       lastInvalidRowsCount: latestBatch ? latestBatch.invalidRows : 0,
       createdAt: round.createdAt,
@@ -207,6 +255,47 @@ export class RoundsService {
       closedAt: round.closedAt,
       updatedAt: round.updatedAt,
     };
+  }
+
+  private normalizeAndValidateAmountOptions(
+    options: AllocationAmountOptionDto[] | undefined,
+  ): Array<{ amount: number; sortOrder: number }> {
+    if (!options || options.length === 0) {
+      throw new BusinessException({
+        errorCode: 'AMOUNT_OPTIONS_REQUIRED',
+        statusCode: HttpStatus.BAD_REQUEST,
+        message: 'กรุณากำหนดตัวเลือกจำนวนเงินทุนอย่างน้อย 1 รายการ',
+      });
+    }
+
+    const seen = new Set<number>();
+    const normalized: Array<{ amount: number; sortOrder: number }> = [];
+
+    for (let i = 0; i < options.length; i++) {
+      const rawAmount = Number(options[i].amount);
+      if (!Number.isFinite(rawAmount) || rawAmount <= 0) {
+        throw new BusinessException({
+          errorCode: 'INVALID_AMOUNT_OPTION',
+          statusCode: HttpStatus.BAD_REQUEST,
+          message: 'จำนวนเงินทุนในตัวเลือกต้องมากกว่า 0 บาท',
+        });
+      }
+      const rounded = Number(rawAmount.toFixed(2));
+      if (seen.has(rounded)) {
+        throw new BusinessException({
+          errorCode: 'DUPLICATE_AMOUNT_OPTION',
+          statusCode: HttpStatus.BAD_REQUEST,
+          message: `จำนวนเงิน ${rounded.toLocaleString()} บาท ซ้ำกันในรอบทุนเดียวกัน`,
+        });
+      }
+      seen.add(rounded);
+      normalized.push({
+        amount: rounded,
+        sortOrder: options[i].sortOrder ?? i + 1,
+      });
+    }
+
+    return normalized;
   }
 
   async create(dto: CreateScholarshipRoundDto) {
@@ -260,6 +349,10 @@ export class RoundsService {
         });
       }
     }
+
+    const normalizedAmountOptions = this.normalizeAndValidateAmountOptions(
+      dto.amountOptions,
+    );
 
     return await this.prisma.$transaction(async (tx) => {
       let criteriaId = dto.criteriaId ?? null;
@@ -349,6 +442,19 @@ export class RoundsService {
           status: RoundStatus.DRAFT,
           scholarshipTypeId: dto.scholarshipTypeId ?? null,
           criteriaId,
+          amountOptions: {
+            create: normalizedAmountOptions.map((opt) => ({
+              amount: new Prisma.Decimal(opt.amount),
+              sortOrder: opt.sortOrder,
+            })),
+          },
+          allocation: {
+            create: {
+              totalBudget: new Prisma.Decimal(dto.totalBudget ?? 0),
+              maxRecipients: dto.maxRecipients ?? null,
+              status: AllocationStatus.EDITING,
+            },
+          },
         },
         include: {
           scholarshipType: {
@@ -356,6 +462,15 @@ export class RoundsService {
           },
           criteria: {
             select: { id: true, name: true },
+          },
+          amountOptions: {
+            orderBy: { sortOrder: 'asc' },
+          },
+          allocation: {
+            select: {
+              totalBudget: true,
+              maxRecipients: true,
+            },
           },
         },
       });
@@ -370,6 +485,16 @@ export class RoundsService {
         status: created.status,
         criteriaId: created.criteriaId,
         criteriaName: created.criteria?.name ?? null,
+        amountOptions: (created.amountOptions ?? []).map((opt) => ({
+          id: opt.id,
+          amount: Number(opt.amount),
+          sortOrder: opt.sortOrder,
+        })),
+        totalBudget: created.allocation
+          ? Number(created.allocation.totalBudget)
+          : Number(dto.totalBudget ?? 0),
+        maxRecipients:
+          created.allocation?.maxRecipients ?? dto.maxRecipients ?? null,
         applicantCount: 0,
         createdAt: created.createdAt,
         openedAt: created.openedAt,
@@ -466,19 +591,39 @@ export class RoundsService {
       }
     }
 
-    const updated = await this.prisma.scholarshipRound.update({
-      where: { id },
-      data: {
-        ...(dto.name ? { name: dto.name.trim() } : {}),
-        ...(dto.academicYear ? { academicYear: dto.academicYear } : {}),
-        ...(dto.semester ? { semester: dto.semester } : {}),
-        ...(dto.scholarshipTypeId !== undefined
-          ? { scholarshipTypeId: dto.scholarshipTypeId }
-          : {}),
-        ...(criteriaIdToUpdate !== undefined
-          ? { criteriaId: criteriaIdToUpdate }
-          : {}),
-      },
+    const normalizedAmountOptions =
+      dto.amountOptions !== undefined
+        ? this.normalizeAndValidateAmountOptions(dto.amountOptions)
+        : undefined;
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      if (normalizedAmountOptions) {
+        await tx.allocationAmountOption.deleteMany({
+          where: { roundId: id },
+        });
+        await tx.allocationAmountOption.createMany({
+          data: normalizedAmountOptions.map((opt) => ({
+            roundId: id,
+            amount: new Prisma.Decimal(opt.amount),
+            sortOrder: opt.sortOrder,
+          })),
+        });
+      }
+
+      return tx.scholarshipRound.update({
+        where: { id },
+        data: {
+          ...(dto.name ? { name: dto.name.trim() } : {}),
+          ...(dto.academicYear ? { academicYear: dto.academicYear } : {}),
+          ...(dto.semester ? { semester: dto.semester } : {}),
+          ...(dto.scholarshipTypeId !== undefined
+            ? { scholarshipTypeId: dto.scholarshipTypeId }
+            : {}),
+          ...(criteriaIdToUpdate !== undefined
+            ? { criteriaId: criteriaIdToUpdate }
+            : {}),
+        },
+      });
     });
 
     return this.findOne(updated.id);
@@ -761,6 +906,15 @@ export class RoundsService {
         importBatches: {
           orderBy: { importedAt: 'desc' },
           take: 1,
+        },
+        amountOptions: {
+          orderBy: { sortOrder: 'asc' },
+        },
+        allocation: {
+          select: {
+            totalBudget: true,
+            maxRecipients: true,
+          },
         },
       },
     });
@@ -1145,6 +1299,9 @@ export class RoundsService {
             allocations: true,
           },
         },
+        amountOptions: {
+          orderBy: { sortOrder: 'asc' },
+        },
       },
     });
 
@@ -1218,6 +1375,7 @@ export class RoundsService {
     const applicantItems = applicantsWithScore.map((item, index) => {
       const app = item.applicant;
       const alloc = existingAllocationsMap.get(app.id);
+      const isDecided = alloc !== undefined;
       const isAwarded = alloc?.isAwarded ?? false;
       const amount = alloc?.amount ?? 0;
 
@@ -1240,6 +1398,7 @@ export class RoundsService {
         finalScore: item.finalScore,
         rank: index + 1,
         isAwarded,
+        isDecided,
         amount,
         maskedCitizenId: app.contact?.citizenIdMasked ?? '1-xxxx-xxxxx-xx-x',
         phone: app.contact?.phone ?? '',
@@ -1257,28 +1416,124 @@ export class RoundsService {
         roundName: round.name,
         roundStatus: round.status,
         totalBudget,
+        maxRecipients: summary.maxRecipients ?? null,
         allocatedAmount,
         remainingBudget,
         recipientsCount,
         status: summary.status,
         statusChangedAt: summary.statusChangedAt?.toISOString() ?? null,
+        amountOptions: (round.amountOptions ?? []).map((opt) => ({
+          id: opt.id,
+          amount: Number(opt.amount),
+          sortOrder: opt.sortOrder,
+        })),
         allocations: applicantItems,
       },
     };
   }
 
+  async updateAllocationAmountOptions(
+    roundId: number,
+    dto: UpdateAllocationOptionsDto,
+    actorId?: number,
+  ) {
+    const round = await this.prisma.scholarshipRound.findUnique({
+      where: { id: roundId },
+      include: {
+        amountOptions: {
+          orderBy: { sortOrder: 'asc' },
+        },
+        allocation: {
+          select: {
+            totalBudget: true,
+            maxRecipients: true,
+          },
+        },
+      },
+    });
+
+    if (!round) {
+      throw new NotFoundException({
+        errorCode: 'NOT_FOUND',
+        message: `ไม่พบรอบทุนการศึกษารหัส ${roundId}`,
+      });
+    }
+
+    const normalized = this.normalizeAndValidateAmountOptions(dto.options);
+    const oldAmounts = (round.amountOptions ?? []).map((o) => Number(o.amount));
+    const newAmounts = normalized.map((o) => o.amount);
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.allocationAmountOption.deleteMany({
+        where: { roundId },
+      });
+      await tx.allocationAmountOption.createMany({
+        data: normalized.map((opt) => ({
+          roundId,
+          amount: new Prisma.Decimal(opt.amount),
+          sortOrder: opt.sortOrder,
+        })),
+      });
+
+      await tx.auditLog.create({
+        data: {
+          actorId: actorId ?? null,
+          action: AuditAction.ALLOCATION_OPTIONS_UPDATE,
+          entityType: 'ScholarshipRound',
+          entityId: String(roundId),
+          roundId,
+          oldValue: { amountOptions: oldAmounts },
+          newValue: { amountOptions: newAmounts },
+        },
+      });
+    });
+
+    return this.getAllocationSummary(roundId);
+  }
+
   async setRoundBudget(roundId: number, dto: SetBudgetDto, actorId?: number) {
-    if (dto.totalBudget < 0) {
+    return this.updateRoundQuota(
+      roundId,
+      {
+        totalBudget: dto.totalBudget,
+        ...(dto.maxRecipients !== undefined
+          ? { maxRecipients: dto.maxRecipients }
+          : {}),
+      },
+      actorId,
+    );
+  }
+
+  async updateRoundQuota(
+    roundId: number,
+    dto: UpdateRoundQuotaDto,
+    actorId?: number,
+  ) {
+    if (dto.totalBudget !== undefined && dto.totalBudget < 0) {
       throw new BusinessException({
         errorCode: 'INVALID_BUDGET',
         statusCode: HttpStatus.BAD_REQUEST,
         message: 'งบประมาณต้องไม่ต่ำกว่า 0',
       });
     }
+    if (dto.maxRecipients !== undefined && dto.maxRecipients < 1) {
+      throw new BusinessException({
+        errorCode: 'INVALID_MAX_RECIPIENTS',
+        statusCode: HttpStatus.BAD_REQUEST,
+        message: 'จำนวนทุนที่ให้ได้ต้องอย่างน้อย 1 ทุน',
+      });
+    }
 
     const round = await this.prisma.scholarshipRound.findUnique({
       where: { id: roundId },
-      include: { allocation: true },
+      include: {
+        allocation: {
+          include: {
+            allocations: true,
+          },
+        },
+        amountOptions: true,
+      },
     });
 
     if (!round) {
@@ -1296,21 +1551,59 @@ export class RoundsService {
       });
     }
 
+    const existingAllocRows = round.allocation?.allocations ?? [];
+    let dbAllocatedAmount = 0;
+    let dbAwardedCount = 0;
+    for (const row of existingAllocRows) {
+      if (row.isAwarded) {
+        dbAllocatedAmount += Number(row.amount);
+        dbAwardedCount++;
+      }
+    }
+
+    if (dto.totalBudget !== undefined && dto.totalBudget < dbAllocatedAmount) {
+      throw new BusinessException({
+        errorCode: 'BUDGET_BELOW_ALLOCATED',
+        statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+        message: `งบประมาณรวม (${dto.totalBudget.toLocaleString()} บาท) ต้องไม่น้อยกว่ายอดเงินที่จัดสรรไปแล้ว (${dbAllocatedAmount.toLocaleString()} บาท)`,
+      });
+    }
+
+    if (dto.maxRecipients !== undefined && dto.maxRecipients < dbAwardedCount) {
+      throw new BusinessException({
+        errorCode: 'MAX_RECIPIENTS_BELOW_ALLOCATED',
+        statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+        message: `จำนวนทุนสูงสุด (${dto.maxRecipients} ทุน) ต้องไม่น้อยกว่าจำนวนผู้ที่ได้รับทุนไปแล้ว (${dbAwardedCount} คน)`,
+      });
+    }
+
     const isNew = !round.allocation;
     const oldBudget = round.allocation
       ? Number(round.allocation.totalBudget)
       : 0;
+    const oldMaxRecipients = round.allocation?.maxRecipients ?? null;
+
+    const nextBudget =
+      dto.totalBudget !== undefined ? dto.totalBudget : oldBudget;
+    const nextMaxRecipients =
+      dto.maxRecipients !== undefined ? dto.maxRecipients : oldMaxRecipients;
 
     await this.prisma.allocationSummary.upsert({
       where: { roundId },
       create: {
         roundId,
-        totalBudget: new Prisma.Decimal(dto.totalBudget),
+        totalBudget: new Prisma.Decimal(nextBudget),
+        maxRecipients: nextMaxRecipients,
         status: AllocationStatus.EDITING,
         statusChangedById: actorId ?? null,
       },
       update: {
-        totalBudget: new Prisma.Decimal(dto.totalBudget),
+        ...(dto.totalBudget !== undefined
+          ? { totalBudget: new Prisma.Decimal(dto.totalBudget) }
+          : {}),
+        ...(dto.maxRecipients !== undefined
+          ? { maxRecipients: dto.maxRecipients }
+          : {}),
         statusChangedById: actorId ?? null,
       },
     });
@@ -1322,8 +1615,8 @@ export class RoundsService {
         entityType: 'AllocationSummary',
         entityId: String(roundId),
         roundId,
-        oldValue: { totalBudget: oldBudget },
-        newValue: { totalBudget: dto.totalBudget },
+        oldValue: { totalBudget: oldBudget, maxRecipients: oldMaxRecipients },
+        newValue: { totalBudget: nextBudget, maxRecipients: nextMaxRecipients },
       },
     });
 
@@ -1337,7 +1630,10 @@ export class RoundsService {
   ) {
     const round = await this.prisma.scholarshipRound.findUnique({
       where: { id: roundId },
-      include: { allocation: true },
+      include: {
+        allocation: true,
+        amountOptions: true,
+      },
     });
 
     if (!round) {
@@ -1367,6 +1663,12 @@ export class RoundsService {
     }
 
     // Validate amounts
+    const allowedAmounts = new Set(
+      (round.amountOptions ?? []).map((opt) =>
+        Number(Number(opt.amount).toFixed(2)),
+      ),
+    );
+
     for (const item of dto.allocations) {
       if (item.amount < 0) {
         throw new BusinessException({
@@ -1374,6 +1676,25 @@ export class RoundsService {
           statusCode: HttpStatus.BAD_REQUEST,
           message: 'จำนวนเงินจัดสรรต้องไม่ติดลบ',
         });
+      }
+      if (item.isAwarded) {
+        if (item.amount <= 0) {
+          throw new BusinessException({
+            errorCode: 'AMOUNT_REQUIRED',
+            statusCode: HttpStatus.BAD_REQUEST,
+            message: 'กรุณาเลือกจำนวนเงินสำหรับผู้สมัครที่ได้รับทุน',
+          });
+        }
+        if (
+          allowedAmounts.size > 0 &&
+          !allowedAmounts.has(Number(Number(item.amount).toFixed(2)))
+        ) {
+          throw new BusinessException({
+            errorCode: 'INVALID_ALLOCATION_AMOUNT',
+            statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+            message: `จำนวนเงิน ${item.amount.toLocaleString()} บาท ไม่อยู่ในตัวเลือกที่กำหนดไว้สำหรับรอบทุนนี้`,
+          });
+        }
       }
     }
 
@@ -1414,14 +1735,28 @@ export class RoundsService {
     for (const item of dto.allocations) {
       amountMap.set(item.applicantId, {
         isAwarded: item.isAwarded,
-        amount: item.amount,
+        amount: item.isAwarded ? item.amount : 0,
       });
     }
     let totalAllocated = 0;
+    let totalAwardedCount = 0;
     for (const val of amountMap.values()) {
       if (val.isAwarded) {
         totalAllocated += val.amount;
+        totalAwardedCount++;
       }
+    }
+
+    if (
+      summary.maxRecipients !== null &&
+      summary.maxRecipients !== undefined &&
+      totalAwardedCount > summary.maxRecipients
+    ) {
+      throw new BusinessException({
+        errorCode: 'MAX_RECIPIENTS_EXCEEDED',
+        statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+        message: `จำนวนผู้ได้รับทุน (${totalAwardedCount} คน) เกินจำนวนทุนที่กำหนดไว้ (${summary.maxRecipients} ทุน)`,
+      });
     }
 
     if (currentTotalBudget > 0 && totalAllocated > currentTotalBudget) {
@@ -1434,17 +1769,18 @@ export class RoundsService {
 
     await this.prisma.$transaction(async (tx) => {
       for (const item of dto.allocations) {
+        const cleanAmount = item.isAwarded ? item.amount : 0;
         await tx.allocation.upsert({
           where: { applicantId: item.applicantId },
           create: {
             summaryId: summary.id,
             applicantId: item.applicantId,
             isAwarded: item.isAwarded,
-            amount: new Prisma.Decimal(item.amount),
+            amount: new Prisma.Decimal(cleanAmount),
           },
           update: {
             isAwarded: item.isAwarded,
-            amount: new Prisma.Decimal(item.amount),
+            amount: new Prisma.Decimal(cleanAmount),
           },
         });
       }
@@ -1471,12 +1807,44 @@ export class RoundsService {
   async finalizeAllocation(roundId: number, actorId?: number) {
     const summary = await this.prisma.allocationSummary.findUnique({
       where: { roundId },
+      include: { allocations: true },
     });
 
     if (!summary) {
       throw new NotFoundException({
         errorCode: 'NOT_FOUND',
         message: 'ไม่พบข้อมูลการจัดสรรของรอบทุนนี้',
+      });
+    }
+
+    const existingRows = summary.allocations ?? [];
+    let totalAllocated = 0;
+    let totalAwardedCount = 0;
+    for (const row of existingRows) {
+      if (row.isAwarded) {
+        totalAllocated += Number(row.amount);
+        totalAwardedCount++;
+      }
+    }
+
+    const totalBudget = Number(summary.totalBudget);
+    if (totalBudget > 0 && totalAllocated > totalBudget) {
+      throw new BusinessException({
+        errorCode: 'BUDGET_EXCEEDED',
+        statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+        message: `ยอดเงินที่จัดสรร (${totalAllocated.toLocaleString()} บาท) เกินเพดานงบประมาณ (${totalBudget.toLocaleString()} บาท)`,
+      });
+    }
+
+    if (
+      summary.maxRecipients !== null &&
+      summary.maxRecipients !== undefined &&
+      totalAwardedCount > summary.maxRecipients
+    ) {
+      throw new BusinessException({
+        errorCode: 'MAX_RECIPIENTS_EXCEEDED',
+        statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+        message: `จำนวนผู้ได้รับทุน (${totalAwardedCount} คน) เกินจำนวนทุนที่กำหนดไว้ (${summary.maxRecipients} ทุน)`,
       });
     }
 

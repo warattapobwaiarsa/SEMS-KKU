@@ -1,4 +1,4 @@
-import { IsOptional, IsString, IsInt, Min, Max } from 'class-validator';
+import { IsIn, IsOptional, IsString, IsInt, Min, Max } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class QueryApplicantDto {
@@ -18,6 +18,10 @@ export class QueryApplicantDto {
   @IsOptional()
   @IsString()
   search?: string;
+
+  @IsOptional()
+  @IsIn(['NOT_STARTED', 'DRAFT', 'SUBMITTED', 'EVALUATED'])
+  myStatus?: 'NOT_STARTED' | 'DRAFT' | 'SUBMITTED' | 'EVALUATED';
 
   @IsOptional()
   @IsString()

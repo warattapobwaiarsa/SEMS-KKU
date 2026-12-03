@@ -4,6 +4,7 @@ import { ApiResponse } from '@/types/criteria';
 import {
   ScholarshipRoundListItem,
   ScholarshipRoundDetail,
+  RoundListResponse,
   CreateRoundPayload,
   UpdateRoundPayload,
   OpenReadinessCheck,
@@ -15,7 +16,7 @@ export async function fetchRoundsList(query?: {
   limit?: number;
   search?: string;
   status?: string;
-}): Promise<ApiResponse<ScholarshipRoundListItem[]>> {
+}): Promise<RoundListResponse> {
   const params = new URLSearchParams();
   if (query?.page) params.append('page', query.page.toString());
   if (query?.limit) params.append('limit', query.limit.toString());
@@ -23,7 +24,7 @@ export async function fetchRoundsList(query?: {
   if (query?.status) params.append('status', query.status);
 
   const queryStr = params.toString() ? `?${params.toString()}` : '';
-  return apiClient<ApiResponse<ScholarshipRoundListItem[]>>(`/scholarship-rounds${queryStr}`, {
+  return apiClient<RoundListResponse>(`/scholarship-rounds${queryStr}`, {
     cache: 'no-store',
   });
 }

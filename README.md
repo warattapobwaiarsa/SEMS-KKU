@@ -292,6 +292,28 @@ npm run dev:frontend
 | `npm run prisma:generate` | สร้าง Prisma Client สำหรับ TypeScript |
 | `npm run prisma:migrate` | นำ Schema ล่าสุดไปอัปเดตลงในฐานข้อมูล PostgreSQL |
 | `npm run prisma:seed` | นำข้อมูลทดสอบตั้งต้นลงในฐานข้อมูล |
+| `npm run prisma:reset` | ล้างข้อมูลในฐานข้อมูล Local ทั้งหมด, รัน Migrations ใหม่ และรัน Seed อัตโนมัติ *(ใช้เฉพาะ Dev เท่านั้น)* |
+
+### 🔄 การล้างข้อมูลในฐานข้อมูลเพื่อเริ่มใหม่ (Reset Local Database)
+
+> ⚠️ **คำเตือน:** คำสั่งด้านล่างจะ **ลบข้อมูลทั้งหมดในฐานข้อมูล** ใช้สำหรับเครื่องพัฒนา (Local Development / Testing) เท่านั้น ห้ามนำไปใช้กับ Production โดยเด็ดขาด
+
+1. **ล้างข้อมูลด้วย Prisma (แนะนำ — ล้างข้อมูล + รัน Migration + รัน Seed ให้อัตโนมัติ):**
+
+   ```bash
+   npm run prisma:reset
+   # หรือเรียกผ่าน npx โดยตรง
+   npx --workspace=backend prisma migrate reset
+   ```
+
+2. **ล้างข้อมูลผ่าน Docker Volume (กรณีต้องการรีเซ็ต Container และ PostgreSQL ใหม่ทั้งหมด):**
+
+   ```bash
+   docker compose down -v
+   docker compose up -d
+   npm run prisma:migrate
+   npm run prisma:seed
+   ```
 
 ---
 

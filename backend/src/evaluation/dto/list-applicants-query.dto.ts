@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import {
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -13,7 +14,7 @@ import {
  * ตาม REST API spec Module 5 และ OpenAPI `listApplicants`
  *
  * หมายเหตุ: spec ยังมี faculty, myStatus, sortBy, sortOrder ด้วย
- * แต่ใน Step นี้ทำเฉพาะ search / page / limit ก่อน
+ * รองรับ search / myStatus / page / limit
  */
 export class ListApplicantsQueryDto {
   /** คำค้นหา: รหัสนักศึกษา หรือ ชื่อ / นามสกุล (ค้นบางส่วนได้) [FR-EVL-01] */
@@ -21,6 +22,11 @@ export class ListApplicantsQueryDto {
   @IsString()
   @MaxLength(100)
   search?: string;
+
+  /** กรองตามสถานะการประเมินของตัวเอง [FR-EVL-01] */
+  @IsOptional()
+  @IsIn(['NOT_STARTED', 'DRAFT', 'SUBMITTED', 'EVALUATED'])
+  myStatus?: 'NOT_STARTED' | 'DRAFT' | 'SUBMITTED' | 'EVALUATED';
 
   /** หน้าที่ต้องการ เริ่มที่ 1 (ค่าเริ่มต้น 1 ตาม spec) */
   @IsOptional()

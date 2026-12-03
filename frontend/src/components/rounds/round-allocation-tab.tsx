@@ -4,37 +4,38 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Banknote,
   Search,
-  Filter,
   CheckCircle2,
   AlertCircle,
-  Eye,
   Lock,
   Edit2,
   RotateCcw,
   Verified,
-  Info,
   Save,
   Loader2,
   Sparkles,
-  ArrowRight,
 } from 'lucide-react';
-import { StatusBadge, Select } from '@/components/ui';
+import { Select, Alert } from '@/components/ui';
+import { CustomSelect } from '@/components/ui/select';
 import { fetchRoundEvaluationResults } from '@/services/evaluation-results.service';
 import {
   fetchAllocationSummary,
-  setRoundBudget,
+  updateRoundQuota,
   saveAllocations,
   finalizeAllocation,
   reopenAllocation,
+  updateAllocationAmountOptions,
 } from '@/services/allocation.service';
 import type {
+  AllocationAmountOption,
   AllocationSummaryData,
   AllocationApplicantItem,
 } from '@/types/allocation';
 import { BudgetBarometer } from '@/components/allocation/budget-barometer';
 import { SetBudgetModal } from '@/components/allocation/set-budget-modal';
+import { AmountOptionsModal } from '@/components/allocation/amount-options-modal';
 import { ApplicantDetailModal } from '@/components/allocation/applicant-detail-modal';
 import { FinalizeModal } from '@/components/allocation/finalize-modal';
+import { AllocationTable } from '@/components/allocation/allocation-table';
 import { useDebounce } from '@/lib/use-debounce';
 
 interface RoundAllocationTabProps {
@@ -50,34 +51,41 @@ export function RoundAllocationTab({
   const [error, setError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
 
-  // ข้อมูลการจัดสรร
   const [summary, setSummary] = useState<AllocationSummaryData | null>(null);
   const [items, setItems] = useState<AllocationApplicantItem[]>([]);
 
-  // ฟิลเตอร์และค้นหา
+  // Filter, Search & Pagination (20 per page)
   const [searchTerm, setSearchTerm] = useState('');
   const debouncedSearch = useDebounce(searchTerm, 300);
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'AWARDED' | 'NOT_AWARDED'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<
+    'ALL' | 'AWARDED' | 'NOT_AWARDED' | 'UNDECIDED'
+  >('ALL');
+  const [page, setPage] = useState(1);
+
+  // Multi-select checkboxes
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
 
   // Modals
   const [budgetModalOpen, setBudgetModalOpen] = useState(false);
-  const [isEditingBudget, setIsEditingBudget] = useState(false);
-  const [selectedApplicant, setSelectedApplicant] = useState<AllocationApplicantItem | null>(null);
+  const [amountOptionsModalOpen, setAmountOptionsModalOpen] = useState(false);
+  const [selectedApplicant, setSelectedApplicant] =
+    useState<AllocationApplicantItem | null>(null);
   const [applicantModalOpen, setApplicantModalOpen] = useState(false);
   const [finalizeModalOpen, setFinalizeModalOpen] = useState(false);
-  const [finalizeMode, setFinalizeMode] = useState<'finalize' | 'reopen'>('finalize');
+  const [finalizeMode, setFinalizeMode] = useState<'finalize' | 'reopen'>(
+    'finalize',
+  );
 
   // Auto-allocate by rank modal
   const [showAutoFillModal, setShowAutoFillModal] = useState(false);
-  const [autoAmountPerHead, setAutoAmountPerHead] = useState<number>(20000);
-  const [autoMaxRecipients, setAutoMaxRecipients] = useState<number>(10);
+  const [autoAmountPerHead, setAutoAmountPerHead] = useState<number | ''>('');
+  const [autoMaxRecipients, setAutoMaxRecipients] = useState<number>(5);
 
   const [savingChanges, setSavingChanges] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
 
   const isClosedRound = roundStatus === 'CLOSED';
 
-  // โหลดข้อมูลการจัดสรรของรอบทุน
   const loadAllocationData = useCallback(async () => {
     if (!isClosedRound) return;
     try {
@@ -85,17 +93,19 @@ export function RoundAllocationTab({
       setError(null);
       setSaveSuccess(null);
       setHasUnsavedChanges(false);
+      setSelectedIds([]);
 
       const res = await fetchAllocationSummary(roundId);
       let summaryData = res.data;
 
-      // ถ้าในรอบทุนยังไม่มีรายการจัดสรร ให้ดึงผลการประเมินมาตั้งต้น
       if (!summaryData.allocations || summaryData.allocations.length === 0) {
         try {
-          const evalRes = await fetchRoundEvaluationResults(roundId, { limit: 100 });
+          const evalRes = await fetchRoundEvaluationResults(roundId, {
+            limit: 100,
+          });
           if (evalRes.data?.items && evalRes.data.items.length > 0) {
-            const defaultAllocations: AllocationApplicantItem[] = evalRes.data.items.map(
-              (app, idx) => ({
+            const defaultAllocations: AllocationApplicantItem[] =
+              evalRes.data.items.map((app, idx) => ({
                 id: app.applicantId,
                 applicantId: app.applicantId,
                 studentCode: app.studentCode,
@@ -109,12 +119,12 @@ export function RoundAllocationTab({
                 finalScore: app.finalScore.average,
                 rank: app.rank || idx + 1,
                 isAwarded: false,
+                isDecided: false,
                 amount: 0,
                 maskedCitizenId: '1-4099-xxxxx-xx-x',
                 phone: '081-xxx-xxxx',
                 email: `${app.studentCode.toLowerCase()}@kkumail.com`,
-              }),
-            );
+              }));
             summaryData = {
               ...summaryData,
               allocations: defaultAllocations,
@@ -127,8 +137,18 @@ export function RoundAllocationTab({
 
       setSummary(summaryData);
       setItems(summaryData.allocations || []);
+      if (
+        summaryData.maxRecipients !== null &&
+        summaryData.maxRecipients !== undefined
+      ) {
+        setAutoMaxRecipients(summaryData.maxRecipients);
+      }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการโหลดข้อมูลการจัดสรร');
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'เกิดข้อผิดพลาดในการโหลดข้อมูลการจัดสรร',
+      );
     } finally {
       setLoadingData(false);
     }
@@ -138,31 +158,55 @@ export function RoundAllocationTab({
     void loadAllocationData();
   }, [loadAllocationData]);
 
-  // คำนวณยอดจัดสรรสด (Real-time Calculation)
+  // ล้างการเลือกเมื่อค้นหาหรือเปลี่ยนตัวกรอง
+  useEffect(() => {
+    setSelectedIds([]);
+    setPage(1);
+  }, [debouncedSearch, statusFilter]);
+
   const currentTotalBudget = summary?.totalBudget ?? 0;
+  const currentMaxRecipients = summary?.maxRecipients ?? null;
   const currentAllocatedAmount = useMemo(() => {
-    return items.reduce((acc, cur) => (cur.isAwarded ? acc + (cur.amount || 0) : acc), 0);
+    return items.reduce(
+      (acc, cur) => (cur.isAwarded ? acc + (cur.amount || 0) : acc),
+      0,
+    );
   }, [items]);
   const currentRemainingBudget = currentTotalBudget - currentAllocatedAmount;
   const currentRecipientsCount = useMemo(() => {
     return items.filter((cur) => cur.isAwarded).length;
   }, [items]);
 
+  const isOverQuota =
+    currentMaxRecipients !== null &&
+    currentRecipientsCount > currentMaxRecipients;
+  const hasUndecidedItems = useMemo(
+    () => items.some((it) => !it.isDecided),
+    [items],
+  );
   const isFinalized = summary?.status === 'FINALIZED';
-  const canEditBudget = isClosedRound && !isFinalized && currentAllocatedAmount === 0;
+  const amountOptions = useMemo(
+    () => summary?.amountOptions ?? [],
+    [summary?.amountOptions],
+  );
 
-  // Toggle ได้รับทุน
-  const handleToggleAwarded = (applicantId: number) => {
+  // เปลี่ยนค่า Dropdown (ซิงค์กับแถวที่ติ๊กเลือกไว้ทั้งหมดหากแถวนั้นถูกเลือกอยู่)
+  const handleAmountChange = (applicantId: number, selectedAmount: number) => {
     if (isFinalized) return;
+    const cleanNum = Math.max(0, selectedAmount);
+    const nextAwarded = cleanNum > 0;
+    const syncMultiple =
+      selectedIds.includes(applicantId) && selectedIds.length > 0;
+    const targetSet = syncMultiple ? new Set(selectedIds) : new Set([applicantId]);
+
     setItems((prev) =>
       prev.map((item) => {
-        if (item.applicantId === applicantId) {
-          const nextAwarded = !item.isAwarded;
-          const nextAmount = nextAwarded ? (item.amount > 0 ? item.amount : 20000) : 0;
+        if (targetSet.has(item.applicantId)) {
           return {
             ...item,
+            isDecided: true,
             isAwarded: nextAwarded,
-            amount: nextAmount,
+            amount: nextAwarded ? cleanNum : 0,
           };
         }
         return item;
@@ -171,107 +215,151 @@ export function RoundAllocationTab({
     setHasUnsavedChanges(true);
   };
 
-  // เปลี่ยนจำนวนเงิน
-  const handleAmountChange = (applicantId: number, valStr: string) => {
-    if (isFinalized) return;
-    const cleanNum = parseFloat(valStr.replace(/,/g, '')) || 0;
-    setItems((prev) =>
-      prev.map((item) => {
-        if (item.applicantId === applicantId) {
-          return {
-            ...item,
-            amount: cleanNum,
-          };
-        }
-        return item;
-      }),
+  const handleToggleSelect = (applicantId: number) => {
+    setSelectedIds((prev) =>
+      prev.includes(applicantId)
+        ? prev.filter((id) => id !== applicantId)
+        : [...prev, applicantId],
     );
-    setHasUnsavedChanges(true);
   };
 
-  // บันทึกการจัดสรร (Save)
+  const handleToggleSelectPage = (
+    pageApplicantIds: number[],
+    selectAll: boolean,
+  ) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      for (const id of pageApplicantIds) {
+        if (selectAll) next.add(id);
+        else next.delete(id);
+      }
+      return Array.from(next);
+    });
+  };
+
   const handleSaveChanges = async () => {
-    if (isFinalized) return;
+    if (isFinalized || items.length === 0) return;
+    if (isOverQuota) {
+      setError(
+        `จำนวนผู้ได้รับทุน (${currentRecipientsCount} คน) เกินจำนวนทุนที่กำหนดไว้ (${currentMaxRecipients} ทุน)`,
+      );
+      return;
+    }
     if (currentRemainingBudget < 0) {
       setError('ยอดเงินที่จัดสรรเกินเพดานงบประมาณรวม กรุณาปรับลดยอดเงินก่อนบันทึก');
       return;
     }
 
+    // รายการใดที่ยังไม่ได้เลือกให้รับทุน ให้เปลี่ยนเป็น "ไม่ให้รับทุน" อัตโนมัติ
+    const normalizedItems = items.map((it) =>
+      it.isDecided
+        ? it
+        : { ...it, isDecided: true, isAwarded: false, amount: 0 },
+    );
+
     setSavingChanges(true);
     setError(null);
     try {
-      const payload = items.map((it) => ({
+      const payload = normalizedItems.map((it) => ({
         applicantId: it.applicantId,
         isAwarded: it.isAwarded,
-        amount: it.amount,
+        amount: it.isAwarded ? it.amount : 0,
       }));
       await saveAllocations(roundId, payload);
+      setItems(normalizedItems);
       setSaveSuccess('บันทึกผลการจัดสรรทุนเรียบร้อยแล้ว');
       setHasUnsavedChanges(false);
       setTimeout(() => setSaveSuccess(null), 3000);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'ไม่สามารถบันทึกผลการจัดสรรได้');
+      setError(
+        err instanceof Error ? err.message : 'ไม่สามารถบันทึกผลการจัดสรรได้',
+      );
     } finally {
       setSavingChanges(false);
     }
   };
 
-  // กำหนดงบประมาณรวม (Set / Edit Budget)
-  const handleConfirmBudget = async (newBudget: number) => {
-    try {
-      setError(null);
-      await setRoundBudget(roundId, newBudget);
-      setSummary((prev) => (prev ? { ...prev, totalBudget: newBudget } : null));
-      setSaveSuccess(`กำหนดงบประมาณรวม ${newBudget.toLocaleString()} บาท สำเร็จ`);
-      setTimeout(() => setSaveSuccess(null), 3000);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'ไม่สามารถบันทึกงบประมาณได้');
-      throw err;
-    }
+  const handleConfirmQuota = async (
+    newBudget: number,
+    newMaxRecipients?: number,
+  ) => {
+    setError(null);
+    const res = await updateRoundQuota(roundId, {
+      totalBudget: newBudget,
+      ...(newMaxRecipients !== undefined
+        ? { maxRecipients: newMaxRecipients }
+        : {}),
+    });
+    setSummary((prev) =>
+      prev
+        ? {
+            ...prev,
+            totalBudget: res.data.totalBudget,
+            maxRecipients: res.data.maxRecipients,
+          }
+        : res.data,
+    );
+    setSaveSuccess('บันทึกงบประมาณและจำนวนทุนสูงสุดสำเร็จ');
+    setTimeout(() => setSaveSuccess(null), 3000);
   };
 
-  // ยืนยัน / ปลดล็อกจัดสรร (Finalize / Reopen)
   const handleConfirmFinalize = async () => {
-    try {
-      setError(null);
-      if (finalizeMode === 'finalize') {
-        if (hasUnsavedChanges) {
-          await handleSaveChanges();
-        }
-        await finalizeAllocation(roundId);
-        setSummary((prev) => (prev ? { ...prev, status: 'FINALIZED' } : null));
-        setSaveSuccess('ยืนยันผลการจัดสรรสำเร็จ (Finalized) และล็อกการแก้ไขเรียบร้อยแล้ว');
-      } else {
-        await reopenAllocation(roundId);
-        setSummary((prev) => (prev ? { ...prev, status: 'EDITING' } : null));
-        setSaveSuccess('ปลดล็อกการแก้ไขผลการจัดสรรเรียบร้อยแล้ว');
+    setError(null);
+    if (finalizeMode === 'finalize') {
+      if (hasUnsavedChanges || hasUndecidedItems) {
+        await handleSaveChanges();
       }
-      setTimeout(() => setSaveSuccess(null), 3000);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'ไม่สามารถดำเนินการเปลี่ยนสถานะได้');
-      throw err;
+      await finalizeAllocation(roundId);
+      setSummary((prev) =>
+        prev ? { ...prev, status: 'FINALIZED' } : null,
+      );
+      setSaveSuccess(
+        'ยืนยันผลการจัดสรรสำเร็จ และล็อกการแก้ไขเรียบร้อยแล้ว',
+      );
+    } else {
+      await reopenAllocation(roundId);
+      setSummary((prev) => (prev ? { ...prev, status: 'EDITING' } : null));
+      setSaveSuccess('ปลดล็อกการแก้ไขผลการจัดสรรเรียบร้อยแล้ว');
     }
+    setTimeout(() => setSaveSuccess(null), 3000);
   };
 
-  // จัดสรรอัตโนมัติตามอันดับ (Auto-fill by Rank)
+  const handleSaveAmountOptions = async (options: AllocationAmountOption[]) => {
+    const res = await updateAllocationAmountOptions(roundId, options);
+    setSummary((prev) =>
+      prev ? { ...prev, amountOptions: res.data.amountOptions } : res.data,
+    );
+    setSaveSuccess('บันทึกตัวเลือกจำนวนเงินทุนเรียบร้อยแล้ว');
+    setTimeout(() => setSaveSuccess(null), 3000);
+  };
+
   const handleApplyAutoFill = () => {
-    if (isFinalized) return;
+    if (isFinalized || autoAmountPerHead === '' || autoAmountPerHead <= 0) {
+      return;
+    }
+    const perHead = Number(autoAmountPerHead);
+    const cappedMax =
+      currentMaxRecipients !== null
+        ? Math.min(autoMaxRecipients, currentMaxRecipients)
+        : autoMaxRecipients;
     const sorted = [...items].sort((a, b) => a.rank - b.rank);
     let remaining = currentTotalBudget;
     let count = 0;
 
     const updated = sorted.map((applicant) => {
-      if (count < autoMaxRecipients && remaining >= autoAmountPerHead) {
-        remaining -= autoAmountPerHead;
+      if (count < cappedMax && remaining >= perHead) {
+        remaining -= perHead;
         count++;
         return {
           ...applicant,
+          isDecided: true,
           isAwarded: true,
-          amount: autoAmountPerHead,
+          amount: perHead,
         };
       } else {
         return {
           ...applicant,
+          isDecided: true,
           isAwarded: false,
           amount: 0,
         };
@@ -281,11 +369,12 @@ export function RoundAllocationTab({
     setItems(updated);
     setHasUnsavedChanges(true);
     setShowAutoFillModal(false);
-    setSaveSuccess(`จัดสรรให้อันดับ 1 ถึง ${count} คนละ ${autoAmountPerHead.toLocaleString()} บาท เรียบร้อยแล้ว (อย่าลืมกดบันทึก)`);
+    setSaveSuccess(
+      `จัดสรรให้อันดับ 1 ถึง ${count} คนละ ${perHead.toLocaleString()} บาท เรียบร้อยแล้ว (อย่าลืมกดบันทึก)`,
+    );
     setTimeout(() => setSaveSuccess(null), 4000);
   };
 
-  // ฟิลเตอร์ข้อมูลรายการผู้สมัคร
   const filteredItems = useMemo(() => {
     return items.filter((item) => {
       const matchSearch =
@@ -298,106 +387,112 @@ export function RoundAllocationTab({
       const matchStatus =
         statusFilter === 'ALL' ||
         (statusFilter === 'AWARDED' && item.isAwarded) ||
-        (statusFilter === 'NOT_AWARDED' && !item.isAwarded);
+        (statusFilter === 'NOT_AWARDED' && !item.isAwarded && item.isDecided) ||
+        (statusFilter === 'UNDECIDED' && !item.isDecided);
 
       return matchSearch && matchStatus;
     });
   }, [items, debouncedSearch, statusFilter]);
 
-  // หากรอบยังไม่ปิด (Not CLOSED) ให้แสดงการแนะนำสเต็ป
   if (!isClosedRound) {
     return (
-      <div className="bg-card border border-border rounded-2xl p-8 text-center max-w-2xl mx-auto my-6 shadow-xs">
-        <div className="w-14 h-14 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto mb-4">
-          <Banknote className="w-7 h-7" />
+      <div className="bg-card border border-border rounded-2xl p-10 text-center space-y-3">
+        <div className="w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto">
+          <Lock className="w-6 h-6" />
         </div>
-        <h3 className="text-xl font-bold text-foreground mb-2">
-          แท็บการจัดสรรทุนจะพร้อมใช้งานเมื่อ &quot;ปิดรอบทุน (CLOSED)&quot;
+        <h3 className="text-lg font-bold text-foreground">
+          ยังไม่สามารถดำเนินการจัดสรรทุนได้
         </h3>
-        <p className="text-muted-foreground text-sm leading-relaxed mb-6">
-          {roundStatus === 'DRAFT'
-            ? 'รอบทุนนี้ยังอยู่ในสถานะแบบร่าง (Draft) กรุณาตรวจสอบความพร้อมและเปิดรับสมัครก่อน'
-            : 'รอบทุนกำลังอยู่ในช่วงเปิดประเมิน (Open) กรุณาให้กรรมการให้คะแนนและปิดรอบทุนก่อน จึงจะสามารถจัดสรรงบประมาณได้'}
+        <p className="text-sm text-muted-foreground max-w-md mx-auto">
+          การจัดสรรทุนการศึกษาจะเปิดใช้งานเมื่อรอบทุนอยู่ในสถานะ{' '}
+          <span className="font-semibold text-foreground">
+            ปิดรับการประเมิน (CLOSED)
+          </span>{' '}
+          แล้วเท่านั้น
         </p>
-        <div className="flex items-center justify-center gap-3">
-          <span className="text-xs px-3 py-1.5 rounded-lg bg-muted text-muted-foreground font-medium">
-            สถานะปัจจุบัน: <strong className="text-foreground">{roundStatus}</strong>
-          </span>
-        </div>
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
-      {/* Alert Banners */}
-      {error && (
-        <div className="p-4 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-sm flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <p>{error}</p>
-        </div>
-      )}
-
-      {saveSuccess && (
-        <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-sm flex items-center gap-2 animate-in fade-in">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <p>{saveSuccess}</p>
-        </div>
-      )}
-
-      {/* Budget Barometer */}
       <BudgetBarometer
         totalBudget={currentTotalBudget}
         allocatedAmount={currentAllocatedAmount}
         remainingBudget={currentRemainingBudget}
         recipientsCount={currentRecipientsCount}
+        maxRecipients={currentMaxRecipients}
       />
 
+      {error && (
+        <div className="p-3.5 rounded-xl bg-destructive/10 border border-destructive/20 text-sm text-destructive flex items-center gap-2.5 animate-in fade-in duration-150">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+      {saveSuccess && (
+        <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-sm text-emerald-700 dark:text-emerald-300 flex items-center gap-2.5 animate-in fade-in duration-150">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{saveSuccess}</span>
+        </div>
+      )}
+
       {/* Action Toolbar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 bg-card border border-border p-4 rounded-2xl">
-        <div className="flex flex-1 items-center gap-3">
-          {/* Search */}
+      <div className="bg-card border border-border rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-xs">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1">
           <div className="relative flex-1 max-w-sm">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <input
               type="text"
-              placeholder="ค้นหารหัสนักศึกษา, ชื่อ, คณะ..."
+              placeholder="ค้นหาชื่อ, รหัสนักศึกษา, คณะ..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-input bg-background focus:outline-hidden focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+              className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-input bg-background/50 focus:bg-background focus:outline-hidden focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
             />
           </div>
 
-          {/* Filter Status */}
           <div className="w-48">
             <Select
               value={statusFilter}
               onChange={(e) =>
-                setStatusFilter(e.target.value as 'ALL' | 'AWARDED' | 'NOT_AWARDED')
+                setStatusFilter(
+                  e.target.value as
+                    | 'ALL'
+                    | 'AWARDED'
+                    | 'NOT_AWARDED'
+                    | 'UNDECIDED',
+                )
               }
             >
               <option value="ALL">ผู้สมัครทั้งหมด</option>
               <option value="AWARDED">ได้รับทุนแล้ว</option>
-              <option value="NOT_AWARDED">ยังไม่ได้รับทุน</option>
+              <option value="NOT_AWARDED">ไม่ให้รับทุน</option>
+              <option value="UNDECIDED">ยังไม่เลือก</option>
             </Select>
           </div>
         </div>
 
-        {/* Action Buttons */}
-        <div className="flex items-center gap-2">
-          {canEditBudget && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setAmountOptionsModalOpen(true)}
+            className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-foreground bg-background hover:bg-muted border border-border rounded-xl transition-colors"
+          >
+            <Banknote className="w-4 h-4 text-primary" />
+            <span>ตัวเลือกเงินทุน ({amountOptions.length})</span>
+          </button>
+
+          {!isFinalized && (
             <button
               type="button"
-              onClick={() => {
-                setIsEditingBudget(currentTotalBudget > 0);
-                setBudgetModalOpen(true);
-              }}
+              onClick={() => setBudgetModalOpen(true)}
               className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-muted hover:bg-muted/80 border border-border rounded-xl transition-colors"
             >
               <Edit2 className="w-4 h-4 text-muted-foreground" />
-              <span>{currentTotalBudget > 0 ? 'แก้ไขงบประมาณ' : 'กำหนดงบประมาณ'}</span>
+              <span>แก้ไขงบ / จำนวนทุน</span>
             </button>
           )}
+
           {!isFinalized && (
             <>
               <button
@@ -405,7 +500,6 @@ export function RoundAllocationTab({
                 onClick={() => setShowAutoFillModal(true)}
                 disabled={currentTotalBudget === 0}
                 className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-amber-700 dark:text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/20 rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                title="จัดสรรด่วนตามอันดับคะแนน"
               >
                 <Sparkles className="w-4 h-4 text-amber-500" />
                 <span>จัดสรรตามอันดับ</span>
@@ -414,7 +508,12 @@ export function RoundAllocationTab({
               <button
                 type="button"
                 onClick={handleSaveChanges}
-                disabled={savingChanges || !hasUnsavedChanges || currentRemainingBudget < 0}
+                disabled={
+                  savingChanges ||
+                  (!hasUnsavedChanges && !hasUndecidedItems) ||
+                  currentRemainingBudget < 0 ||
+                  isOverQuota
+                }
                 className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-primary hover:bg-primary/90 rounded-xl shadow-xs transition-all disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {savingChanges ? (
@@ -427,7 +526,6 @@ export function RoundAllocationTab({
             </>
           )}
 
-          {/* Finalize / Reopen Button */}
           {isFinalized ? (
             <button
               type="button"
@@ -447,143 +545,72 @@ export function RoundAllocationTab({
                 setFinalizeMode('finalize');
                 setFinalizeModalOpen(true);
               }}
-              disabled={currentAllocatedAmount === 0 || currentRemainingBudget < 0}
+              disabled={
+                currentAllocatedAmount === 0 ||
+                currentRemainingBudget < 0 ||
+                isOverQuota
+              }
               className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Verified className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              <span>ยืนยันผลจัดสรร (Finalize)</span>
+              <span>ยืนยันจัดสรรสำเร็จ</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Allocation Table */}
-      <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-xs">
-        {loadingData ? (
-          <div className="p-12 text-center text-muted-foreground">
-            <Loader2 className="w-8 h-8 animate-spin mx-auto mb-2 text-primary" />
-            <p className="text-sm">กำลังโหลดข้อมูลผู้สมัครและผลการประเมิน...</p>
-          </div>
-        ) : filteredItems.length === 0 ? (
-          <div className="p-12 text-center text-muted-foreground">
-            <Filter className="w-8 h-8 mx-auto mb-2 text-muted-foreground/60" />
-            <p className="text-sm">ไม่พบรายชื่อผู้สมัครตามเงื่อนไขที่เลือก</p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-sm">
-              <thead>
-                <tr className="border-b border-border bg-muted/40 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                  <th className="py-3 px-4 text-center w-16">อันดับ</th>
-                  <th className="py-3 px-4 w-36">รหัสนักศึกษา</th>
-                  <th className="py-3 px-4">ชื่อ - นามสกุล</th>
-                  <th className="py-3 px-4">คณะ / สาขาวิชา</th>
-                  <th className="py-3 px-4 text-center w-20">GPAX</th>
-                  <th className="py-3 px-4 text-right w-28">คะแนนรวม</th>
-                  <th className="py-3 px-4 text-center w-36">การรับทุน</th>
-                  <th className="py-3 px-4 text-right w-44">จำนวนเงิน (บาท)</th>
-                  <th className="py-3 px-4 text-center w-20">รายละเอียด</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/60">
-                {filteredItems.map((applicant) => (
-                  <tr
-                    key={applicant.applicantId}
-                    className={`hover:bg-muted/30 transition-colors ${
-                      applicant.isAwarded ? 'bg-emerald-500/5' : ''
-                    }`}
-                  >
-                    <td className="py-3 px-4 text-center">
-                      <span
-                        className={`inline-flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold ${
-                          applicant.rank <= 3
-                            ? 'bg-amber-500/20 text-amber-700 dark:text-amber-400'
-                            : 'bg-muted text-muted-foreground'
-                        }`}
-                      >
-                        {applicant.rank}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 font-mono font-medium text-foreground">
-                      {applicant.studentCode}
-                    </td>
-                    <td className="py-3 px-4">
-                      <div className="font-medium text-foreground">
-                        {applicant.titlePrefix}
-                        {applicant.firstName} {applicant.lastName}
-                      </div>
-                    </td>
-                    <td className="py-3 px-4 text-xs text-muted-foreground">
-                      <div>{applicant.faculty}</div>
-                      <div className="text-muted-foreground/70">{applicant.major}</div>
-                    </td>
-                    <td className="py-3 px-4 text-center font-mono text-sm">
-                      {applicant.gpa.toFixed(2)}
-                    </td>
-                    <td className="py-3 px-4 text-right font-mono font-semibold text-foreground">
-                      {applicant.finalScore.toFixed(2)}
-                    </td>
-                    <td className="py-3 px-4 text-center">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleAwarded(applicant.applicantId)}
-                        disabled={isFinalized}
-                        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden disabled:opacity-50 disabled:cursor-not-allowed ${
-                          applicant.isAwarded ? 'bg-emerald-600' : 'bg-input'
-                        }`}
-                        role="switch"
-                        aria-checked={applicant.isAwarded}
-                      >
-                        <span
-                          className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
-                            applicant.isAwarded ? 'translate-x-5' : 'translate-x-0'
-                          }`}
-                        />
-                      </button>
-                    </td>
-                    <td className="py-3 px-4 text-right">
-                      {applicant.isAwarded ? (
-                        <input
-                          type="text"
-                          value={applicant.amount.toLocaleString()}
-                          onChange={(e) =>
-                            handleAmountChange(applicant.applicantId, e.target.value)
-                          }
-                          disabled={isFinalized}
-                          className="w-32 px-3 py-1 text-right font-mono text-sm rounded-lg border border-input bg-background focus:outline-hidden focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all disabled:opacity-60 disabled:cursor-not-allowed"
-                        />
-                      ) : (
-                        <span className="text-muted-foreground text-xs italic">-</span>
-                      )}
-                    </td>
-                    <td className="py-3 px-4 text-center">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedApplicant(applicant);
-                          setApplicantModalOpen(true);
-                        }}
-                        className="p-1.5 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-lg transition-colors"
-                        title="ดูรายละเอียดผู้สมัครและข้อมูล PDPA"
-                      >
-                        <Eye className="w-4 h-4" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      {amountOptions.length === 0 && (
+        <Alert
+          variant="warning"
+          className="flex flex-wrap items-center justify-between gap-2"
+        >
+          <span>
+            รอบทุนนี้ยังไม่ได้กำหนดตัวเลือกจำนวนเงินทุนสำหรับ Dropdown
+            กรุณากำหนดตัวเลือกก่อนจัดสรร
+          </span>
+          <button
+            type="button"
+            onClick={() => setAmountOptionsModalOpen(true)}
+            className="px-3 py-1 text-xs font-semibold rounded-lg bg-amber-600 text-white hover:bg-amber-700 transition"
+          >
+            กำหนดตัวเลือกเงินทุน
+          </button>
+        </Alert>
+      )}
 
-      {/* Modals */}
+      {loadingData ? (
+        <div className="bg-card border border-border rounded-2xl p-12 text-center text-muted-foreground">
+          <Loader2 className="w-8 h-8 animate-spin mx-auto mb-2 text-primary" />
+          <p className="text-sm">กำลังโหลดข้อมูลผู้สมัครและผลการประเมิน...</p>
+        </div>
+      ) : (
+        <AllocationTable
+          items={filteredItems}
+          amountOptions={amountOptions}
+          selectedIds={selectedIds}
+          isFinalized={isFinalized}
+          page={page}
+          onPageChange={setPage}
+          onToggleSelect={handleToggleSelect}
+          onToggleSelectPage={handleToggleSelectPage}
+          onClearSelection={() => setSelectedIds([])}
+          onAmountChange={handleAmountChange}
+          onViewApplicant={(applicant) => {
+            setSelectedApplicant(applicant);
+            setApplicantModalOpen(true);
+          }}
+        />
+      )}
+
       <SetBudgetModal
         isOpen={budgetModalOpen}
         onClose={() => setBudgetModalOpen(false)}
-        onConfirm={handleConfirmBudget}
+        onConfirm={handleConfirmQuota}
         currentBudget={currentTotalBudget}
-        isEditing={isEditingBudget}
+        currentMaxRecipients={currentMaxRecipients}
+        minAllowedBudget={currentAllocatedAmount}
+        minAllowedRecipients={currentRecipientsCount}
+        isEditing={true}
       />
 
       <ApplicantDetailModal
@@ -604,6 +631,13 @@ export function RoundAllocationTab({
         allocatedAmount={currentAllocatedAmount}
         remainingBudget={currentRemainingBudget}
         recipientsCount={currentRecipientsCount}
+      />
+
+      <AmountOptionsModal
+        isOpen={amountOptionsModalOpen}
+        onClose={() => setAmountOptionsModalOpen(false)}
+        onSave={handleSaveAmountOptions}
+        initialOptions={amountOptions}
       />
 
       {/* Auto-fill Modal */}
@@ -629,24 +663,35 @@ export function RoundAllocationTab({
                 <label className="text-xs font-medium text-foreground block mb-1">
                   จำนวนเงินต่อทุน (บาท)
                 </label>
-                <input
-                  type="number"
-                  min="1000"
-                  step="1000"
+                <CustomSelect<number | ''>
                   value={autoAmountPerHead}
-                  onChange={(e) => setAutoAmountPerHead(Number(e.target.value))}
-                  className="w-full px-3 py-2 text-sm rounded-xl border border-input bg-background font-mono"
+                  onChange={(next) => setAutoAmountPerHead(next)}
+                  placeholder="กรุณาเลือกจำนวนเงิน"
+                  options={amountOptions.map((opt) => ({
+                    value: opt.amount as number | '',
+                    label: `${opt.amount.toLocaleString()} บาท`,
+                  }))}
+                  className="w-full"
                 />
               </div>
 
               <div>
                 <label className="text-xs font-medium text-foreground block mb-1">
                   จำนวนผู้รับทุนสูงสุด (คน)
+                  {currentMaxRecipients !== null && (
+                    <span className="text-muted-foreground ml-1">
+                      (สูงสุด {currentMaxRecipients} ทุน)
+                    </span>
+                  )}
                 </label>
                 <input
                   type="number"
-                  min="1"
-                  max={items.length}
+                  min={1}
+                  max={
+                    currentMaxRecipients !== null
+                      ? Math.min(items.length, currentMaxRecipients)
+                      : items.length
+                  }
                   value={autoMaxRecipients}
                   onChange={(e) => setAutoMaxRecipients(Number(e.target.value))}
                   className="w-full px-3 py-2 text-sm rounded-xl border border-input bg-background font-mono"
@@ -657,7 +702,8 @@ export function RoundAllocationTab({
                 <div className="flex justify-between">
                   <span>งบประมาณที่จะใช้:</span>
                   <span className="font-mono font-medium text-foreground">
-                    {(autoAmountPerHead * autoMaxRecipients).toLocaleString()} บาท
+                    {((Number(autoAmountPerHead) || 0) * autoMaxRecipients).toLocaleString()}{' '}
+                    บาท
                   </span>
                 </div>
                 <div className="flex justify-between">
@@ -680,7 +726,14 @@ export function RoundAllocationTab({
               <button
                 type="button"
                 onClick={handleApplyAutoFill}
-                disabled={autoAmountPerHead * autoMaxRecipients > currentTotalBudget}
+                disabled={
+                  autoAmountPerHead === '' ||
+                  Number(autoAmountPerHead) <= 0 ||
+                  Number(autoAmountPerHead) * autoMaxRecipients >
+                    currentTotalBudget ||
+                  (currentMaxRecipients !== null &&
+                    autoMaxRecipients > currentMaxRecipients)
+                }
                 className="px-4 py-2 text-sm font-medium text-white bg-primary hover:bg-primary/90 rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 ยืนยันการจัดสรร

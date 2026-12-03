@@ -33,6 +33,7 @@ export async function fetchEvaluatorApplicants(
   const params = new URLSearchParams();
 
   if (query.search) params.set('search', query.search);
+  if (query.myStatus) params.set('myStatus', query.myStatus);
   if (query.page) params.set('page', String(query.page));
   if (query.limit) params.set('limit', String(query.limit));
 
@@ -58,13 +59,19 @@ export async function fetchEvaluatorApplicants(
  * Header: X-User-Id
  */
 export async function fetchEvaluatorRounds(
-  query: { search?: string; page?: number; limit?: number } = {},
+  query: {
+    search?: string;
+    page?: number;
+    limit?: number;
+    includeClosed?: boolean;
+  } = {},
 ): Promise<{ data: EvaluatorRound[]; meta: PaginationMeta }> {
   const params = new URLSearchParams();
 
   if (query.search) params.set('search', query.search);
   if (query.page) params.set('page', String(query.page));
   if (query.limit) params.set('limit', String(query.limit));
+  if (query.includeClosed) params.set('includeClosed', 'true');
 
   const queryString = params.toString();
   const endpoint = `/scholarship-rounds${
