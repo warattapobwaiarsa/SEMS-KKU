@@ -4,6 +4,7 @@ export * from './pagination';
 export * from './round-badges';
 export * from './modal';
 export * from './select';
+export * from './multi-select';
 export * from './button';
 export * from './input';
 export * from './card';

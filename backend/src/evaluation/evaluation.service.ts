@@ -75,6 +75,19 @@ export class EvaluationService {
       throw new AppException('NOT_FOUND', HttpStatus.NOT_FOUND);
     }
 
+    const assigned = await this.prismaService.roundEvaluator.findUnique({
+      where: {
+        roundId_evaluatorId: {
+          roundId,
+          evaluatorId: evaluatorUser.id,
+        },
+      },
+      select: { id: true },
+    });
+    if (assigned === null) {
+      throw new AppException('NOT_FOUND', HttpStatus.NOT_FOUND);
+    }
+
     // 2) สร้างเงื่อนไขค้นหา + กรองสถานะของตัวเอง [FR-EVL-01]
     //    หากรอบ CLOSED แล้ว: ดูได้เฉพาะผู้สมัครที่ผู้ประเมินคนนี้เคยประเมินไว้ (Read-only)
     const effectiveMyStatus =

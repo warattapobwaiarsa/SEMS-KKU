@@ -73,10 +73,13 @@ const auditLogCreateMock = jest.fn();
 const queryRawMock = jest.fn();
 const transactionMock = jest.fn();
 
+const roundEvaluatorFindUniqueMock = jest.fn().mockResolvedValue({ id: 1 });
+
 // callback ที่ service ส่งเข้า $transaction จะถูกเรียกด้วย tx mock ตัวนี้
 const txMock = {
   applicant: { findUnique: applicantFindUniqueMock },
   scholarshipRound: { findUnique: roundFindUniqueMock },
+  roundEvaluator: { findUnique: roundEvaluatorFindUniqueMock },
   evaluation: {
     findUnique: evaluationFindUniqueMock,
     create: evaluationCreateMock,
@@ -89,6 +92,7 @@ const txMock = {
 
 const mockPrismaService = {
   applicant: { findUnique: applicantFindUniqueMock },
+  roundEvaluator: { findUnique: roundEvaluatorFindUniqueMock },
   evaluation: { findUnique: evaluationFindUniqueMock },
   $transaction: transactionMock,
 } as unknown as PrismaService;

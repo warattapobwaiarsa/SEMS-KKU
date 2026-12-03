@@ -25,6 +25,7 @@ import {
   UpdateRoundCriteriaOptionsDto,
   CloseRoundDto,
   ReopenRoundDto,
+  AssignRoundEvaluatorsDto,
 } from './dto/round.dto';
 import {
   SetBudgetDto,
@@ -73,6 +74,7 @@ export class RoundsController {
       status,
       includeClosed: includeClosed === 'true',
       userRole,
+      userId: request?.user?.id,
     });
   }
 
@@ -99,7 +101,10 @@ export class RoundsController {
       return this.roundsService.findOne(id, userRole);
     }
 
-    return this.evaluationReadService.getRoundForEvaluator(id);
+    return this.evaluationReadService.getRoundForEvaluator(
+      id,
+      request?.user?.id,
+    );
   }
 
   @Patch(':id')
@@ -262,6 +267,22 @@ export class RoundsController {
   ) {
     const actorId = request?.user?.id;
     return this.roundsService.reopenAllocation(id, actorId);
+  }
+
+  @Put(':id/evaluators')
+  @UseGuards(RoleDispatchGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @UsePipes(new ValidationPipe({ whitelist: true, transform: true }))
+  async assignEvaluators(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: AssignRoundEvaluatorsDto,
+    @Req() request?: RequestWithResolvedRole,
+  ) {
+    return this.roundsService.assignEvaluators(
+      id,
+      dto.evaluatorIds,
+      request?.user?.id,
+    );
   }
 
   @Delete(':id')

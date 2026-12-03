@@ -41,6 +41,7 @@ const mockPrismaService = {
     findMany: applicantFindManyMock,
     update: writeMocks.applicantUpdate,
   },
+  roundEvaluator: { findUnique: jest.fn().mockResolvedValue({ id: 1 }) },
   evaluation: {
     findUnique: evaluationFindUniqueMock,
     create: writeMocks.evaluationCreate,

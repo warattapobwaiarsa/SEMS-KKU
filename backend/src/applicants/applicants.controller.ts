@@ -176,7 +176,11 @@ export class ApplicantsController {
   ): Promise<TravelDistanceResponse> {
     const resolvedRole = request?.resolvedRole;
     const role = resolvedRole || roleHeader || roleQuery || 'ADMIN';
-    return this.locationRoutingService.calculateTravelDistance(id, role);
+    return this.locationRoutingService.calculateTravelDistance(
+      id,
+      role,
+      request?.user?.id,
+    );
   }
 
   @Get('applicants/history/:studentCode')
