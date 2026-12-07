@@ -67,7 +67,7 @@ export interface CreateRoundPayload {
   amountOptions: AllocationAmountOption[];
   totalBudget: number;
   maxRecipients: number;
-  evaluatorIds?: number[];
+  evaluatorIds: number[];
 }
 
 export interface UpdateRoundPayload {

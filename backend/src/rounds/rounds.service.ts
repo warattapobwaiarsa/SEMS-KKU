@@ -38,6 +38,7 @@ interface OpenReadinessRound {
   } | null;
   _count: { applicants: number };
   importBatches: { invalidRows: number }[];
+  evaluators?: { evaluator: { isActive: boolean } }[];
 }
 
 @Injectable()
@@ -369,6 +370,14 @@ export class RoundsService {
           message: `ผลรวมคะแนนต้องเท่ากับ ${targetScore} คะแนนพอดี (ปัจจุบัน: ${totalScore} คะแนน)`,
         });
       }
+    }
+
+    if (!dto.evaluatorIds || dto.evaluatorIds.length === 0) {
+      throw new BusinessException({
+        errorCode: 'EVALUATOR_REQUIRED',
+        statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+        message: 'กรุณาเลือกผู้ประเมินประจำรอบทุนอย่างน้อย 1 คน',
+      });
     }
 
     const normalizedAmountOptions = this.normalizeAndValidateAmountOptions(
@@ -722,6 +731,14 @@ export class RoundsService {
   }
 
   async assignEvaluators(id: number, evaluatorIds: number[], actorId?: number) {
+    if (!evaluatorIds || evaluatorIds.length === 0) {
+      throw new BusinessException({
+        errorCode: 'EVALUATOR_REQUIRED',
+        statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+        message: 'กรุณาเลือกผู้ประเมินประจำรอบทุนอย่างน้อย 1 คน',
+      });
+    }
+
     const existing = await this.prisma.scholarshipRound.findUnique({
       where: { id },
       include: {
@@ -734,6 +751,21 @@ export class RoundsService {
       throw new NotFoundException({
         errorCode: 'NOT_FOUND',
         message: `ไม่พบรอบทุนการศึกษารหัส ${id}`,
+      });
+    }
+
+    // แก้รายชื่อได้เฉพาะก่อนรอบเปิดประเมิน (Draft) หรือหลังปิดรอบ (Closed)
+    // เพื่อให้เตรียมผู้ประเมินใหม่ก่อน reopen ได้ แต่ห้ามสลับระหว่างรอบเปิด
+    if (
+      existing.status !== RoundStatus.DRAFT &&
+      existing.status !== RoundStatus.CLOSED
+    ) {
+      throw new BusinessException({
+        errorCode: 'INVALID_ROUND_STATUS',
+        statusCode: HttpStatus.CONFLICT,
+        message:
+          'แก้ไขรายชื่อผู้ประเมินได้เฉพาะรอบที่ยังไม่เปิดประเมิน (Draft) หรือรอบที่ปิดแล้ว (Closed) เท่านั้น',
+        params: { status: existing.status, action: 'assign_evaluators' },
       });
     }
 
@@ -1105,6 +1137,15 @@ export class RoundsService {
       }
     }
 
+    // Condition 4: At least 1 active evaluator assigned
+    const activeEvaluatorsCount =
+      round.evaluators?.filter((e) => e.evaluator.isActive).length ?? 0;
+    if (activeEvaluatorsCount < 1) {
+      reasons.push(
+        'กรุณากำหนดผู้ประเมินประจำรอบทุนที่เปิดใช้งานอยู่อย่างน้อย 1 คน',
+      );
+    }
+
     const latestBatch = round.importBatches[0];
     const isReady = reasons.length === 0;
 
@@ -1209,6 +1250,9 @@ export class RoundsService {
           },
           allocation: {
             select: { status: true },
+          },
+          evaluators: {
+            select: { evaluator: { select: { isActive: true } } },
           },
         },
       });

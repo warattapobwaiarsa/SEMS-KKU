@@ -205,7 +205,7 @@ describe('Evaluator scoring page — edit after submit (Step 10.4)', () => {
     await renderPage();
     await enterEditMode();
 
-    await selectScoreOption(/ดี \(8 คะแนน\)/);
+    await selectScoreOption(/ดี\s*8 คะแนน/);
 
     expect(screen.getByText('มีการแก้ไขที่ยังไม่บันทึก')).toBeInTheDocument();
     expect(evaluationService.saveMyEvaluation).not.toHaveBeenCalled();
@@ -220,8 +220,8 @@ describe('Evaluator scoring page — edit after submit (Step 10.4)', () => {
     await enterEditMode();
 
     // 8 -> 5 เพื่อให้ optionId ตรงกับ option id 1 (คะแนน 5)
-    await selectScoreOption(/ดี \(8 คะแนน\)/);
-    await selectScoreOption(/ดีมาก \(5 คะแนน\)/);
+    await selectScoreOption(/ดี\s*8 คะแนน/);
+    await selectScoreOption(/ดีมาก\s*5 คะแนน/);
 
     fireEvent.click(
       screen.getByRole('button', { name: /บันทึกการแก้ไข/ }),
@@ -260,7 +260,7 @@ describe('Evaluator scoring page — edit after submit (Step 10.4)', () => {
     await renderPage();
     await enterEditMode();
 
-    await selectScoreOption(/พอใช้ \(9 คะแนน\)/);
+    await selectScoreOption(/พอใช้\s*9 คะแนน/);
     fireEvent.click(screen.getByRole('button', { name: /ยกเลิก/ }));
 
     expect(await screen.findByText('ยกเลิกการแก้ไข?')).toBeInTheDocument();
@@ -272,7 +272,7 @@ describe('Evaluator scoring page — edit after submit (Step 10.4)', () => {
       expect(evaluationService.fetchMyEvaluation).toHaveBeenCalledTimes(2);
     });
     await waitFor(() => {
-      expect(scoreOption()).toHaveTextContent('ดีมาก (5 คะแนน)');
+      expect(scoreOption()).toHaveTextContent(/ดีมาก\s*5 คะแนน/);
     });
     const editButtonsAfter = await screen.findAllByRole('button', {
       name: /แก้ไขผลการประเมิน/,
@@ -293,7 +293,7 @@ describe('Evaluator scoring page — edit after submit (Step 10.4)', () => {
     await renderPage();
     await enterEditMode();
 
-    await selectScoreOption(/ดี \(8 คะแนน\)/);
+    await selectScoreOption(/ดี\s*8 คะแนน/);
     fireEvent.click(
       screen.getByRole('button', { name: /บันทึกการแก้ไข/ }),
     );
@@ -327,7 +327,7 @@ describe('Evaluator scoring page — edit after submit (Step 10.4)', () => {
     await renderPage();
     await enterEditMode();
 
-    await selectScoreOption(/ดี \(8 คะแนน\)/);
+    await selectScoreOption(/ดี\s*8 คะแนน/);
     fireEvent.click(
       screen.getByRole('button', { name: /บันทึกการแก้ไข/ }),
     );

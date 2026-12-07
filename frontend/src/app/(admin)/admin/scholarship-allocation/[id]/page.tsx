@@ -27,7 +27,6 @@ import {
   Select,
   StatusBadge,
 } from '@/components/ui';
-import { fetchRoundEvaluationResults } from '@/services/evaluation-results.service';
 import {
   fetchAllocationSummary,
   updateRoundQuota,
@@ -95,63 +94,7 @@ export default function ScholarshipAllocationDetailPage() {
       setSelectedIds([]);
 
       const res = await fetchAllocationSummary(roundId);
-      let summaryData = res.data;
-
-      if (summaryData.allocations.length === 0) {
-        try {
-          const firstEvalRes = await fetchRoundEvaluationResults(roundId, {
-            page: 1,
-            limit: 100,
-          });
-          const allEvalItems = [...(firstEvalRes.data?.items ?? [])];
-          const totalPages = firstEvalRes.meta?.totalPages ?? 1;
-          if (totalPages > 1) {
-            const remainingPages = await Promise.all(
-              Array.from({ length: totalPages - 1 }, (_, i) =>
-                fetchRoundEvaluationResults(roundId, {
-                  page: i + 2,
-                  limit: 100,
-                }),
-              ),
-            );
-            remainingPages.forEach((pageRes) => {
-              if (pageRes.data?.items) {
-                allEvalItems.push(...pageRes.data.items);
-              }
-            });
-          }
-
-          if (allEvalItems.length > 0) {
-            const defaultAllocations: AllocationApplicantItem[] =
-              allEvalItems.map((app, idx) => ({
-                id: app.applicantId,
-                applicantId: app.applicantId,
-                studentCode: app.studentCode,
-                titlePrefix: app.titlePrefix || '',
-                firstName: app.firstName,
-                lastName: app.lastName,
-                faculty: app.faculty,
-                major: app.major,
-                studyYear: app.studyYear,
-                gpa: app.gpa,
-                finalScore: app.finalScore.average,
-                rank: app.rank || idx + 1,
-                isAwarded: false,
-                isDecided: false,
-                amount: 0,
-                maskedCitizenId: '1-4099-xxxxx-xx-x',
-                phone: '081-xxx-xxxx',
-                email: `${app.studentCode.toLowerCase()}@kkumail.com`,
-              }));
-            summaryData = {
-              ...summaryData,
-              allocations: defaultAllocations,
-            };
-          }
-        } catch {
-          // ignore evaluation results load error
-        }
-      }
+      const summaryData = res.data;
 
       setSummary(summaryData);
       setItems(summaryData.allocations);

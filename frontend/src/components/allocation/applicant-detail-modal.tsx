@@ -5,7 +5,7 @@
  */
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   User,
   Shield,
@@ -37,18 +37,28 @@ export function ApplicantDetailModal({
   const [revealing, setRevealing] = useState(false);
   const [showConfirmReveal, setShowConfirmReveal] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [revealError, setRevealError] = useState<string | null>(null);
+
+  // รีเซ็ตข้อมูลที่เปิดเผยแล้วเมื่อเปลี่ยนผู้สมัครหรือปิด modal (PDPA: ห้ามค้างเลขบัตรของคนก่อนหน้า)
+  useEffect(() => {
+    setRevealedId(null);
+    setRevealError(null);
+    setShowConfirmReveal(false);
+    setCopied(false);
+    setRevealing(false);
+  }, [applicant?.applicantId, isOpen]);
 
   if (!isOpen || !applicant) return null;
 
   const handleRevealConfirm = async () => {
     setRevealing(true);
+    setRevealError(null);
     try {
       const res = await revealApplicantCitizenId(applicant.applicantId);
       setRevealedId(res.citizenId);
       setShowConfirmReveal(false);
     } catch {
-      // Fallback mock 13 digits for testing/mocking
-      setRevealedId('1100200345678');
+      setRevealError('ไม่สามารถดึงเลขประจำตัวประชาชนได้ กรุณาลองใหม่อีกครั้ง');
       setShowConfirmReveal(false);
     } finally {
       setRevealing(false);
@@ -139,6 +149,12 @@ export function ApplicantDetailModal({
               <Shield className="w-4 h-4 text-blue-600 shrink-0" />
               <span>เลขประจำตัวประชาชน (สำหรับโอนเงินทุน)</span>
             </div>
+
+            {revealError ? (
+              <p className="text-xs text-red-600" role="alert">
+                {revealError}
+              </p>
+            ) : null}
 
             {revealedId ? (
               <div className="flex items-center justify-between p-2.5 bg-white border border-emerald-300 rounded-lg">

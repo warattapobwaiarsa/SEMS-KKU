@@ -12,7 +12,6 @@ import {
   Alert,
   Badge,
   Button,
-  CustomSelect,
   Modal,
   ModalBody,
   ModalFooter,
@@ -23,7 +22,6 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-  type SelectOption,
 } from '@/components/ui';
 import { ApiError } from '@/lib/api-client';
 import {
@@ -31,18 +29,13 @@ import {
   downloadUserImportTemplate,
   previewUserExcel,
 } from '@/services/users.service';
-import type { UserImportPreviewResponse, UserRole } from '@/types/users';
+import type { UserImportPreviewResponse } from '@/types/users';
 
 export interface ImportUsersModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: (importedCount: number) => void;
 }
-
-const ROLE_OPTIONS: SelectOption<UserRole>[] = [
-  { value: 'EVALUATOR', label: 'ผู้ประเมิน (EVALUATOR)' },
-  { value: 'ADMIN', label: 'ผู้ดูแลระบบ (ADMIN)' },
-];
 
 export function ImportUsersModal({
   isOpen,
@@ -51,7 +44,6 @@ export function ImportUsersModal({
 }: ImportUsersModalProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
-  const [defaultRole, setDefaultRole] = useState<UserRole>('EVALUATOR');
   const [preview, setPreview] = useState<UserImportPreviewResponse | null>(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -60,7 +52,6 @@ export function ImportUsersModal({
   const resetState = () => {
     setPreview(null);
     setError(null);
-    setDefaultRole('EVALUATOR');
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -100,9 +91,9 @@ export function ImportUsersModal({
     setError(null);
     setConfirming(true);
     try {
+      // การนำเข้าจาก Excel สร้างได้เฉพาะบทบาท EVALUATOR (Admin ต้องสร้างผ่านฟอร์มเพิ่มผู้ใช้งาน)
       const res = await confirmUserImport({
         previewToken: preview.previewToken,
-        defaultRole,
       });
       resetState();
       onSuccess(res.importedCount);
@@ -140,27 +131,24 @@ export function ImportUsersModal({
         {error && <Alert variant="destructive">{error}</Alert>}
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-border/80">
-          <div className="flex items-center gap-2 text-sm text-foreground">
-            <FileSpreadsheet className="w-4 h-4 text-primary shrink-0" />
-            <span>บทบาทสำหรับบัญชีที่นำเข้า:</span>
+          <div className="flex items-start gap-2 text-sm text-foreground">
+            <FileSpreadsheet className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+            <span>
+              บัญชีที่นำเข้าจะถูกกำหนดบทบาทเป็น{' '}
+              <strong>ผู้ประเมิน (EVALUATOR)</strong> — หากต้องการเพิ่มผู้ดูแลระบบ
+              กรุณาใช้ปุ่ม «เพิ่มผู้ใช้งาน»
+            </span>
           </div>
-          <div className="flex items-center gap-2">
-            <CustomSelect
-              value={defaultRole}
-              onChange={setDefaultRole}
-              options={ROLE_OPTIONS}
-              width="w-56"
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              leftIcon={<Download className="w-3.5 h-3.5" />}
-              onClick={handleDownloadTemplate}
-            >
-              ไฟล์ตัวอย่าง
-            </Button>
-          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="shrink-0"
+            leftIcon={<Download className="w-3.5 h-3.5" />}
+            onClick={handleDownloadTemplate}
+          >
+            ไฟล์ตัวอย่าง
+          </Button>
         </div>
 
         {/* Drag & Drop Zone */}

@@ -47,6 +47,10 @@ import {
 import { ApplicantScoreDetailModal } from '@/components/evaluation-results/applicant-score-detail-modal';
 import { RoundStageIndicator } from '@/components/rounds/round-stage-indicator';
 import { useDebounce } from '@/lib/use-debounce';
+import {
+  DEFAULT_TARGET_SCORE,
+  SCORE_LEVEL_THRESHOLDS,
+} from '@/lib/constants';
 
 export default function RoundEvaluationResultsDetailPage() {
   const params = useParams();
@@ -590,9 +594,9 @@ export default function RoundEvaluationResultsDetailPage() {
                         <div>
                           <span
                             className={`font-mono font-bold text-base ${
-                              item.finalScore.average >= 80
+                              item.finalScore.average >= SCORE_LEVEL_THRESHOLDS.good
                                 ? 'text-emerald-600 dark:text-emerald-400'
-                                : item.finalScore.average >= 60
+                                : item.finalScore.average >= SCORE_LEVEL_THRESHOLDS.pass
                                 ? 'text-primary'
                                 : 'text-amber-600 dark:text-amber-400'
                             }`}
@@ -600,21 +604,25 @@ export default function RoundEvaluationResultsDetailPage() {
                             {item.finalScore.display}
                           </span>
                           <span className="text-xs text-muted-foreground ml-1">
-                            / {resultsData?.round?.criteria?.targetScore || 100}
+                            /{' '}
+                            {resultsData?.round?.criteria?.targetScore ||
+                              DEFAULT_TARGET_SCORE}
                           </span>
                         </div>
                         <div className="w-20 ml-auto h-1.5 bg-muted rounded-full overflow-hidden mt-1 flex">
                           <div
                             style={{
                               width: `${Math.min(
-                                (item.finalScore.average / (resultsData?.round?.criteria?.targetScore || 100)) * 100,
+                                (item.finalScore.average /
+                                  (resultsData?.round?.criteria?.targetScore ||
+                                    DEFAULT_TARGET_SCORE)) * 100,
                                 100,
                               )}%`,
                             }}
                             className={`h-full rounded-full transition-all ${
-                              item.finalScore.average >= 80
+                              item.finalScore.average >= SCORE_LEVEL_THRESHOLDS.good
                                 ? 'bg-emerald-500'
-                                : item.finalScore.average >= 60
+                                : item.finalScore.average >= SCORE_LEVEL_THRESHOLDS.pass
                                 ? 'bg-primary'
                                 : 'bg-amber-500'
                             }`}

@@ -72,13 +72,7 @@ export class AuthService {
    * ดำเนินการเข้าสู่ระบบผ่าน KKU SSO Callback [FR-AUTH-01, FR-AUTH-02, FR-AUTH-03, FR-AUTH-06]
    */
   async loginWithSso(dto: SsoCallbackDto): Promise<SsoLoginResult> {
-    const isMockAuthAllowed = process.env.ALLOW_MOCK_AUTH === 'true';
-    const isProduction = process.env.NODE_ENV === 'production';
-
-    // ใน Production ที่ไม่ได้เปิด ALLOW_MOCK_AUTH ต้องผ่านการยืนยัน assertion/code จาก KKU SSO จริง
-    if (isProduction && !isMockAuthAllowed) {
-      await this.verifyExternalSsoPayload(dto);
-    }
+    await this.verifyExternalSsoPayload(dto);
 
     const normalizedEmail = dto.email.trim().toLowerCase();
     if (!this.isAllowedKkuEmail(normalizedEmail)) {

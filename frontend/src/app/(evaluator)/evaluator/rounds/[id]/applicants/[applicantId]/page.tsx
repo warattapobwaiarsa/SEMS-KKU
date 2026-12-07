@@ -10,7 +10,7 @@
  * - Sequential Navigation Bar สลับผู้สมัคร [คนก่อนหน้า] - [คนถัดไป] พร้อม Unsaved State Guard
  * - Cloud Auto-save indicator นุ่มนวล
  *
- * ทุก request ส่ง header X-User-Id (mock auth ชั่วคราว จนกว่าจะมี KKU SSO [FR-AUTH-01])
+ * ทุก request ระบุตัวตนด้วย session cookie `sems_session` [FR-AUTH-01]
  * ไม่แสดงคะแนนหรือชื่อผู้ประเมินคนอื่น [BR-SCR-01]
  */
 'use client';

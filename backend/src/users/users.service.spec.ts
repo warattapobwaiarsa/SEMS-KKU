@@ -108,3 +108,38 @@ describe('UsersService.update — self-deactivation & admin protection', () => {
     expect(auditLogCreateMock).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('UsersService.confirmImport — Excel import เฉพาะ EVALUATOR', () => {
+  let service: UsersService;
+
+  const transactionMock = jest.fn();
+  const mockPrisma = {
+    user: { findMany: jest.fn() },
+    $transaction: transactionMock,
+  } as unknown as PrismaService;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    service = new UsersService(mockPrisma, new UserExcelParserService());
+  });
+
+  it('ปฏิเสธเมื่อพยายามนำเข้าเป็น ADMIN', async () => {
+    await expect(
+      service.confirmImport({
+        previewToken: 'any-token',
+        defaultRole: UserRole.ADMIN,
+      }),
+    ).rejects.toMatchObject({ errorCode: 'IMPORT_ROLE_NOT_ALLOWED' });
+
+    expect(transactionMock).not.toHaveBeenCalled();
+  });
+
+  it('ไม่บล็อก EVALUATOR และไปตรวจ preview token ต่อตามปกติ', async () => {
+    await expect(
+      service.confirmImport({
+        previewToken: 'missing-token',
+        defaultRole: UserRole.EVALUATOR,
+      }),
+    ).rejects.toMatchObject({ errorCode: 'PREVIEW_TOKEN_EXPIRED' });
+  });
+});

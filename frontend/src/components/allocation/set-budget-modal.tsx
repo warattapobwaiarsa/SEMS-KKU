@@ -165,6 +165,7 @@ export function SetBudgetModal({
                   setMaxRecipientsStr(e.target.value);
                   setError(null);
                 }}
+                onWheel={(e) => e.currentTarget.blur()}
                 placeholder="เช่น 5"
                 className="w-full px-3.5 py-2.5 pr-12 text-base font-mono font-bold bg-background border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition"
               />

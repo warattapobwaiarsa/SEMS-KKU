@@ -112,6 +112,7 @@ describe('RoundsController', () => {
         amountOptions: [{ amount: 5000 }, { amount: 10000 }],
         totalBudget: 100000,
         maxRecipients: 5,
+        evaluatorIds: [2],
       };
       const mockCreated = {
         id: 1,

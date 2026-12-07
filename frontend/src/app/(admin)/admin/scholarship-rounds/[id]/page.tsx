@@ -9,6 +9,8 @@ import {
   CloseStatusCheck 
 } from '@/types/rounds';
 import { CriteriaDetail } from '@/types/criteria';
+import { DEFAULT_TARGET_SCORE, getCurrentAcademicYearBE } from '@/lib/constants';
+import { ApiError } from '@/lib/api-client';
 import { 
   fetchRoundById, 
   checkOpenReadiness, 
@@ -24,7 +26,7 @@ import {
   validateSubCriteriaOptions,
   type SubCriteriaOptionDraft,
 } from '@/components/admin/criteria-options-editor';
-import { fetchCriteriaList } from '@/services/criteria.service';
+import { fetchAllCriteria } from '@/services/criteria.service';
 import { 
   Layers, 
   CheckCircle2, 
@@ -78,6 +80,7 @@ export default function RoundDetailPage() {
   };
 
   const [round, setRound] = useState<ScholarshipRoundDetail | null>(null);
+  const [evaluatorsDirty, setEvaluatorsDirty] = useState(false);
   const [loading, setLoading] = useState(true);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -191,7 +194,9 @@ export default function RoundDetailPage() {
   // Edit Round Info Modal State
   const [showEditModal, setShowEditModal] = useState(false);
   const [editName, setEditName] = useState('');
-  const [editAcademicYear, setEditAcademicYear] = useState<number>(2569);
+  const [editAcademicYear, setEditAcademicYear] = useState<number>(() =>
+    getCurrentAcademicYearBE(),
+  );
   const [editSemester, setEditSemester] = useState<number>(1);
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
@@ -242,15 +247,16 @@ export default function RoundDetailPage() {
   };
 
   const loadData = useCallback(async () => {
-    if (!roundId) return;
+    if (!Number.isInteger(roundId) || roundId <= 0) return;
     try {
       setLoading(true);
       setErrorBanner(null);
-      const [roundRes, criteriaRes] = await Promise.all([
+      const [roundRes, criteria] = await Promise.all([
         fetchRoundById(roundId),
-        fetchCriteriaList({ limit: 100 }),
+        fetchAllCriteria(),
       ]);
       setRound(roundRes.data);
+      setEvaluatorsDirty(false);
       if (roundRes.data.status === 'DRAFT' && roundRes.data.criteria) {
         const drafts: Record<number, SubCriteriaOptionDraft[]> = {};
         roundRes.data.criteria.subCriteria.forEach((sub) => {
@@ -263,7 +269,7 @@ export default function RoundDetailPage() {
         });
         setOptionDrafts(drafts);
       }
-      setCriteriaList(criteriaRes.data);
+      setCriteriaList(criteria);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'ไม่สามารถโหลดข้อมูลรอบทุนได้';
       setErrorBanner(msg);
@@ -278,6 +284,13 @@ export default function RoundDetailPage() {
   }, [loadData]);
 
   const handleOpenCheckClick = async () => {
+    if (evaluatorsDirty) {
+      setErrorBanner(
+        'กรุณาบันทึกรายชื่อผู้ประเมินประจำรอบทุนก่อนเปิดรอบ (มีการเปลี่ยนแปลงที่ยังไม่บันทึก)',
+      );
+      return;
+    }
+
     try {
       setErrorBanner(null);
       const res = await checkOpenReadiness(roundId);
@@ -342,7 +355,8 @@ export default function RoundDetailPage() {
       await loadData();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'ไม่สามารถปิดรอบทุนได้';
-      if (msg.includes('ROUND_CLOSE_STATE_CHANGED') || msg.includes('เปลี่ยนแปลงไปจากที่รับทราบ')) {
+      const errorCode = err instanceof ApiError ? err.errorCode : undefined;
+      if (errorCode === 'ROUND_CLOSE_STATE_CHANGED' || msg.includes('เปลี่ยนแปลงไปจากที่รับทราบ')) {
         try {
           const freshCheck = await checkCloseStatus(roundId);
           setCloseCheck(freshCheck.data);
@@ -351,7 +365,7 @@ export default function RoundDetailPage() {
         } catch {
           setCloseModalError(msg);
         }
-      } else if (msg.includes('INVALID_ROUND_STATUS') || msg.includes('สถานะเปิดรับสมัคร')) {
+      } else if (errorCode === 'INVALID_ROUND_STATUS' || msg.includes('สถานะเปิดรับสมัคร')) {
         setShowCloseModal(false);
         setErrorBanner(msg);
         void loadData();
@@ -389,7 +403,7 @@ export default function RoundDetailPage() {
     (sum, item) => sum + (Number(item.maxScore) || 0),
     0
   ) ?? 0;
-  const targetScore = round.criteria?.targetScore || 100;
+  const targetScore = round.criteria?.targetScore || DEFAULT_TARGET_SCORE;
   const hasScoredCriteria = Boolean(
     round.criteria?.subCriteria?.some((item) => item.type === 'SCORED')
   );
@@ -483,10 +497,11 @@ export default function RoundDetailPage() {
           key={`evaluators-${round.id}-${(round.evaluators ?? []).map((e) => e.id).join(',')}`}
           roundId={round.id}
           evaluators={round.evaluators ?? []}
-          readOnly={round.status === 'CLOSED'}
+          readOnly={round.status === 'OPEN'}
           onUpdated={() => {
             void loadData();
           }}
+          onDirtyChange={setEvaluatorsDirty}
         />
         {/* Card 1: ข้อมูลทั่วไปของรอบทุน */}
         <Card className="p-6 space-y-5">
@@ -794,7 +809,7 @@ export default function RoundDetailPage() {
                   max={2700}
                   required
                   value={editAcademicYear}
-                  onChange={(e) => setEditAcademicYear(parseInt(e.target.value) || 2569)}
+                  onChange={(e) => setEditAcademicYear(parseInt(e.target.value) || getCurrentAcademicYearBE())}
                   onWheel={(e) => e.currentTarget.blur()}
                   onKeyDown={(e) => {
                     if (['ArrowUp', 'ArrowDown', 'e', 'E', '+', '-'].includes(e.key)) {

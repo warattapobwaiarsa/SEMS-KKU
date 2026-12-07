@@ -1,5 +1,4 @@
 import { apiClient } from '@/lib/api-client';
-import { getAdminId } from '@/lib/mock-evaluator';
 import { ApiResponse } from '@/types/criteria';
 import {
   ScholarshipRoundListItem,
@@ -123,9 +122,6 @@ export async function assignRoundEvaluators(
     `/scholarship-rounds/${id}/evaluators`,
     {
       method: 'PUT',
-      headers: {
-        'X-User-Id': getAdminId(),
-      },
       body: JSON.stringify({ evaluatorIds }),
     },
   );
@@ -134,8 +130,5 @@ export async function assignRoundEvaluators(
 export async function deleteRound(id: number): Promise<{ success: boolean; message: string }> {
   return apiClient<{ success: boolean; message: string }>(`/scholarship-rounds/${id}`, {
     method: 'DELETE',
-    headers: {
-      'X-User-Id': getAdminId(),
-    },
   });
 }

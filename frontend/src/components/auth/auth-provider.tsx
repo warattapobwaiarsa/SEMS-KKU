@@ -8,7 +8,6 @@ import React, {
   useState,
 } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { clearAuthSession } from '@/lib/mock-evaluator';
 import { fetchCurrentUser, logoutSession } from '@/services/auth.service';
 import type { SessionUser } from '@/types/auth';
 
@@ -76,7 +75,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const customEvent = event as CustomEvent<{ errorCode?: string }>;
       const reason = mapErrorCodeToReason(customEvent.detail?.errorCode);
       setUser(null);
-      clearAuthSession();
       if (pathname !== '/login') {
         router.replace(`/login?reason=${reason}`);
       }
@@ -95,7 +93,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Clear local session state even if the server session already expired
     } finally {
       setUser(null);
-      clearAuthSession();
       router.replace('/login');
     }
   }, [router]);

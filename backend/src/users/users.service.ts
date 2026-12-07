@@ -331,6 +331,16 @@ export class UsersService {
   }
 
   async confirmImport(dto: ConfirmUserImportDto, actorId?: number) {
+    // นำเข้าจาก Excel สร้างได้เฉพาะ EVALUATOR — บัญชี ADMIN ต้องสร้างผ่าน endpoint สร้างผู้ใช้เท่านั้น
+    if (dto.defaultRole && dto.defaultRole !== UserRole.EVALUATOR) {
+      throw new BusinessException({
+        errorCode: 'IMPORT_ROLE_NOT_ALLOWED',
+        statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+        message:
+          'การนำเข้าจากไฟล์ Excel รองรับเฉพาะบทบาทผู้ประเมิน (EVALUATOR) เท่านั้น',
+      });
+    }
+
     this.purgeExpiredPreviews();
     const preview = this.previewCache.get(dto.previewToken);
     if (!preview) {
@@ -351,7 +361,7 @@ export class UsersService {
       });
     }
 
-    const role = dto.defaultRole ?? UserRole.EVALUATOR;
+    const role = UserRole.EVALUATOR;
     const hashedRows = await Promise.all(
       validRows.map(async (row) => ({
         name: row.name,

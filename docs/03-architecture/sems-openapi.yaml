@@ -3326,12 +3326,6 @@ paths:
           required: true
           schema:
             type: integer
-        - name: X-User-Id
-          in: header
-          required: false
-          schema:
-            type: string
-          description: Mock Auth user ID (required for evaluator role resolution)
       responses:
         "200":
           description: Real road driving distance and duration calculated via OSRM External API

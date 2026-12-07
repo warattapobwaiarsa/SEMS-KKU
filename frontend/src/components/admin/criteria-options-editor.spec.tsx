@@ -105,4 +105,22 @@ describe('CriteriaOptionsEditor (Feature 1)', () => {
       /กรุณากำหนดคะแนนเต็มของข้อย่อยให้มากกว่า 0/,
     );
   });
+
+  it('เลื่อน scroll ขณะโฟกัสช่องคะแนนแล้วช่องเสียโฟกัสทันที (ค่าคะแนนไม่เปลี่ยน)', () => {
+    render(
+      <CriteriaOptionsEditor
+        options={[{ label: 'A', score: 5 }]}
+        maxScore={10}
+        onChange={vi.fn()}
+      />,
+    );
+
+    const scoreInput = screen.getByLabelText('คะแนนตัวเลือกที่ 1');
+    scoreInput.focus();
+    expect(scoreInput).toHaveFocus();
+
+    fireEvent.wheel(scoreInput);
+
+    expect(scoreInput).not.toHaveFocus();
+  });
 });
