@@ -1,0 +1,125 @@
+'use client';
+
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { clearAuthSession } from '@/lib/mock-evaluator';
+import { fetchCurrentUser, logoutSession } from '@/services/auth.service';
+import type { SessionUser } from '@/types/auth';
+
+interface AuthContextValue {
+  user: SessionUser | null;
+  isLoading: boolean;
+  isAuthenticated: boolean;
+  setUser: (user: SessionUser | null) => void;
+  refreshUser: () => Promise<SessionUser | null>;
+  logout: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+
+function mapErrorCodeToReason(errorCode?: string): string {
+  if (errorCode === 'SESSION_REPLACED' || errorCode === 'SESSION_IDLE_TIMEOUT') {
+    return 'session_expired';
+  }
+  if (errorCode === 'ACCOUNT_DEACTIVATED') {
+    return 'deactivated';
+  }
+  return 'unauthorized';
+}
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [user, setUser] = useState<SessionUser | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  const refreshUser = useCallback(async (): Promise<SessionUser | null> => {
+    try {
+      const current = await fetchCurrentUser();
+      setUser(current);
+      return current;
+    } catch {
+      setUser(null);
+      return null;
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchCurrentUser()
+      .then((current) => {
+        if (!cancelled) setUser(current);
+      })
+      .catch(() => {
+        if (!cancelled) setUser(null);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const handleUnauthorized = (event: Event) => {
+      const customEvent = event as CustomEvent<{ errorCode?: string }>;
+      const reason = mapErrorCodeToReason(customEvent.detail?.errorCode);
+      setUser(null);
+      clearAuthSession();
+      if (pathname !== '/login') {
+        router.replace(`/login?reason=${reason}`);
+      }
+    };
+
+    window.addEventListener('sems_auth_unauthorized', handleUnauthorized);
+    return () => {
+      window.removeEventListener('sems_auth_unauthorized', handleUnauthorized);
+    };
+  }, [pathname, router]);
+
+  const logout = useCallback(async () => {
+    try {
+      await logoutSession();
+    } catch {
+      // Clear local session state even if the server session already expired
+    } finally {
+      setUser(null);
+      clearAuthSession();
+      router.replace('/login');
+    }
+  }, [router]);
+
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        isLoading,
+        isAuthenticated: user !== null,
+        setUser,
+        refreshUser,
+        logout,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth(): AuthContextValue {
+  const context = useContext(AuthContext);
+  if (!context) {
+    throw new Error('useAuth must be used within an AuthProvider');
+  }
+  return context;
+}

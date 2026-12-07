@@ -17,12 +17,15 @@ import {
 } from '@nestjs/common';
 import { User } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { extractSessionId } from '../cookie.util';
 import { AppException } from '../exceptions/app.exception';
+import { resolveUserFromSessionId } from './session-auth.util';
 
 /** รูปแบบ request ที่ผ่าน MockAuthGuard แล้ว (มีข้อมูล user แนบอยู่) */
 export interface RequestWithUser {
   headers: Record<string, string | string[] | undefined>;
   user?: User;
+  sessionId?: string;
 }
 
 @Injectable()
@@ -30,7 +33,20 @@ export class MockAuthGuard implements CanActivate {
   constructor(private readonly prismaService: PrismaService) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    // 0) ป้องกันความปลอดภัย: ห้ามใช้ MockAuthGuard บน Production เว้นแต่จะระบุชัดเจนว่าอนุญาต (เช่น สำหรับ Demo / Staging)
+    const request = context.switchToHttp().getRequest<RequestWithUser>();
+
+    // 0a) หากมี Cookie session ให้ตรวจสอบผ่าน SessionAuth จริงก่อน (ใช้ได้ทั้ง Dev และ Production)
+    const sessionId = extractSessionId(request.headers);
+    if (sessionId) {
+      request.user = await resolveUserFromSessionId(
+        this.prismaService,
+        sessionId,
+      );
+      request.sessionId = sessionId;
+      return true;
+    }
+
+    // 0b) ป้องกันความปลอดภัย: ห้ามใช้ MockAuthGuard (X-User-Id) บน Production เว้นแต่จะระบุชัดเจนว่าอนุญาต
     const isMockAuthAllowed = process.env.ALLOW_MOCK_AUTH === 'true';
     if (process.env.NODE_ENV === 'production' && !isMockAuthAllowed) {
       throw new AppException(
@@ -38,8 +54,6 @@ export class MockAuthGuard implements CanActivate {
         HttpStatus.FORBIDDEN,
       );
     }
-
-    const request = context.switchToHttp().getRequest<RequestWithUser>();
 
     // 1) ต้องส่ง header X-User-Id มา ไม่งั้นถือว่าไม่ได้ล็อกอิน [FR-AUTH-02]
     const rawUserId = request.headers['x-user-id'];
