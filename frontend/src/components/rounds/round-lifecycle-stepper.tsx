@@ -114,10 +114,10 @@ export function RoundLifecycleStepper({
         )}
         {currentStep === 4 && (
           <Link
-            href="/admin/reports"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 hover:underline"
+            href={`/admin/evaluation-results/${roundId}`}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 hover:underline"
           >
-            <span>ไปศูนย์ออกรายงาน (PDPA)</span>
+            <span>ไปหน้าผลการประเมินและส่งออกคะแนน</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         )}

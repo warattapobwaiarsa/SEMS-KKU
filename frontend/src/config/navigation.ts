@@ -31,13 +31,6 @@ export const ADMIN_NAV_ITEMS: NavItemConfig[] = [
     description: "กำหนดงบประมาณและบันทึกผลการจัดสรรทุน",
     group: "การดำเนินงาน (Operations)",
   },
-  {
-    title: "รายงานและสถิติ",
-    href: "/admin/reports",
-    iconName: "BarChart3",
-    description: "ส่งออกรายงานสรุปผลและรายงานการจัดสรรทุนพร้อมรหัสผ่าน",
-    group: "การดำเนินงาน (Operations)",
-  },
   // การตั้งค่าระบบและเกณฑ์ (Settings & Master Data)
   {
     title: "ประเภททุนการศึกษา",

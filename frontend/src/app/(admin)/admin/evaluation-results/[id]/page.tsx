@@ -18,9 +18,13 @@ import {
   RefreshCw,
   Sliders,
   Layers,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { fetchRoundById } from '@/services/rounds.service';
-import { fetchRoundEvaluationResults } from '@/services/evaluation-results.service';
+import {
+  fetchRoundEvaluationResults,
+  exportRoundRawScoresExcel,
+} from '@/services/evaluation-results.service';
 import type { ScholarshipRoundDetail } from '@/types/rounds';
 import type {
   RoundEvaluationResultsData,
@@ -58,6 +62,7 @@ export default function RoundEvaluationResultsDetailPage() {
   });
   const [loading, setLoading] = useState(true);
   const [loadingRound, setLoadingRound] = useState(true);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Search and Filter states
@@ -125,6 +130,25 @@ export default function RoundEvaluationResultsDetailPage() {
     setModalOpen(true);
   };
 
+  const handleExportRawScores = async () => {
+    if (!roundId || isNaN(roundId) || status !== 'CLOSED' || exporting) {
+      return;
+    }
+    setExporting(true);
+    setError(null);
+    try {
+      await exportRoundRawScoresExcel(roundId);
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'เกิดข้อผิดพลาดในการส่งออกไฟล์คะแนนดิบ',
+      );
+    } finally {
+      setExporting(false);
+    }
+  };
+
   // ใช้ข้อมูลที่กรองและแบ่งหน้ามาจากเซิร์ฟเวอร์โดยตรง (รักษา rank จริงทั้งรอบ)
   const displayItems = resultsData?.items ?? [];
 
@@ -158,7 +182,23 @@ export default function RoundEvaluationResultsDetailPage() {
           <span>กลับสู่หน้ารายการผลการประเมิน</span>
         </Link>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={status !== 'CLOSED' || exporting || loadingRound}
+            onClick={() => void handleExportRawScores()}
+            leftIcon={<FileSpreadsheet className="h-4 w-4" />}
+            title={
+              status !== 'CLOSED'
+                ? 'สามารถส่งออกคะแนนดิบได้เฉพาะรอบทุนที่ปิดแล้วเท่านั้น'
+                : 'ส่งออกคะแนนดิบเป็นไฟล์ Excel (.xlsx)'
+            }
+          >
+            {exporting ? 'กำลังส่งออก...' : 'Export คะแนนดิบ (.xlsx)'}
+          </Button>
+
           <Link href="/admin/scholarship-allocation">
             <Button
               type="button"
