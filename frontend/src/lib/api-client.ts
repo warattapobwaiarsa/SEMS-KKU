@@ -32,8 +32,9 @@ export async function apiClient<T>(
     headers.set('X-Requested-With', 'XMLHttpRequest');
   }
 
-  // Auto-inject Mock Auth Identity (X-User-Id) เพื่อความปลอดภัยและไม่ให้กระทบ Service อื่นๆ
-  if (!headers.has('X-User-Id') && !headers.has('x-user-id')) {
+  // Auto-inject Mock Auth Identity (X-User-Id) เฉพาะเมื่อเปิดโหมด Mock Auth ในสภาพแวดล้อมพัฒนา
+  const allowMockAuth = process.env.NEXT_PUBLIC_ALLOW_MOCK_AUTH === 'true';
+  if (allowMockAuth && !headers.has('X-User-Id') && !headers.has('x-user-id')) {
     const roleHeader = headers.get('x-user-role');
     if (roleHeader === 'ADMIN') {
       headers.set('X-User-Id', getAdminId());
@@ -56,6 +57,7 @@ export async function apiClient<T>(
   try {
     res = await fetch(url, {
       ...options,
+      credentials: options.credentials ?? 'include',
       headers,
     });
   } catch (networkError) {
@@ -77,6 +79,18 @@ export async function apiClient<T>(
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
+    if (
+      res.status === 401 &&
+      typeof window !== 'undefined' &&
+      !endpoint.startsWith('/auth/sso/callback') &&
+      !endpoint.startsWith('/auth/me')
+    ) {
+      window.dispatchEvent(
+        new CustomEvent('sems_auth_unauthorized', {
+          detail: { errorCode: errorData.errorCode },
+        }),
+      );
+    }
     const message = formatErrorMessage(
       errorData.errorCode,
       errorData.params,

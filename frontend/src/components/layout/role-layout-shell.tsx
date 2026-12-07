@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/components/auth/auth-provider";
 import type { NavItemConfig, UserProfile } from "@/types/navigation";
 import {
   MOCK_ADMINS,
@@ -44,6 +46,8 @@ export function RoleLayoutShell({
   children,
   mainClassName,
 }: RoleLayoutShellProps) {
+  const router = useRouter();
+  const { user: authUser, isLoading: isAuthLoading, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
@@ -61,8 +65,36 @@ export function RoleLayoutShell({
     () => null,
   );
 
+  useEffect(() => {
+    if (isAuthLoading) return;
+
+    if (authUser) {
+      const expectedRole = authUser.role === "ADMIN" ? "admin" : "evaluator";
+      if (expectedRole !== user.role) {
+        router.replace(
+          authUser.role === "ADMIN"
+            ? "/admin/scholarship-rounds"
+            : "/evaluator/rounds",
+        );
+      }
+      return;
+    }
+
+    if (process.env.NEXT_PUBLIC_ALLOW_MOCK_AUTH !== "true") {
+      router.replace("/login?reason=unauthorized");
+    }
+  }, [isAuthLoading, authUser, user.role, router]);
+
   let activeUser = user;
-  if (mounted) {
+  if (authUser) {
+    activeUser = {
+      ...user,
+      id: String(authUser.id),
+      name: authUser.name,
+      email: authUser.email,
+      role: authUser.role === "ADMIN" ? "admin" : "evaluator",
+    };
+  } else if (mounted) {
     if (user.role === "evaluator" && activeEvaluatorId) {
       const profile = MOCK_EVALUATORS.find((ev) => ev.id === activeEvaluatorId);
       if (profile) {
@@ -97,6 +129,7 @@ export function RoleLayoutShell({
         user={activeUser}
         isCollapsed={isSidebarCollapsed}
         onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
+        onLogout={() => void logout()}
         className="hidden md:flex"
       />
 
@@ -107,6 +140,7 @@ export function RoleLayoutShell({
         items={items}
         role={activeUser.role}
         user={activeUser}
+        onLogout={() => void logout()}
       />
 
       {/* Main Content Area */}

@@ -1,9 +1,12 @@
 import { PrismaClient, UserRole } from '@prisma/client';
+import { hashPassword } from '../src/common/crypto.util';
 
 const prisma = new PrismaClient();
 
 async function main() {
   console.log('🌱 Starting database seeding (Users only)...');
+  const defaultPassword = process.env.SEED_DEFAULT_PASSWORD || 'Sems@2026!';
+  const defaultPasswordHash = await hashPassword(defaultPassword);
 
   const admin = await prisma.user.upsert({
     where: { email: 'admin@kku.ac.th' },
@@ -11,12 +14,14 @@ async function main() {
       name: 'ผู้ดูแลระบบ ทุนการศึกษา (Admin)',
       role: UserRole.ADMIN,
       isActive: true,
+      passwordHash: defaultPasswordHash,
     },
     create: {
       email: 'admin@kku.ac.th',
       name: 'ผู้ดูแลระบบ ทุนการศึกษา (Admin)',
       role: UserRole.ADMIN,
       isActive: true,
+      passwordHash: defaultPasswordHash,
     },
   });
 
@@ -26,12 +31,14 @@ async function main() {
       name: 'ศ.ดร. สุรชัย ใจมั่น (กรรมการประเมินทุน 1)',
       role: UserRole.EVALUATOR,
       isActive: true,
+      passwordHash: defaultPasswordHash,
     },
     create: {
       email: 'evaluator1@kku.ac.th',
       name: 'ศ.ดร. สุรชัย ใจมั่น (กรรมการประเมินทุน 1)',
       role: UserRole.EVALUATOR,
       isActive: true,
+      passwordHash: defaultPasswordHash,
     },
   });
 
@@ -41,12 +48,14 @@ async function main() {
       name: 'ผศ.ดร. วิภาดา เกียรติสกุล (กรรมการประเมินทุน 2)',
       role: UserRole.EVALUATOR,
       isActive: true,
+      passwordHash: defaultPasswordHash,
     },
     create: {
       email: 'evaluator2@kku.ac.th',
       name: 'ผศ.ดร. วิภาดา เกียรติสกุล (กรรมการประเมินทุน 2)',
       role: UserRole.EVALUATOR,
       isActive: true,
+      passwordHash: defaultPasswordHash,
     },
   });
 
@@ -56,12 +65,14 @@ async function main() {
       name: 'รศ.ดร. นพดล เจริญพร (กรรมการประเมินทุน 3)',
       role: UserRole.EVALUATOR,
       isActive: true,
+      passwordHash: defaultPasswordHash,
     },
     create: {
       email: 'evaluator3@kku.ac.th',
       name: 'รศ.ดร. นพดล เจริญพร (กรรมการประเมินทุน 3)',
       role: UserRole.EVALUATOR,
       isActive: true,
+      passwordHash: defaultPasswordHash,
     },
   });
 

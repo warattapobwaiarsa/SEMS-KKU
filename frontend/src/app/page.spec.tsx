@@ -1,76 +1,70 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import HomePage from './page';
-import * as mockEvaluatorModule from '@/lib/mock-evaluator';
+import type { SessionUser } from '@/types/auth';
 
-// Mock next/navigation
-const pushMock = vi.fn();
+const replaceMock = vi.fn();
+let mockAuthState: { user: SessionUser | null; isLoading: boolean } = {
+  user: null,
+  isLoading: false,
+};
+
 vi.mock('next/navigation', () => ({
   useRouter: () => ({
-    push: pushMock,
+    replace: replaceMock,
   }),
 }));
 
-describe('HomePage Component (Option 1: Dual-Card Embedded Dropdowns)', () => {
+vi.mock('@/components/auth/auth-provider', () => ({
+  useAuth: () => mockAuthState,
+}));
+
+describe('HomePage Redirect', () => {
   beforeEach(() => {
-    localStorage.clear();
-    pushMock.mockClear();
-    vi.restoreAllMocks();
+    replaceMock.mockClear();
+    mockAuthState = { user: null, isLoading: false };
   });
 
-  it('renders system title, KKU EN badge, and main heading', () => {
+  it('redirects unauthenticated users to /login', () => {
     render(<HomePage />);
-
-    expect(screen.getByText('SEMS')).toBeInTheDocument();
-    expect(screen.getByText('KKU EN')).toBeInTheDocument();
-    expect(screen.getByText('เข้าสู่ระบบตามบทบาทการทำงาน')).toBeInTheDocument();
-    expect(screen.getByText('ผู้ดูแลระบบ (Admin)')).toBeInTheDocument();
-    expect(screen.getByText('ผู้ประเมิน (Evaluator)')).toBeInTheDocument();
+    expect(
+      screen.getByText('กำลังตรวจสอบสถานะการเข้าสู่ระบบ...'),
+    ).toBeInTheDocument();
+    expect(replaceMock).toHaveBeenCalledWith('/login');
   });
 
-  it('renders dropdowns with account choices for Admin and Evaluator', () => {
+  it('redirects ADMIN users to /admin/scholarship-rounds', () => {
+    mockAuthState = {
+      isLoading: false,
+      user: {
+        id: 1,
+        email: 'admin@kku.ac.th',
+        name: 'Admin',
+        role: 'ADMIN',
+        expiresAt: null,
+        serverTime: '2026-12-07T08:00:00.000Z',
+        idleTimeoutSeconds: 3600,
+      },
+    };
     render(<HomePage />);
-
-    const adminSelect = screen.getByLabelText('เลือกบัญชีผู้ดูแลระบบ:');
-    const evaluatorSelect = screen.getByLabelText('เลือกบัญชีกรรมการผู้ประเมิน:');
-
-    expect(adminSelect).toBeInTheDocument();
-    expect(evaluatorSelect).toBeInTheDocument();
-
-    // Check options present
-    expect(screen.getAllByText(/นายอนุชา ผู้ดูแล/).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText(/ศ.ดร. กรรมการ ประเมินทุน 1/).length).toBeGreaterThanOrEqual(1);
+    expect(replaceMock).toHaveBeenCalledWith('/admin/scholarship-rounds');
   });
 
-  it('handles selecting different evaluator and logs in to /evaluator/rounds', () => {
-    const setEvaluatorSpy = vi.spyOn(mockEvaluatorModule, 'setEvaluatorId');
-
+  it('redirects EVALUATOR users to /evaluator/rounds', () => {
+    mockAuthState = {
+      isLoading: false,
+      user: {
+        id: 2,
+        email: 'evaluator1@kku.ac.th',
+        name: 'Evaluator',
+        role: 'EVALUATOR',
+        expiresAt: null,
+        serverTime: '2026-12-07T08:00:00.000Z',
+        idleTimeoutSeconds: 3600,
+      },
+    };
     render(<HomePage />);
-
-    const evaluatorSelect = screen.getByLabelText('เลือกบัญชีกรรมการผู้ประเมิน:');
-    fireEvent.change(evaluatorSelect, { target: { value: '3' } });
-
-    // Preview should update with evaluator 2
-    expect(screen.getAllByText(/ผศ.ดร. กรรมการ ประเมินทุน 2/).length).toBeGreaterThanOrEqual(1);
-
-    // Click Evaluator login button
-    const evaluatorLoginBtn = screen.getByRole('button', { name: /เข้าสู่ระบบผู้ประเมิน/ });
-    fireEvent.click(evaluatorLoginBtn);
-
-    expect(setEvaluatorSpy).toHaveBeenCalledWith('3');
-    expect(pushMock).toHaveBeenCalledWith('/evaluator/rounds');
-  });
-
-  it('handles Admin login and navigates to /admin/scholarship-rounds', () => {
-    const setAdminSpy = vi.spyOn(mockEvaluatorModule, 'setAdminId');
-
-    render(<HomePage />);
-
-    const adminLoginBtn = screen.getByRole('button', { name: /เข้าสู่ระบบผู้ดูแล/ });
-    fireEvent.click(adminLoginBtn);
-
-    expect(setAdminSpy).toHaveBeenCalledWith('1');
-    expect(pushMock).toHaveBeenCalledWith('/admin/scholarship-rounds');
+    expect(replaceMock).toHaveBeenCalledWith('/evaluator/rounds');
   });
 });
