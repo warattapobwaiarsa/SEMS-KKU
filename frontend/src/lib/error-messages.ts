@@ -9,6 +9,7 @@ export interface ErrorParams {
 
 export const ERROR_MESSAGES: Record<string, string> = {
   // MSG-01 ถึง MSG-33 ตามสเปก BR-SYS-01
+  INVALID_CREDENTIALS: 'อีเมลหรือรหัสผ่านไม่ถูกต้อง',
   ACCOUNT_DEACTIVATED: 'ไม่สามารถเข้าสู่ระบบได้ บัญชีไม่ได้รับสิทธิ์หรือถูกปิดการใช้งาน',
   CANNOT_DEACTIVATE_EVALUATOR_WITH_DRAFT: 'ไม่สามารถปิดบัญชีได้ ผู้ประเมินยังมีผลการประเมินสถานะ Draft ในรอบทุนที่เปิดอยู่',
   CANNOT_DEACTIVATE_SELF_OR_LAST_ADMIN: 'ไม่สามารถปิดบัญชีของตนเองหรือบัญชี Admin คนสุดท้ายได้',

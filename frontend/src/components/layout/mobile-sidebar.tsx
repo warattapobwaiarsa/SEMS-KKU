@@ -11,6 +11,7 @@ interface MobileSidebarProps {
   items: NavItemConfig[];
   role: UserRole;
   user?: UserProfile;
+  onLogout?: () => void;
 }
 
 export function MobileSidebar({
@@ -19,6 +20,7 @@ export function MobileSidebar({
   items,
   role,
   user,
+  onLogout,
 }: MobileSidebarProps) {
   // Close drawer on Escape key press
   useEffect(() => {
@@ -73,6 +75,7 @@ export function MobileSidebar({
           user={user}
           isCollapsed={false}
           onItemClick={onClose}
+          onLogout={onLogout}
           className="w-full border-r-0"
         />
       </div>

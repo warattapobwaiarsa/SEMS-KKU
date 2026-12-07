@@ -16,8 +16,10 @@ import {
 } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { extractSessionId } from '../cookie.util';
 import { AppException } from '../exceptions/app.exception';
 import { RequestWithUser } from './mock-auth.guard';
+import { resolveUserFromSessionId } from './session-auth.util';
 
 export type ResolvedRole = 'ADMIN' | 'EVALUATOR' | null;
 
@@ -32,7 +34,25 @@ export class RoleDispatchGuard implements CanActivate {
   constructor(private readonly prismaService: PrismaService) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    // 0) ป้องกันความปลอดภัย: ห้ามใช้ MockAuth บน Production เว้นแต่จะระบุชัดเจนว่าอนุญาต (เช่น สำหรับ Demo / Staging)
+    const request = context
+      .switchToHttp()
+      .getRequest<RequestWithResolvedRole>();
+
+    // 0a) หากมี Cookie session ให้ตรวจสอบผ่าน SessionAuth จริงก่อน (ใช้ได้ทั้ง Dev และ Production)
+    const sessionId = extractSessionId(request.headers);
+    if (sessionId) {
+      const sessionUser = await resolveUserFromSessionId(
+        this.prismaService,
+        sessionId,
+      );
+      request.user = sessionUser;
+      request.sessionId = sessionId;
+      request.resolvedRole =
+        sessionUser.role === UserRole.ADMIN ? 'ADMIN' : 'EVALUATOR';
+      return true;
+    }
+
+    // 0b) ป้องกันความปลอดภัย: ห้ามใช้ MockAuth บน Production เว้นแต่จะระบุชัดเจนว่าอนุญาต (เช่น สำหรับ Demo / Staging)
     const isMockAuthAllowed = process.env.ALLOW_MOCK_AUTH === 'true';
     if (process.env.NODE_ENV === 'production' && !isMockAuthAllowed) {
       throw new AppException(
@@ -40,10 +60,6 @@ export class RoleDispatchGuard implements CanActivate {
         HttpStatus.FORBIDDEN,
       );
     }
-
-    const request = context
-      .switchToHttp()
-      .getRequest<RequestWithResolvedRole>();
 
     // 1) ต้องส่ง X-User-Id มาเสมอ -> authenticate โหลดจาก DB และต้อง active [Fail-Closed]
     const rawUserId = request.headers['x-user-id'];

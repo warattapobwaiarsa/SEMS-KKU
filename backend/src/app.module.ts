@@ -8,10 +8,12 @@ import { ApplicantsModule } from './applicants/applicants.module';
 import { EvaluationModule } from './evaluation/evaluation.module';
 import { ScholarshipTypesModule } from './scholarship-types/scholarship-types.module';
 import { UsersModule } from './users/users.module';
+import { AuthModule } from './auth/auth.module';
 
 @Module({
   imports: [
     PrismaModule,
+    AuthModule,
     CriteriaModule,
     RoundsModule,
     ApplicantsModule,

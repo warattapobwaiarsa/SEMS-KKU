@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { IBM_Plex_Sans_Thai } from "next/font/google";
+import { AuthProvider } from "@/components/auth/auth-provider";
 import "./globals.css";
 
 const ibmPlexSansThai = IBM_Plex_Sans_Thai({
@@ -23,7 +24,7 @@ export default function RootLayout({
   return (
     <html lang="th" className={`h-full antialiased ${ibmPlexSansThai.variable}`}>
       <body className={`min-h-full flex flex-col ${ibmPlexSansThai.className} font-sans bg-background text-foreground`}>
-        {children}
+        <AuthProvider>{children}</AuthProvider>
       </body>
     </html>
   );
