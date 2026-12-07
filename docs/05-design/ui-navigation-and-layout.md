@@ -21,7 +21,6 @@ flowchart TD
     AdminShell --> A4["/admin/applicants (ผู้สมัคร)"]
     AdminShell --> A5["/admin/evaluation-results (ผลการประเมินและอันดับ)"]
     AdminShell --> A6["/admin/scholarship-allocation (การจัดสรรทุน)"]
-    AdminShell --> A7["/admin/reports (รายงาน)"]
 
     EvaluatorShell --> E1["/evaluator/rounds (รอบทุนที่เปิดประเมิน)"]
     EvaluatorShell --> E2["/evaluator/my-evaluations (ผลการประเมินของฉัน)"]
@@ -31,7 +30,7 @@ flowchart TD
 
 ## 2. โครงสร้างเส้นทางและเมนูตามบทบาท (Role-based Navigation)
 
-### 2.1 แผงควบคุมผู้ดูแลระบบ (Admin — 7 เมนูหลัก)
+### 2.1 แผงควบคุมผู้ดูแลระบบ (Admin — 6 เมนูหลัก)
 | เมนู | URL Path | Icon | หน้าที่ตาม Scope |
 |---|---|---|---|
 | **ผู้ใช้งาน** | `/admin/users` | `Users` | จัดการบัญชีผู้ใช้ สิทธิ์ และอายุการใช้งาน Evaluator (ไม่มีปุ่มลบตาม FR-USR-15) |
@@ -40,7 +39,6 @@ flowchart TD
 | **ผู้สมัคร** | `/admin/applicants` | `UserCheck` | นำเข้า Excel (.xlsx) และตรวจสอบรายชื่อผู้สมัคร (ไม่แสดงเลขบัตร/เบอร์/อีเมลตาม PDPA) |
 | **ผลการประเมินและอันดับ** | `/admin/evaluation-results` | `ListOrdered` | อันดับคะแนนเฉลี่ย Tie-breaker แบบเรียลไทม์ |
 | **การจัดสรรทุน** | `/admin/scholarship-allocation` | `Banknote` | กำหนดงบประมาณรอบ Closed และบันทึกผลการจัดสรรรายคน |
-| **รายงาน** | `/admin/reports` | `BarChart3` | ส่งออกรายงาน Excel สรุปผลประเมิน/จัดสรร พร้อมบังคับตั้งรหัสผ่าน |
 
 ### 2.2 พื้นที่ปฏิบัติงานผู้ประเมิน (Evaluator — 2 เมนูหลัก)
 | เมนู | URL Path | Icon | หน้าที่ตาม Scope |

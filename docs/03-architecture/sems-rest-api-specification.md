@@ -47,7 +47,7 @@ flowchart LR
    - **หมายเหตุด้านสถาปัตยกรรม:** สำหรับผู้ใช้ทั้งมหาวิทยาลัยที่อาจอยู่หลัง NAT IP เดียวกัน การตั้งค่า IP Throttler ในระดับ 100 คำขอ/นาที (และ 30 คำขอ/นาที บน SSO Callback) เพื่อป้องกัน Brute-force/DDoS มีความเสี่ยงต่อ False Positive หากมีการเข้าใช้งานพร้อมกันเป็นจำนวนมาก จึงแนะนำให้ตั้งค่า Reverse Proxy (Nginx/Traefik) ให้อ่าน Client IP ที่แท้จริงผ่าน Header เช่น `X-Forwarded-For` / `CF-Connecting-IP` และอาจจำเป็นต้องปรับเพิ่มโควตา IP Throttler หรือใช้ Subnet-based / Session-assisted Throttling ในสภาพแวดล้อม Production
 
 ### 1.2 การคุ้มครองข้อมูลส่วนบุคคล (PDPA), Rate Limiting และ Log Redaction
-1. **Zero Logging of Sensitive Data (FR-EXP-07):**
+1. **Zero Logging of Sensitive Data (BR-PDP-06):**
    - ติดตั้ง Logging Interceptor / Middleware ตัด (Redact) ค่าในฟิลด์ `password`, `citizenId`, `citizenIdEncrypted`, และ `authorization` ออกจากทุกระดับของ Log (Console, Log File, Proxy, และ APM)
 2. **นโยบายการป้องกัน IDOR (403 vs 404):**
    - **กรณี Role ผิด (Cross-Role):** หาก Evaluator พยายามเรียก Endpoint ที่เป็นของ Admin (เช่น `/api/v1/allocations/*` หรือ `/api/v1/users/*`) ระบบจะส่งกลับ **`HTTP 403 Forbidden`**
@@ -59,7 +59,7 @@ flowchart LR
    - `POST /api/v1/auth/sso/callback`: 30 คำขอ / นาที / IP (จำกัดความถี่เข้มงวดเป็นพิเศษเพื่อป้องกัน Brute-force บน Auth Entry Point ก่อนสร้าง Session)
    - `GET /api/v1/allocations/:id`: 30 คำขอ / นาที / User (ป้องกันการไล่เก็บข้อมูลเบอร์โทร/อีเมลทั้งรอบ)
    - `POST /api/v1/allocations/:id/reveal-citizen-id`: 10 คำขอ / นาที / User (ป้องกันการขูดเลขบัตรประชาชนเต็ม)
-   - `POST /api/v1/reports/*/export`: 5 คำขอ / นาที / User
+   - `GET /api/v1/scholarship-rounds/:roundId/evaluation-results/export-raw`: 5 คำขอ / นาที / User
    - `POST /api/v1/scholarship-rounds/:roundId/applicants/preview-excel`: 3 คำขอ / นาที / User
    - ทรัพยากรทั่วไป: 100 คำขอ / นาที / IP (Layer 1) และตามสิทธิ์ผู้ใช้ (Layer 4)
 
@@ -84,7 +84,7 @@ flowchart LR
    - เมื่อผ่านการยืนยันตัวตนสำเร็จแล้ว ระบบจะคุม Rate Limit รายผู้ใช้ (User ID):
      - `GET /allocations/:id` (30/นาที/User)
      - `POST /allocations/:id/reveal-citizen-id` (10/นาที/User)
-     - `POST /reports/*/export` (5/นาที/User)
+     - `GET /scholarship-rounds/:roundId/evaluation-results/export-raw` (5/นาที/User)
      - `POST .../preview-excel` (3/นาที/User)
 5. **`403 Forbidden` (Layer 5: RBAC Roles Guard):**
    - สิทธิ์ตาม Role ไม่ตรง (Cross-Role Endpoint เช่น Evaluator พยายามเข้าถึง Resource ของ Admin) ส่งกลับ `errorCode: "FORBIDDEN"`
@@ -282,8 +282,9 @@ flowchart LR
 | `PATCH` | `/api/v1/allocations/:id` | `ADMIN` | **บันทึกผลการจัดสรรรายบุคคล:** Body `{ "isAwarded": boolean, "amount": number }`<br>• ตรวจสอบสถานะต้องเป็น `EDITING` (หาก Finalized คืน 409 MSG-26)<br>• ตรวจสอบคะแนนสุดท้ายผ่าน `ScoreCalculationService` เดียวกัน: หากคะแนนเป็น 0.00 ห้ามได้รับทุน (422 MSG-25)<br>• **ป้องกัน Race Condition (NFR-DAT-02):** ดำเนินการใน Transaction โดยใช้ **`SELECT ... FOR UPDATE` ที่แถว `allocation_summaries`** คำนวณยอดรวมใหม่ หากเกินงบคืน 422 MSG-23 *(Log: ALLOCATION_UPDATE บันทึก old/new)* |
 | `POST` | `/api/v1/scholarship-rounds/:roundId/allocation/finalize` | `ADMIN` | ยืนยันผลจัดสรรสำเร็จ (`EDITING` → `FINALIZED`): ล็อกผลจัดสรร (BR-ALC-11) *(Log: ALLOCATION_STATUS_CHANGE)* |
 | `POST` | `/api/v1/scholarship-rounds/:roundId/allocation/reopen` | `ADMIN` | เปิดกลับมาแก้ไข (`FINALIZED` → `EDITING`): ปลดล็อกให้แก้ไขยอดจัดสรรได้ใหม่ (BR-ALC-12) *(Log: ALLOCATION_STATUS_CHANGE)* |
-| `POST` | `/api/v1/reports/evaluation-ranking/export` | `ADMIN` | ส่งออกรายงานสรุปผลและอันดับ (.xlsx Rate limit: 5/min): Body `{ roundId: number, password: string }` (Redact password ออกจาก Log), รอบต้อง `CLOSED`, **คืน Binary Stream พร้อม Header `Content-Disposition`** ไม่รวมเลขบัตร (BR-EXP-06) *(Log: EXPORT_EVALUATION_REPORT)* |
-| `POST` | `/api/v1/reports/allocation/export` | `ADMIN` | ส่งออกรายงานผลการจัดสรร (.xlsx Rate limit: 5/min): Body `{ roundId: number, password: string }`, สถานะจัดสรรต้อง `FINALIZED`, **คืน Binary Stream** รวมเลขบัตรประชาชนเต็ม (BR-EXP-06) *(Log: EXPORT_ALLOCATION_REPORT)* |
+| `GET` | `/api/v1/scholarship-rounds/:roundId/evaluation-results/export-raw` | `ADMIN` | ส่งออกรายงานผลการประเมินเป็นไฟล์ .xlsx (Rate limit แนะนำ 5/min): รอบต้อง `CLOSED`, query `faculty` (ไม่บังคับ), **คืน Binary Stream พร้อม Header `Content-Disposition`**, ไม่รวมเลขบัตรประชาชน, **ไม่บังคับรหัสผ่านไฟล์** *(Log: EXPORT_EVALUATION_REPORT)* |
+
+> **หมายเหตุ:** รายงานผลการจัดสรร (Allocation Export) ถูกยกเลิกและไม่พัฒนาในระบบปัจจุบัน
 
 ---
 
@@ -311,16 +312,15 @@ backend/src/
 │   │   └── sensitive-logging.interceptor.ts # Redact password & citizenId
 │   └── utils/
 │       ├── crypto.util.ts               # AES-256-GCM encryption/decryption [TBD]
-│       └── excel-export.util.ts         # ExcelJS binary streaming & password encryption
+│       └── excel-export.util.ts         # ExcelJS binary streaming (no password encryption)
 ├── modules/
 │   ├── auth/                            # SSO callback, session lifecycle
 │   ├── users/                           # User management, evaluator expiry
 │   ├── scholarship-rounds/              # Rounds lifecycle, open/close checks
 │   ├── criteria/                        # Criteria management, in-place subcriteria update
 │   ├── applicants/                      # Excel stream parsing, preview tokens, bulk import
-│   ├── evaluations/                     # Draft upsert, submit transaction lock, results
+│   ├── evaluations/                     # Draft upsert, submit transaction lock, results, raw-score Excel export
 │   ├── allocations/                     # Budgeting, pessimistic row lock, reveal citizen ID
-│   ├── reports/                         # Encrypted Excel exports
 │   └── audit-log/                       # Audit logging service
 ├── prisma/
 │   ├── prisma.module.ts
