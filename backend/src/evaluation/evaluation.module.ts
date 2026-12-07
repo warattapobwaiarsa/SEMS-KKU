@@ -6,6 +6,7 @@ import { EvaluationWriteService } from './evaluation-write.service';
 import { EvaluationService } from './evaluation.service';
 import { EvaluationResultsController } from './evaluation-results.controller';
 import { EvaluationResultsService } from './evaluation-results.service';
+import { EvaluationExportService } from './evaluation-export.service';
 
 /**
  * โมดูลการประเมินผู้สมัคร (ฝั่ง Evaluator และฝั่ง Admin สรุปคะแนน) [FR-EVL-01] [FR-SCR-01..06]
@@ -18,7 +19,13 @@ import { EvaluationResultsService } from './evaluation-results.service';
     EvaluationReadService,
     EvaluationWriteService,
     EvaluationResultsService,
+    EvaluationExportService,
   ],
-  exports: [EvaluationService, EvaluationReadService, EvaluationResultsService],
+  exports: [
+    EvaluationService,
+    EvaluationReadService,
+    EvaluationResultsService,
+    EvaluationExportService,
+  ],
 })
 export class EvaluationModule {}

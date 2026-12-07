@@ -25,6 +25,6 @@ describe('RoundLifecycleStepper Component', () => {
   it('should indicate step 4 and contextual link for Finalized round', () => {
     render(<RoundLifecycleStepper roundId={3} status="CLOSED" isAllocationFinalized={true} />);
 
-    expect(screen.getByText(/ไปศูนย์ออกรายงาน \(PDPA\)/)).toBeInTheDocument();
+    expect(screen.getByText(/ไปหน้าผลการประเมินและส่งออกคะแนน/)).toBeInTheDocument();
   });
 });
