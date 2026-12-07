@@ -16,6 +16,7 @@ const applicantCountMock = jest.fn();
 const evaluationGroupByMock = jest.fn();
 const mockPrismaService = {
   scholarshipRound: { findUnique: roundFindUniqueMock },
+  roundEvaluator: { findUnique: jest.fn().mockResolvedValue({ id: 1 }) },
   applicant: { findMany: applicantFindManyMock, count: applicantCountMock },
   evaluation: { groupBy: evaluationGroupByMock },
 } as unknown as PrismaService;

@@ -115,6 +115,22 @@ export async function reopenRound(
   });
 }
 
+export async function assignRoundEvaluators(
+  id: number,
+  evaluatorIds: number[],
+): Promise<ApiResponse<ScholarshipRoundDetail>> {
+  return apiClient<ApiResponse<ScholarshipRoundDetail>>(
+    `/scholarship-rounds/${id}/evaluators`,
+    {
+      method: 'PUT',
+      headers: {
+        'X-User-Id': getAdminId(),
+      },
+      body: JSON.stringify({ evaluatorIds }),
+    },
+  );
+}
+
 export async function deleteRound(id: number): Promise<{ success: boolean; message: string }> {
   return apiClient<{ success: boolean; message: string }>(`/scholarship-rounds/${id}`, {
     method: 'DELETE',

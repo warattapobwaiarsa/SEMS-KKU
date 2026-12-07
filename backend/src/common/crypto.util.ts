@@ -107,3 +107,65 @@ export function validateThaiCitizenId(
   const checkDigit = (11 - (sum % 11)) % 10;
   return checkDigit === parseInt(clean[12], 10);
 }
+
+const PASSWORD_KEY_LENGTH = 64;
+
+/**
+ * Hash a plain-text password with a random 16-byte salt using Node crypto.scrypt
+ * Output format: <salt_hex>:<derived_key_hex>
+ */
+export function hashPassword(plainPassword: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const salt = crypto.randomBytes(16).toString('hex');
+    crypto.scrypt(
+      plainPassword,
+      salt,
+      PASSWORD_KEY_LENGTH,
+      (err, derivedKey) => {
+        if (err) {
+          reject(err);
+          return;
+        }
+        resolve(`${salt}:${derivedKey.toString('hex')}`);
+      },
+    );
+  });
+}
+
+/**
+ * Verify a plain-text password against a stored scrypt hash using timingSafeEqual
+ */
+export function verifyPassword(
+  plainPassword: string,
+  storedHash: string,
+): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    const parts = storedHash.split(':');
+    if (parts.length !== 2) {
+      resolve(false);
+      return;
+    }
+    const [salt, keyHex] = parts;
+    if (!salt || !keyHex) {
+      resolve(false);
+      return;
+    }
+    const keyBuffer = Buffer.from(keyHex, 'hex');
+    crypto.scrypt(
+      plainPassword,
+      salt,
+      PASSWORD_KEY_LENGTH,
+      (err, derivedKey) => {
+        if (err) {
+          reject(err);
+          return;
+        }
+        if (keyBuffer.length !== derivedKey.length) {
+          resolve(false);
+          return;
+        }
+        resolve(crypto.timingSafeEqual(keyBuffer, derivedKey));
+      },
+    );
+  });
+}

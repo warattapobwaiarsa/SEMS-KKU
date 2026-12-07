@@ -55,6 +55,7 @@ import {
   Badge,
 } from '@/components/ui';
 import { RoundHeroHeader } from '@/components/rounds/round-hero-header';
+import { RoundEvaluatorsPanel } from '@/components/rounds/round-evaluators-panel';
 import { RoundApplicantsTab } from '@/components/rounds/round-applicants-tab';
 
 export default function RoundDetailPage() {
@@ -478,6 +479,15 @@ export default function RoundDetailPage() {
       {/* Tab Content */}
       {activeTab === 'overview' ? (
         <div className="flex flex-col gap-6">
+        <RoundEvaluatorsPanel
+          key={`evaluators-${round.id}-${(round.evaluators ?? []).map((e) => e.id).join(',')}`}
+          roundId={round.id}
+          evaluators={round.evaluators ?? []}
+          readOnly={round.status === 'CLOSED'}
+          onUpdated={() => {
+            void loadData();
+          }}
+        />
         {/* Card 1: ข้อมูลทั่วไปของรอบทุน */}
         <Card className="p-6 space-y-5">
           <div className="flex items-center justify-between border-b border-border/60 pb-3">

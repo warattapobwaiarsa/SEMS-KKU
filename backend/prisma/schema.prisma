@@ -59,22 +59,25 @@ enum AuditAction {
   SCHOLARSHIP_TYPE_DEACTIVATE
   VIEW_APPLICANT_HISTORY
   EVALUATION_UPDATE
+  ROUND_EVALUATORS_UPDATE
 }
 
 model User {
-  id        Int      @id @default(autoincrement())
-  email     String   @unique
-  name      String
-  role      UserRole
-  isActive  Boolean  @default(true)
-  expiresAt DateTime?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id             Int              @id @default(autoincrement())
+  email          String           @unique
+  name           String
+  passwordHash   String?
+  role           UserRole
+  isActive       Boolean          @default(true)
+  expiresAt      DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
   session              UserSession?
   importBatches        ImportBatch[]
   evaluations          Evaluation[]
   allocationStatusSets AllocationSummary[] @relation("AllocationStatusChangedBy")
   auditLogs            AuditLog[]
+  assignedRounds       RoundEvaluator[]
   @@index([role, isActive])
   @@index([expiresAt])
   @@map("users")
@@ -166,12 +169,27 @@ model ScholarshipRound {
   importBatches     ImportBatch[]
   allocation        AllocationSummary?
   amountOptions     AllocationAmountOption[]
+  evaluators        RoundEvaluator[]
   @@index([status])
   @@index([academicYear, semester])
   @@index([name])
   @@index([criteriaId])
   @@index([scholarshipTypeId])
   @@map("scholarship_rounds")
+}
+
+model RoundEvaluator {
+  id          Int              @id @default(autoincrement())
+  roundId     Int
+  evaluatorId Int
+  assignedAt  DateTime         @default(now())
+  round       ScholarshipRound @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  evaluator   User             @relation(fields: [evaluatorId], references: [id], onDelete: Cascade)
+
+  @@unique([roundId, evaluatorId])
+  @@index([roundId])
+  @@index([evaluatorId])
+  @@map("round_evaluators")
 }
 
 model ImportBatch {

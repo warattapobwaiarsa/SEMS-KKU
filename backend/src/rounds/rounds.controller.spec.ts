@@ -163,7 +163,7 @@ describe('RoundsController', () => {
 
       expect(
         mockEvaluationReadService.getRoundForEvaluator,
-      ).toHaveBeenCalledWith(1);
+      ).toHaveBeenCalledWith(1, undefined);
       expect(result).toBe(mockEvaluatorRound);
     });
   });
