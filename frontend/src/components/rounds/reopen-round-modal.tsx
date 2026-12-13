@@ -85,19 +85,6 @@ export function ReopenRoundModal({
               <p className="font-bold">
                 การเปิดรอบอีกครั้งจะไม่ลบข้อมูลเดิมของรอบทุน
               </p>
-              <ul className="list-disc space-y-1 pl-4">
-                <li>
-                  ผลประเมินที่ส่งแล้ว (Submitted) จะคงสถานะเดิมและคะแนนเดิม
-                </li>
-                <li>
-                  ผู้ประเมินจะสามารถบันทึก ส่ง และแก้ไขผลของตนเองได้อีกครั้ง
-                  ขณะที่รอบเปิดอยู่
-                </li>
-                <li>
-                  ผลการจัดสรรที่ยังไม่ Finalized จะยังคงอยู่
-                  และระบบจะไม่เปิดสถานะการจัดสรรให้อัตโนมัติ
-                </li>
-              </ul>
             </div>
           </div>
         </div>
@@ -106,10 +93,6 @@ export function ReopenRoundModal({
           <p>
             รอบทุน:{' '}
             <span className="font-semibold text-foreground">{roundName}</span>
-          </p>
-          <p className="mt-1">
-            หากผลการจัดสรรทุนถูกยืนยันผล (Finalized) แล้ว
-            ระบบจะไม่อนุญาตให้เปิดรอบอีกครั้ง
           </p>
         </div>
 
