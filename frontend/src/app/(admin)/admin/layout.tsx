@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import { RoleLayoutShell } from "@/components/layout";
-import { ADMIN_NAV_ITEMS, MOCK_ADMIN_USER } from "@/config/navigation";
+import { ADMIN_NAV_ITEMS } from "@/config/navigation";
 
 export const metadata: Metadata = {
   title: "SEMS - ระบบผู้ดูแลระบบ (Admin)",
@@ -14,7 +14,7 @@ export default function AdminLayout({
   children: ReactNode;
 }) {
   return (
-    <RoleLayoutShell items={ADMIN_NAV_ITEMS} user={MOCK_ADMIN_USER}>
+    <RoleLayoutShell items={ADMIN_NAV_ITEMS} role="admin">
       {children}
     </RoleLayoutShell>
   );

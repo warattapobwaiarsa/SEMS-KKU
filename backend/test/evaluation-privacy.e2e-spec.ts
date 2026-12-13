@@ -4,7 +4,7 @@
  * สิ่งที่ test นี้พิสูจน์ (ไม่ซ้ำ unit test — เน้นสิ่งที่มีแค่ชั้น HTTP เท่านั้น):
  * - peer-blind: response ทุก endpoint ที่ B เรียกได้ ไม่มีค่าลับของ A (และกลับกัน)
  * - privacy: ทุก GET response ไม่มีคีย์ citizenId/phone/email/contact/evaluatorId ทุกชั้น
- * - guards: ทั้ง 6 endpoints — ไม่มี header 401 / admin 403 / id แปลก 401 / บัญชีปิด 401
+ * - guards: ทั้ง 6 endpoints — ไม่มี session cookie 401 / admin 403 / session แปลก 401 / บัญชีปิด 401
  * - IDOR: ไม่พบหรืออยู่ในรอบ DRAFT -> 404 รูปเดียวกัน, รอบ CLOSED -> 404
  * - envelope: สำเร็จมี success/statusCode/data (+meta ของ list), error มี errorCode/error/timestamp
  * - flow เต็ม: GET ฟอร์มว่าง -> PUT Draft -> PUT ซ้ำ (แถวเดิม) -> submit ไม่ครบ 422 -> กรอกต่อ
@@ -18,6 +18,7 @@ import { INestApplication } from '@nestjs/common';
 import { EvaluationStatus } from '@prisma/client';
 import request from 'supertest';
 import { App } from 'supertest/types';
+import { sessionCookieFor } from './helpers/auth';
 import { FakePrisma } from './helpers/fake-prisma';
 import { createTestApp } from './helpers/test-app';
 
@@ -29,6 +30,23 @@ const INACTIVE_ID = 4;
 const UNKNOWN_ID = 999;
 
 type HttpMethod = 'get' | 'post' | 'put' | 'patch';
+
+// fake ที่ใช้สร้าง session cookie ใน helper call() — กำหนดค่าใน beforeAll
+let currentFake: FakePrisma | undefined;
+
+function cookieFor(userId: number): string {
+  if (currentFake === undefined) {
+    throw new Error('FakePrisma ยังไม่ถูก initialize');
+  }
+  return sessionCookieFor(currentFake, userId);
+}
+
+function cookieForWithActivity(userId: number, lastActivityAt: Date): string {
+  if (currentFake === undefined) {
+    throw new Error('FakePrisma ยังไม่ถูก initialize');
+  }
+  return sessionCookieFor(currentFake, userId, lastActivityAt);
+}
 
 // ค่าลับที่ปูไว้ใน fake — ห้ามปรากฏใน JSON ของอีกฝ่ายเด็ดขาด
 const A_SECRETS = ['A-COMMENT-SECRET', 'A-SUBMITTED-SECRET'];
@@ -120,7 +138,7 @@ function call(
           ? base.put(API + path)
           : base.patch(API + path);
   if (options.userId !== undefined) {
-    req.set('X-User-Id', String(options.userId));
+    req.set('Cookie', cookieFor(options.userId));
   }
   if (options.headers) {
     for (const [key, value] of Object.entries(options.headers)) {
@@ -240,6 +258,7 @@ describe('Evaluation API (e2e) — privacy & peer-blind', () => {
 
   beforeAll(async () => {
     fake = new FakePrisma();
+    currentFake = fake;
     app = await createTestApp(fake);
   });
 
@@ -403,7 +422,7 @@ describe('Evaluation API (e2e) — privacy & peer-blind', () => {
   // =========================================================================
   describe('guards ครบทั้ง 6 endpoints', () => {
     describe('เส้นที่รวมแล้ว (UNIFIED): admin และ evaluator เข้าได้ทั้งคู่', () => {
-      it('ไม่มี X-User-Id และไม่มี x-user-role -> 401 UNAUTHORIZED (Fail-Closed)', async () => {
+      it('ไม่มี session cookie และไม่มี x-user-role -> 401 UNAUTHORIZED (Fail-Closed)', async () => {
         for (const endpoint of UNIFIED_ENDPOINTS) {
           const res = await call(app, endpoint.method, endpoint.path, {
             body: endpoint.body,
@@ -412,7 +431,7 @@ describe('Evaluation API (e2e) — privacy & peer-blind', () => {
         }
       });
 
-      it('ไม่มี X-User-Id แต่มี x-user-role: ADMIN -> 401 UNAUTHORIZED (Fail-Closed, Header spoofing rejected)', async () => {
+      it('ไม่มี session cookie แต่มี x-user-role: ADMIN -> 401 UNAUTHORIZED (Fail-Closed, Header spoofing rejected)', async () => {
         for (const endpoint of UNIFIED_ENDPOINTS) {
           const res = await call(app, endpoint.method, endpoint.path, {
             headers: { 'x-user-role': 'ADMIN' },
@@ -422,7 +441,7 @@ describe('Evaluation API (e2e) — privacy & peer-blind', () => {
         }
       });
 
-      it('ไม่มี X-User-Id แต่มี x-user-role: EVALUATOR -> 401 UNAUTHORIZED', async () => {
+      it('ไม่มี session cookie แต่มี x-user-role: EVALUATOR -> 401 UNAUTHORIZED', async () => {
         for (const endpoint of UNIFIED_ENDPOINTS) {
           const res = await call(app, endpoint.method, endpoint.path, {
             headers: { 'x-user-role': 'EVALUATOR' },
@@ -456,13 +475,13 @@ describe('Evaluation API (e2e) — privacy & peer-blind', () => {
         }
       });
 
-      it('user id ไม่มีอยู่จริง (999) -> 401 UNAUTHORIZED', async () => {
+      it('user id ไม่มีอยู่จริง (999) -> 401 SESSION_REPLACED', async () => {
         for (const endpoint of UNIFIED_ENDPOINTS) {
           const res = await call(app, endpoint.method, endpoint.path, {
             userId: UNKNOWN_ID,
             body: endpoint.body,
           }).expect(401);
-          expectErrorShape(res, 401, 'UNAUTHORIZED');
+          expectErrorShape(res, 401, 'SESSION_REPLACED');
         }
       });
 
@@ -478,7 +497,7 @@ describe('Evaluation API (e2e) — privacy & peer-blind', () => {
     });
 
     describe('เส้น evaluator-only (GET): admin ได้ 403, evaluator ได้ 200', () => {
-      it('ไม่มี X-User-Id -> 401 UNAUTHORIZED', async () => {
+      it('ไม่มี session cookie -> 401 UNAUTHORIZED', async () => {
         for (const endpoint of EVALUATOR_ONLY_GET_ENDPOINTS) {
           const res = await call(app, endpoint.method, endpoint.path).expect(
             401,
@@ -507,12 +526,12 @@ describe('Evaluation API (e2e) — privacy & peer-blind', () => {
         }
       });
 
-      it('user id ไม่มีอยู่จริง (999) -> 401 UNAUTHORIZED', async () => {
+      it('user id ไม่มีอยู่จริง (999) -> 401 SESSION_REPLACED', async () => {
         for (const endpoint of EVALUATOR_ONLY_GET_ENDPOINTS) {
           const res = await call(app, endpoint.method, endpoint.path, {
             userId: UNKNOWN_ID,
           }).expect(401);
-          expectErrorShape(res, 401, 'UNAUTHORIZED');
+          expectErrorShape(res, 401, 'SESSION_REPLACED');
         }
       });
 
@@ -527,7 +546,7 @@ describe('Evaluation API (e2e) — privacy & peer-blind', () => {
     });
 
     describe('เส้น evaluator-only (PUT/POST): ต้องมี body ถูกต้อง (ทดสอบใน flow test แทน)', () => {
-      it('ไม่มี X-User-Id -> 401 UNAUTHORIZED', async () => {
+      it('ไม่มี session cookie -> 401 UNAUTHORIZED', async () => {
         for (const endpoint of EVALUATOR_ONLY_MUTATING_ENDPOINTS) {
           const res = await call(app, endpoint.method, endpoint.path, {
             body: endpoint.body,
@@ -546,13 +565,13 @@ describe('Evaluation API (e2e) — privacy & peer-blind', () => {
         }
       });
 
-      it('user id ไม่มีอยู่จริง (999) -> 401 UNAUTHORIZED', async () => {
+      it('user id ไม่มีอยู่จริง (999) -> 401 SESSION_REPLACED', async () => {
         for (const endpoint of EVALUATOR_ONLY_MUTATING_ENDPOINTS) {
           const res = await call(app, endpoint.method, endpoint.path, {
             userId: UNKNOWN_ID,
             body: endpoint.body,
           }).expect(401);
-          expectErrorShape(res, 401, 'UNAUTHORIZED');
+          expectErrorShape(res, 401, 'SESSION_REPLACED');
         }
       });
 
@@ -576,8 +595,8 @@ describe('Evaluation API (e2e) — privacy & peer-blind', () => {
       '/applicants/1',
     ];
 
-    // Case 1: Evaluator (X-User-Id 2) -> OPEN round = 200 with evaluator fields
-    it('Evaluator (X-User-Id 2) เรียก OPEN round -> 200 พร้อม submittedCount, myStatus, canStart', async () => {
+    // Case 1: Evaluator (session cookie id 2) -> OPEN round = 200 with evaluator fields
+    it('Evaluator (session cookie id 2) เรียก OPEN round -> 200 พร้อม submittedCount, myStatus, canStart', async () => {
       for (const path of unifiedPaths) {
         const res = await call(app, 'get', path, {
           userId: EVALUATOR_A_ID,
@@ -606,9 +625,6 @@ describe('Evaluation API (e2e) — privacy & peer-blind', () => {
         { path: '/scholarship-rounds/1/applicants', desc: 'DRAFT round list' },
         { path: '/scholarship-rounds/1', desc: 'DRAFT round detail' },
         { path: '/applicants/5', desc: 'DRAFT applicant' },
-        { path: '/scholarship-rounds/3/applicants', desc: 'CLOSED round list' },
-        { path: '/scholarship-rounds/3', desc: 'CLOSED round detail' },
-        { path: '/applicants/4', desc: 'CLOSED applicant' },
         {
           path: '/scholarship-rounds/9999/applicants',
           desc: 'missing round list',
@@ -627,16 +643,36 @@ describe('Evaluation API (e2e) — privacy & peer-blind', () => {
       assertSameErrorShape(bodies);
     });
 
-    // Case 2: No X-User-Id and no x-user-role -> 401 (Fail-Closed)
-    it('ไม่มี X-User-Id และไม่มี x-user-role -> 401 UNAUTHORIZED (Fail-Closed)', async () => {
+    it('Evaluator ดูรอบ CLOSED ได้แบบ read-only (list/round detail 200, ผู้สมัครที่ไม่เคยประเมิน 404)', async () => {
+      const list = await call(app, 'get', '/scholarship-rounds/3/applicants', {
+        userId: EVALUATOR_A_ID,
+      }).expect(200);
+      expect(bodyOf<{ data: unknown[] }>(list).data).toEqual([]);
+
+      const round = await call(app, 'get', '/scholarship-rounds/3', {
+        userId: EVALUATOR_A_ID,
+      }).expect(200);
+      expect(bodyOf<{ data: { status: string } }>(round).data.status).toBe(
+        'CLOSED',
+      );
+
+      // ไม่เคยประเมินผู้สมัครคนนี้ในรอบ CLOSED -> 404 กัน IDOR [FR-EVL-14]
+      const detail = await call(app, 'get', '/applicants/4', {
+        userId: EVALUATOR_A_ID,
+      }).expect(404);
+      expectErrorShape(detail, 404, 'NOT_FOUND');
+    });
+
+    // Case 2: No session cookie and no x-user-role -> 401 (Fail-Closed)
+    it('ไม่มี session cookie และไม่มี x-user-role -> 401 UNAUTHORIZED (Fail-Closed)', async () => {
       for (const path of unifiedPaths) {
         const res = await call(app, 'get', path).expect(401);
         expectErrorShape(res, 401, 'UNAUTHORIZED');
       }
     });
 
-    // Case 3: X-User-Id of admin (id 1) -> admin path
-    it('X-User-Id ของ admin (id 1) -> admin path (teammate response)', async () => {
+    // Case 3: session cookie of admin (id 1) -> admin path
+    it('session cookie ของ admin (id 1) -> admin path (teammate response)', async () => {
       for (const path of unifiedPaths) {
         const res = await call(app, 'get', path, { userId: ADMIN_ID }).expect(
           200,
@@ -662,8 +698,8 @@ describe('Evaluation API (e2e) — privacy & peer-blind', () => {
       }
     });
 
-    // Case 4: x-user-role ADMIN without X-User-Id -> 401 (Fail-Closed)
-    it('x-user-role ADMIN โดยไม่มี X-User-Id -> 401 UNAUTHORIZED (Fail-Closed)', async () => {
+    // Case 4: x-user-role ADMIN without session cookie -> 401 (Fail-Closed)
+    it('x-user-role ADMIN โดยไม่มี session cookie -> 401 UNAUTHORIZED (Fail-Closed)', async () => {
       for (const path of unifiedPaths) {
         const res = await call(app, 'get', path, {
           headers: { 'x-user-role': 'ADMIN' },
@@ -672,8 +708,8 @@ describe('Evaluation API (e2e) — privacy & peer-blind', () => {
       }
     });
 
-    // Case 5: x-user-role EVALUATOR without X-User-Id -> 401
-    it('x-user-role EVALUATOR โดยไม่มี X-User-Id -> 401 UNAUTHORIZED', async () => {
+    // Case 5: x-user-role EVALUATOR without session cookie -> 401
+    it('x-user-role EVALUATOR โดยไม่มี session cookie -> 401 UNAUTHORIZED', async () => {
       for (const path of unifiedPaths) {
         const res = await call(app, 'get', path, {
           headers: { 'x-user-role': 'EVALUATOR' },
@@ -682,8 +718,8 @@ describe('Evaluation API (e2e) — privacy & peer-blind', () => {
       }
     });
 
-    // Case 6: X-User-Id evaluator + x-user-role ADMIN -> still EVALUATOR (DB wins)
-    it('X-User-Id evaluator + x-user-role ADMIN -> เป็น EVALUATOR (DB wins)', async () => {
+    // Case 6: session cookie evaluator + x-user-role ADMIN -> still EVALUATOR (DB wins)
+    it('session cookie evaluator + x-user-role ADMIN -> เป็น EVALUATOR (DB wins)', async () => {
       for (const path of unifiedPaths) {
         const res = await call(app, 'get', path, {
           userId: EVALUATOR_A_ID,
@@ -707,13 +743,13 @@ describe('Evaluation API (e2e) — privacy & peer-blind', () => {
       }
     });
 
-    // Case 7: Unknown or inactive X-User-Id -> 401
-    it('X-User-Id ไม่มีอยู่จริง (999) -> 401 UNAUTHORIZED', async () => {
+    // Case 7: Unknown or inactive session -> 401
+    it('session cookie ไม่มีอยู่จริง (999) -> 401 SESSION_REPLACED', async () => {
       for (const path of unifiedPaths) {
         const res = await call(app, 'get', path, { userId: UNKNOWN_ID }).expect(
           401,
         );
-        expectErrorShape(res, 401, 'UNAUTHORIZED');
+        expectErrorShape(res, 401, 'SESSION_REPLACED');
       }
     });
 
@@ -724,6 +760,62 @@ describe('Evaluation API (e2e) — privacy & peer-blind', () => {
         }).expect(401);
         expectErrorShape(res, 401, 'ACCOUNT_DEACTIVATED');
       }
+    });
+  });
+
+  // =========================================================================
+  describe('Session-only auth — mock header ถูกเพิกเฉยถาวร', () => {
+    const protectedPaths = [
+      '/scholarship-rounds/2/applicants',
+      '/scholarship-rounds/2',
+      '/applicants/1',
+    ];
+
+    it('ส่ง X-User-Id เดี่ยว ๆ โดยไม่มี cookie -> 401 (mock auth ปิดถาวร)', async () => {
+      for (const path of protectedPaths) {
+        const res = await call(app, 'get', path, {
+          headers: { 'X-User-Id': String(ADMIN_ID) },
+        }).expect(401);
+        expectErrorShape(res, 401, 'UNAUTHORIZED');
+      }
+    });
+
+    it('ส่ง X-User-Id ของ evaluator + x-user-role ADMIN โดยไม่มี cookie -> 401 (Fail-Closed)', async () => {
+      for (const path of protectedPaths) {
+        const res = await call(app, 'get', path, {
+          headers: {
+            'X-User-Id': String(EVALUATOR_A_ID),
+            'x-user-role': 'ADMIN',
+          },
+        }).expect(401);
+        expectErrorShape(res, 401, 'UNAUTHORIZED');
+      }
+    });
+
+    it('cookie ที่ไม่มีใน DB -> 401 SESSION_REPLACED', async () => {
+      const res = await request(app.getHttpServer() as App)
+        .get(`${API}/scholarship-rounds/2/applicants`)
+        .set('Cookie', 'sems_session=does-not-exist')
+        .expect(401);
+      expectErrorShape(res, 401, 'SESSION_REPLACED');
+    });
+
+    it('session idle เกิน 60 นาที -> 401 SESSION_IDLE_TIMEOUT และลบ session ทิ้ง', async () => {
+      const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+      const cookie = cookieForWithActivity(EVALUATOR_A_ID, twoHoursAgo);
+
+      const first = await request(app.getHttpServer() as App)
+        .get(`${API}/scholarship-rounds/2/applicants`)
+        .set('Cookie', cookie)
+        .expect(401);
+      expectErrorShape(first, 401, 'SESSION_IDLE_TIMEOUT');
+
+      // session ถูก deleteMany → เรียกซ้ำด้วย cookie เดิมต้องไม่พบ session
+      const second = await request(app.getHttpServer() as App)
+        .get(`${API}/scholarship-rounds/2/applicants`)
+        .set('Cookie', cookie)
+        .expect(401);
+      expectErrorShape(second, 401, 'SESSION_REPLACED');
     });
   });
 
@@ -771,9 +863,16 @@ describe('Evaluation API (e2e) — privacy & peer-blind', () => {
 
     it('รอบ CLOSED (3): รายการผู้สมัคร / รายละเอียดรอบ / ผู้สมัคร 4 -> 404 รูปเดียวกัน', async () => {
       const bodies: unknown[] = [];
+      // รอบ CLOSED: list + round detail อ่านได้ (read-only) [FR-EVL-14]
+      await call(app, 'get', '/scholarship-rounds/3/applicants', {
+        userId: EVALUATOR_A_ID,
+      }).expect(200);
+      await call(app, 'get', '/scholarship-rounds/3', {
+        userId: EVALUATOR_A_ID,
+      }).expect(200);
+
+      // ผู้สมัครที่ไม่เคยถูกประเมินโดยผู้ประเมินคนนี้ -> 404 รูปเดียวกันทุก method
       const cases: Array<[HttpMethod, string]> = [
-        ['get', '/scholarship-rounds/3/applicants'],
-        ['get', '/scholarship-rounds/3'],
         ['get', '/applicants/4'],
         ['get', '/applicants/4/my-evaluation'],
         ['put', '/applicants/4/my-evaluation'],
@@ -816,6 +915,7 @@ describe('Evaluation API (e2e) — privacy & peer-blind', () => {
       expect(Object.keys(meta).sort()).toEqual([
         'limit',
         'page',
+        'statusCounts',
         'total',
         'totalPages',
       ]);

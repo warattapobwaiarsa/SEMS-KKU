@@ -3,7 +3,6 @@
  * [Scope 1.3.2.9] [Scope 1.3.2.10]
  */
 import { apiClient } from '@/lib/api-client';
-import { getAdminId } from '@/lib/mock-evaluator';
 import type {
   AllocationAmountOption,
   AllocationSummaryData,
@@ -13,35 +12,10 @@ import type {
 export async function fetchAllocationSummary(
   roundId: number,
 ): Promise<{ success: boolean; data: AllocationSummaryData }> {
-  try {
-    const res = await apiClient<{ success: boolean; data: AllocationSummaryData }>(
-      `/scholarship-rounds/${roundId}/allocation`,
-      {
-        method: 'GET',
-        headers: { 'X-User-Id': getAdminId() },
-      },
-    );
-    return res;
-  } catch {
-    // กรณี Endpoint ยังไม่พร้อมใน Backend ให้คืนค่าเริ่มต้นพร้อมใช้งาน
-    return {
-      success: true,
-      data: {
-        roundId,
-        roundName: 'รอบทุนการศึกษา',
-        roundStatus: 'CLOSED',
-        totalBudget: 0,
-        maxRecipients: null,
-        allocatedAmount: 0,
-        remainingBudget: 0,
-        recipientsCount: 0,
-        status: 'EDITING',
-        statusChangedAt: null,
-        amountOptions: [],
-        allocations: [],
-      },
-    };
-  }
+  return apiClient<{ success: boolean; data: AllocationSummaryData }>(
+    `/scholarship-rounds/${roundId}/allocation`,
+    { method: 'GET' },
+  );
 }
 
 export async function updateAllocationAmountOptions(
@@ -52,7 +26,6 @@ export async function updateAllocationAmountOptions(
     `/scholarship-rounds/${roundId}/allocation/options`,
     {
       method: 'PUT',
-      headers: { 'X-User-Id': getAdminId(), 'Content-Type': 'application/json' },
       body: JSON.stringify({
         options: options.map((opt, idx) => ({
           amount: opt.amount,
@@ -71,7 +44,6 @@ export async function setRoundBudget(
     `/scholarship-rounds/${roundId}/allocation/budget`,
     {
       method: 'POST',
-      headers: { 'X-User-Id': getAdminId(), 'Content-Type': 'application/json' },
       body: JSON.stringify({ totalBudget }),
     },
   );
@@ -85,7 +57,6 @@ export async function updateRoundQuota(
     `/scholarship-rounds/${roundId}/allocation/quota`,
     {
       method: 'PUT',
-      headers: { 'X-User-Id': getAdminId(), 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     },
   );
@@ -99,7 +70,6 @@ export async function saveAllocations(
     `/scholarship-rounds/${roundId}/allocation/items`,
     {
       method: 'PUT',
-      headers: { 'X-User-Id': getAdminId(), 'Content-Type': 'application/json' },
       body: JSON.stringify({ allocations: items }),
     },
   );
@@ -112,7 +82,6 @@ export async function finalizeAllocation(
     `/scholarship-rounds/${roundId}/allocation/finalize`,
     {
       method: 'POST',
-      headers: { 'X-User-Id': getAdminId() },
     },
   );
 }
@@ -124,7 +93,6 @@ export async function reopenAllocation(
     `/scholarship-rounds/${roundId}/allocation/reopen`,
     {
       method: 'POST',
-      headers: { 'X-User-Id': getAdminId() },
     },
   );
 }
@@ -136,7 +104,6 @@ export async function revealApplicantCitizenId(
     `/applicants/${applicantId}/reveal-citizen-id`,
     {
       method: 'POST',
-      headers: { 'X-User-Id': getAdminId() },
     },
   );
 }

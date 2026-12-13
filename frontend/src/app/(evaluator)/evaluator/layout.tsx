@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import { RoleLayoutShell } from "@/components/layout";
-import { EVALUATOR_NAV_ITEMS, MOCK_EVALUATOR_USER } from "@/config/navigation";
+import { EVALUATOR_NAV_ITEMS } from "@/config/navigation";
 
 export const metadata: Metadata = {
   title: "SEMS - ระบบผู้ประเมิน (Evaluator)",
@@ -14,7 +14,7 @@ export default function EvaluatorLayout({
   children: ReactNode;
 }) {
   return (
-    <RoleLayoutShell items={EVALUATOR_NAV_ITEMS} user={MOCK_EVALUATOR_USER}>
+    <RoleLayoutShell items={EVALUATOR_NAV_ITEMS} role="evaluator">
       {children}
     </RoleLayoutShell>
   );

@@ -14,6 +14,24 @@ export async function fetchCriteriaList(query?: { page?: number; limit?: number;
   });
 }
 
+const ALL_CRITERIA_PAGE_SIZE = 200;
+
+/** โหลดเกณฑ์ทั้งหมด (ทุกหน้า) สำหรับ dropdown — กันข้อมูลถูกตัดที่ limit 100 */
+export async function fetchAllCriteria(): Promise<CriteriaDetail[]> {
+  const all: CriteriaDetail[] = [];
+  let page = 1;
+  let totalPages = 1;
+
+  do {
+    const res = await fetchCriteriaList({ page, limit: ALL_CRITERIA_PAGE_SIZE });
+    all.push(...res.data);
+    totalPages = res.meta?.totalPages ?? 1;
+    page += 1;
+  } while (page <= totalPages);
+
+  return all;
+}
+
 export async function fetchCriteriaById(id: number): Promise<ApiResponse<CriteriaDetail>> {
   return apiClient<ApiResponse<CriteriaDetail>>(`/criteria/${id}`, {
     cache: 'no-store',

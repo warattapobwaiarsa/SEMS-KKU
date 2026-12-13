@@ -4,6 +4,12 @@ import { hashPassword } from '../src/common/crypto.util';
 const prisma = new PrismaClient();
 
 async function main() {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'ปฏิเสธการรัน seed บน production: seed สร้างบัญชีทดสอบที่มีรหัสผ่านเริ่มต้น ห้ามใช้กับข้อมูลจริง',
+    );
+  }
+
   console.log('🌱 Starting database seeding (Users only)...');
   const defaultPassword = process.env.SEED_DEFAULT_PASSWORD || 'Sems@2026!';
   const defaultPasswordHash = await hashPassword(defaultPassword);
@@ -83,7 +89,9 @@ async function main() {
     evaluator3: evaluator3.email,
   });
 
-  console.log('🎉 Seeding completed! Database is clean and ready for custom setup.');
+  console.log(
+    '🎉 Seeding completed! Database is clean and ready for custom setup.',
+  );
 }
 
 main()

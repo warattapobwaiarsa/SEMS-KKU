@@ -5,11 +5,11 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { createRound } from '@/services/rounds.service';
 import {
-  fetchScholarshipTypes,
+  fetchAllScholarshipTypes,
   fetchScholarshipTypeById,
 } from '@/services/scholarship-types.service';
 import {
-  fetchCriteriaList,
+  fetchAllCriteria,
   fetchCriteriaById,
 } from '@/services/criteria.service';
 import {
@@ -23,6 +23,8 @@ import {
 } from '@/types/scholarship-type';
 import { CriteriaDetail } from '@/types/criteria';
 import { CreateRoundPayload } from '@/types/rounds';
+import { getCurrentAcademicYearBE } from '@/lib/constants';
+import { ApiError } from '@/lib/api-client';
 import { ExcelPreviewResponse } from '@/types/applicants';
 import {
   ArrowRight,
@@ -70,6 +72,7 @@ export interface FormFieldErrors {
   totalBudget?: string;
   maxRecipients?: string;
   amountOptions?: string;
+  evaluatorIds?: string;
   customCriteriaName?: string;
   criteriaScoreSum?: string;
   subCriteriaTitles?: string;
@@ -83,7 +86,9 @@ export default function CreateScholarshipRoundPage() {
 
   // Basic Info State
   const [name, setName] = useState('');
-  const [academicYear, setAcademicYear] = useState<number>(2569);
+  const [academicYear, setAcademicYear] = useState<number>(() =>
+    getCurrentAcademicYearBE(),
+  );
   const [semester, setSemester] = useState<number>(1);
   const [scholarshipTypeId, setScholarshipTypeId] = useState<number | undefined>(undefined);
   const [scholarshipTypes, setScholarshipTypes] = useState<ScholarshipTypeListItem[]>([]);
@@ -151,6 +156,7 @@ export default function CreateScholarshipRoundPage() {
       { key: 'totalBudget', elementId: 'field-totalBudget' },
       { key: 'maxRecipients', elementId: 'field-maxRecipients' },
       { key: 'amountOptions', elementId: 'field-amountOptions' },
+      { key: 'evaluatorIds', elementId: 'field-evaluators' },
       { key: 'customCriteriaName', elementId: 'criteriaName' },
       { key: 'criteriaScoreSum', elementId: 'field-criteriaScore' },
       { key: 'subCriteriaTitles', elementId: 'field-criteriaScore' },
@@ -207,6 +213,10 @@ export default function CreateScholarshipRoundPage() {
     const amountOptErr = validateAmountOptions(amountOptions);
     if (amountOptErr) {
       errors.amountOptions = amountOptErr;
+    }
+
+    if (evaluatorIds.length === 0) {
+      errors.evaluatorIds = 'กรุณาเลือกผู้ประเมินประจำรอบทุนอย่างน้อย 1 คน';
     }
 
     if (criteriaMode === 'CUSTOM') {
@@ -305,12 +315,12 @@ export default function CreateScholarshipRoundPage() {
   // Load initial scholarship types and criteria list
   const loadInitialData = useCallback(async () => {
     try {
-      const [typesRes, criteriaRes] = await Promise.all([
-        fetchScholarshipTypes({ activeOnly: true, limit: 100 }),
-        fetchCriteriaList({ limit: 100 }),
+      const [types, criteria] = await Promise.all([
+        fetchAllScholarshipTypes({ activeOnly: true }),
+        fetchAllCriteria(),
       ]);
-      setScholarshipTypes(typesRes.data || []);
-      setAvailableCriteriaList(criteriaRes.data || []);
+      setScholarshipTypes(types);
+      setAvailableCriteriaList(criteria);
     } catch (err: unknown) {
       console.warn('Failed to load initial data:', err);
     }
@@ -374,8 +384,14 @@ export default function CreateScholarshipRoundPage() {
               critRes.data.subCriteria
             );
           }
-        } catch {
-          // Ignore fallback error
+        } catch (err: unknown) {
+          const msg =
+            err instanceof Error
+              ? err.message
+              : 'ไม่สามารถโหลดเกณฑ์เริ่มต้นของประเภททุนได้';
+          setErrorMessage(
+            `${msg} — ระบบจะใช้เกณฑ์ว่างเริ่มต้นให้ กรุณาตรวจสอบเกณฑ์ก่อนบันทึก`,
+          );
         }
       } else {
         // Type has no default criteria: leave 1 clean blank scored row
@@ -596,18 +612,27 @@ export default function CreateScholarshipRoundPage() {
       router.push(`/admin/scholarship-rounds/${newId}`);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการสร้างรอบทุน';
+      const errorCode = err instanceof ApiError ? err.errorCode : undefined;
       const newBackendErrors: FormFieldErrors = {};
 
-      if (msg.includes('CRITERIA_NAME_DUPLICATE') || (msg.includes('ชื่อเกณฑ์') && msg.includes('มีอยู่แล้ว'))) {
+      if (errorCode === 'CRITERIA_NAME_DUPLICATE' || (msg.includes('ชื่อเกณฑ์') && msg.includes('มีอยู่แล้ว'))) {
         newBackendErrors.customCriteriaName = msg;
         setFieldErrors((prev) => ({ ...prev, ...newBackendErrors }));
         scrollToFirstError(newBackendErrors);
-      } else if (msg.includes('SCHOLARSHIP_TYPE_INACTIVE') || msg.includes('ประเภททุนนี้ถูกปิดการใช้งาน')) {
+      } else if (errorCode === 'SCHOLARSHIP_TYPE_INACTIVE' || msg.includes('ประเภททุนนี้ถูกปิดการใช้งาน')) {
         newBackendErrors.scholarshipTypeId = msg;
         setFieldErrors((prev) => ({ ...prev, ...newBackendErrors }));
         scrollToFirstError(newBackendErrors);
-      } else if (msg.includes('CRITERIA_SUM_NOT_100') || msg.includes('ผลรวมคะแนนต้องเท่ากับ')) {
+      } else if (errorCode === 'CRITERIA_SUM_NOT_100' || msg.includes('ผลรวมคะแนนต้องเท่ากับ')) {
         newBackendErrors.criteriaScoreSum = msg;
+        setFieldErrors((prev) => ({ ...prev, ...newBackendErrors }));
+        scrollToFirstError(newBackendErrors);
+      } else if (
+        errorCode === 'EVALUATOR_REQUIRED' ||
+        errorCode === 'INVALID_EVALUATOR_SELECTION' ||
+        msg.includes('ผู้ประเมิน')
+      ) {
+        newBackendErrors.evaluatorIds = msg;
         setFieldErrors((prev) => ({ ...prev, ...newBackendErrors }));
         scrollToFirstError(newBackendErrors);
       } else {
@@ -744,6 +769,7 @@ export default function CreateScholarshipRoundPage() {
                     handleSemesterOrYearChange(semester, parseInt(e.target.value) || 2569);
                     clearFieldError('academicYear');
                   }}
+                  onWheel={(e) => e.currentTarget.blur()}
                   className={`w-full px-3.5 py-2.5 text-sm font-mono bg-background border rounded-xl focus:outline-none focus:ring-2 transition ${
                     fieldErrors.academicYear
                       ? 'border-destructive focus:ring-destructive/20'
@@ -832,6 +858,7 @@ export default function CreateScholarshipRoundPage() {
                       setTotalBudget(e.target.value);
                       clearFieldError('totalBudget');
                     }}
+                    onWheel={(e) => e.currentTarget.blur()}
                     placeholder="เช่น 100000"
                     className={`w-full px-3.5 py-2.5 pr-12 text-sm font-mono font-semibold rounded-xl border bg-background focus:outline-none focus:ring-2 transition-all ${
                       fieldErrors.totalBudget
@@ -865,6 +892,7 @@ export default function CreateScholarshipRoundPage() {
                       setMaxRecipients(e.target.value);
                       clearFieldError('maxRecipients');
                     }}
+                    onWheel={(e) => e.currentTarget.blur()}
                     placeholder="เช่น 5"
                     className={`w-full px-3.5 py-2.5 pr-12 text-sm font-mono font-semibold rounded-xl border bg-background focus:outline-none focus:ring-2 transition-all ${
                       fieldErrors.maxRecipients
@@ -902,16 +930,26 @@ export default function CreateScholarshipRoundPage() {
 
             <div id="field-evaluators" className="space-y-1.5 pt-2 border-t border-border/60">
               <label className="text-xs font-semibold text-foreground block">
-                ผู้ประเมินประจำรอบทุน (Select Evaluators)
+                ผู้ประเมินประจำรอบทุน (Select Evaluators) <span className="text-destructive">*</span>
               </label>
               <p className="text-xs text-muted-foreground">
-                เฉพาะผู้ประเมินที่ถูกเลือกเท่านั้นที่จะมองเห็นและเข้าไปประเมินรอบทุนนี้ได้เมื่อเปิดรอบ
+                เฉพาะผู้ประเมินที่ถูกเลือกเท่านั้นที่จะมองเห็นและเข้าไปประเมินรอบทุนนี้ได้เมื่อเปิดรอบ (ต้องเลือกอย่างน้อย 1 คน)
               </p>
               <EvaluatorMultiSelect
                 id="round-evaluators-select"
                 selectedIds={evaluatorIds}
-                onChange={setEvaluatorIds}
+                error={Boolean(fieldErrors.evaluatorIds)}
+                onChange={(nextIds) => {
+                  setEvaluatorIds(nextIds);
+                  clearFieldError('evaluatorIds');
+                }}
               />
+              {fieldErrors.evaluatorIds && (
+                <p className="text-xs text-destructive mt-1 flex items-center gap-1">
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                  {fieldErrors.evaluatorIds}
+                </p>
+              )}
             </div>
           </CardContent>
         </Card>

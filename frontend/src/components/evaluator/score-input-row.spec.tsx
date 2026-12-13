@@ -53,7 +53,7 @@ describe('ScoreInputRow (Dropdown-only scoring)', () => {
     );
     expect(screen.queryByText('กำหนดเอง')).not.toBeInTheDocument();
 
-    const option = screen.getByText('พักกับครอบครัว (5 คะแนน)');
+    const option = screen.getByText('พักกับครอบครัว');
     fireEvent.click(option);
 
     expect(onOptionChange).toHaveBeenCalledWith(7, '2', '5');
@@ -73,7 +73,7 @@ describe('ScoreInputRow (Dropdown-only scoring)', () => {
     );
 
     expect(
-      screen.getByRole('button', { name: /พักกับครอบครัว \(5 คะแนน\)/ }),
+      screen.getByRole('button', { name: /พักกับครอบครัว\s*5 คะแนน/ }),
     ).toBeInTheDocument();
   });
 
@@ -109,7 +109,7 @@ describe('ScoreInputRow (Dropdown-only scoring)', () => {
 
     expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
     const trigger = screen.getByRole('button', {
-      name: /หอในมหาวิทยาลัย \(10 คะแนน\)/,
+      name: /หอในมหาวิทยาลัย\s*10 คะแนน/,
     });
     expect(trigger).toBeDisabled();
   });

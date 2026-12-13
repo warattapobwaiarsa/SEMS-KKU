@@ -139,6 +139,7 @@ export function AmountOptionsEditor({
                   disabled={disabled}
                   value={opt.amount === '' ? '' : opt.amount}
                   onChange={(e) => handleAmountChange(idx, e.target.value)}
+                  onWheel={(e) => e.currentTarget.blur()}
                   placeholder="ระบุจำนวนเงิน เช่น 5000"
                   aria-label={`ตัวเลือกจำนวนเงินที่ ${idx + 1}`}
                   className="w-full px-3 py-2 pr-12 text-sm font-mono font-semibold bg-background border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:opacity-60"

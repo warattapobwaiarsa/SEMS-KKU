@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { PanelLeftClose, PanelLeftOpen, LogOut } from "lucide-react";
 import { SYSTEM_CONFIG } from "@/config/navigation";
 import type { NavItemConfig, UserRole, UserProfile } from "@/types/navigation";
-import { clearAuthSession } from "@/lib/mock-evaluator";
 import { NavItem } from "./nav-item";
 import { LogoutModal } from "./logout-modal";
 
@@ -45,12 +44,11 @@ export function AppSidebar({
   };
 
   const handleConfirmLogout = () => {
-    clearAuthSession();
     if (onLogout) {
       onLogout();
       return;
     }
-    window.location.href = "/";
+    router.push("/login");
   };
 
   return (

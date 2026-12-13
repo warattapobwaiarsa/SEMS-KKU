@@ -29,7 +29,7 @@ import {
   Target,
 } from 'lucide-react';
 import { createScholarshipType } from '@/services/scholarship-types.service';
-import { fetchCriteriaList } from '@/services/criteria.service';
+import { fetchAllCriteria } from '@/services/criteria.service';
 import { CriteriaDetail } from '@/types/criteria';
 import { CreateScholarshipTypePayload } from '@/types/scholarship-type';
 
@@ -58,8 +58,7 @@ export default function CreateScholarshipTypePage() {
   const loadCriteria = useCallback(async () => {
     try {
       setLoadingCriteria(true);
-      const res = await fetchCriteriaList({ limit: 100 });
-      const items = res.data || [];
+      const items = await fetchAllCriteria();
       setCriteriaList(items);
       if (items.length > 0 && selectedCriteriaId === undefined) {
         setSelectedCriteriaId(items[0].id);

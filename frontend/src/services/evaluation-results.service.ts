@@ -1,7 +1,6 @@
 import { apiClient, ApiError } from '@/lib/api-client';
 import { config } from '@/lib/config';
 import { formatErrorMessage } from '@/lib/error-messages';
-import { getAdminId } from '@/lib/mock-evaluator';
 import type {
   EvaluationResultsQuery,
   RoundEvaluationResultsData,
@@ -29,9 +28,6 @@ export async function fetchRoundEvaluationResults(
 
   return apiClient<ApiResponse<RoundEvaluationResultsData>>(endpoint, {
     method: 'GET',
-    headers: {
-      'X-User-Id': getAdminId(),
-    },
   });
 }
 
@@ -45,12 +41,7 @@ export async function fetchApplicantEvaluationResults(
 
   const res = await apiClient<ApiResponse<ApplicantEvaluationResultsResponse> | ApplicantEvaluationResultsResponse>(
     endpoint,
-    {
-      method: 'GET',
-      headers: {
-        'X-User-Id': getAdminId(),
-      },
-    },
+    { method: 'GET' },
   );
 
   if ('data' in res && res.data) {
@@ -80,8 +71,8 @@ export async function exportRoundRawScoresExcel(
   try {
     res = await fetch(url, {
       method: 'GET',
+      credentials: 'include',
       headers: {
-        'X-User-Id': getAdminId(),
         'X-Requested-With': 'XMLHttpRequest',
       },
     });

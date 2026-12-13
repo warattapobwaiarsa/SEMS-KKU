@@ -23,7 +23,7 @@
 - [โครงสร้างโปรเจกต์ (Repository Structure)](#repository-structure)
 - [สารบัญเอกสารการวิเคราะห์และออกแบบ (Documentation Index)](#documentation-index)
 - [เริ่มต้นใช้งานในสภาพแวดล้อมจำลอง (Quick Start & Local Setup)](#quick-start-and-local-setup)
-- [รายการบริการและบัญชีทดสอบ (Services & Demo Accounts)](#services-and-demo-accounts)
+- [รายการบริการ (Services)](#services)
 - [คำสั่งควบคุมระบบทั้งหมด (Useful NPM Scripts)](#useful-npm-scripts)
 - [กระบวนการทำงานร่วมกันและ Git Workflow (Collaboration & Standards)](#collaboration-and-standards)
 - [มาตรการความปลอดภัยและการคุ้มครองข้อมูลส่วนบุคคล (PDPA & Security)](#pdpa-and-security)
@@ -65,7 +65,7 @@ graph TD
 
     subgraph Server ["Application Tier (REST API)"]
         API["NestJS 11 Core Service\n(Global Prefix: /api/v1)"]
-        AUTH["Auth & RBAC Guards\n(KKU SSO / Mock Auth)"]
+        AUTH["Auth & RBAC Guards\n(Session Cookie / RBAC)"]
         ENGINE["Scoring & Allocation Engine"]
         EXCEL["Excel Import/Export (ExcelJS)"]
     end
@@ -243,8 +243,8 @@ npm run dev:frontend
 
 ---
 
-<a id="services-and-demo-accounts"></a>
-## 🌐 รายการบริการและบัญชีทดสอบ (Services & Demo Accounts)
+<a id="services"></a>
+## 🌐 รายการบริการ (Services)
 
 เมื่อระบบทำงานสมบูรณ์ ท่านสามารถเข้าถึงบริการต่าง ๆ ได้ตามที่อยู่นี้:
 
@@ -261,17 +261,6 @@ npm run dev:frontend
 > - **Username:** `sems_user`
 > - **Password:** `sems_password`
 > - **Database:** `sems_db`
-
-### 🔑 บัญชีผู้ใช้งานเริ่มต้นสำหรับการทดสอบ (Seeded Accounts)
-
-ข้อมูลบัญชีที่ได้จากการรัน `npm run prisma:seed`:
-
-| บทบาท (Role) | อีเมล (Email) | ชื่อ-นามสกุล | สิทธิ์การเข้าถึง |
-| --- | --- | --- | --- |
-| **Admin** | `admin@kku.ac.th` | ผู้ดูแลระบบ ทุนการศึกษา | จัดการข้อมูลรอบทุน, นำเข้าผู้สมัคร, จัดสรรงบประมาณ |
-| **Evaluator** | `evaluator1@kku.ac.th` | ศ.ดร. สุรชัย ใจมั่น | ประเมินและบันทึกคะแนนผู้สมัคร |
-| **Evaluator** | `evaluator2@kku.ac.th` | ผศ.ดร. วิภาดา เกียรติสกุล | ประเมินและบันทึกคะแนนผู้สมัคร |
-| **Evaluator** | `evaluator3@kku.ac.th` | รศ.ดร. นพดล เจริญพร | ประเมินและบันทึกคะแนนผู้สมัคร |
 
 ---
 

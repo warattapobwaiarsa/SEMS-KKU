@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Save, Users } from 'lucide-react';
 import {
   Alert,
@@ -21,6 +21,8 @@ export interface RoundEvaluatorsPanelProps {
   evaluators: AssignedEvaluator[];
   readOnly?: boolean;
   onUpdated?: () => void;
+  /** แจ้งหน้าหลักว่ามีการแก้รายชื่อผู้ประเมินที่ยังไม่บันทึก */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 export function RoundEvaluatorsPanel({
@@ -28,6 +30,7 @@ export function RoundEvaluatorsPanel({
   evaluators,
   readOnly = false,
   onUpdated,
+  onDirtyChange,
 }: RoundEvaluatorsPanelProps) {
   const [selectedIds, setSelectedIds] = useState<number[]>(() =>
     evaluators.map((e) => e.id),
@@ -42,9 +45,17 @@ export function RoundEvaluatorsPanel({
     return selectedIds.some((id) => !initialSet.has(id));
   })();
 
+  useEffect(() => {
+    onDirtyChange?.(hasChanges);
+  }, [hasChanges, onDirtyChange]);
+
   const handleSave = async () => {
     setError(null);
     setSuccessMsg(null);
+    if (selectedIds.length === 0) {
+      setError('กรุณาเลือกผู้ประเมินประจำรอบทุนอย่างน้อย 1 คน');
+      return;
+    }
     setSaving(true);
     try {
       await assignRoundEvaluators(roundId, selectedIds);
@@ -88,7 +99,9 @@ export function RoundEvaluatorsPanel({
         {successMsg && <Alert variant="success">{successMsg}</Alert>}
 
         <p className="text-xs text-muted-foreground">
-          เฉพาะผู้ประเมินที่มีชื่อในรายการด้านล่างเท่านั้นที่จะมองเห็นและเข้าประเมินรอบทุนนี้ได้เมื่อรอบเปิด
+          {readOnly
+            ? 'รายชื่อผู้ประเมินถูกล็อกระหว่างที่รอบเปิดประเมิน — ต้องปิดรอบก่อนจึงจะแก้ไขได้'
+            : 'เฉพาะผู้ประเมินที่มีชื่อในรายการด้านล่างเท่านั้นที่จะมองเห็นและเข้าประเมินรอบทุนนี้ได้เมื่อรอบเปิด'}
         </p>
 
         <EvaluatorMultiSelect
@@ -96,8 +109,10 @@ export function RoundEvaluatorsPanel({
           onChange={(ids) => {
             setSelectedIds(ids);
             setSuccessMsg(null);
+            if (ids.length > 0) setError(null);
           }}
           disabled={readOnly}
+          error={Boolean(error) && selectedIds.length === 0}
           initialEvaluators={evaluators}
         />
       </CardContent>

@@ -80,12 +80,9 @@ export function maskCitizenId(rawCitizenId: string | null | undefined): string {
  * 1. Must be 13 digits
  * 2. Cannot be identical numbers throughout (e.g., 0000000000000, 1111111111111)
  * 3. Satisfies Mod-11 Checksum: (11 - (sum(d[i] * (13-i)) % 11)) % 10 === d[12]
- * Note: If allowMockPrefix is true (default in dev/test), permits project dummy sample IDs starting with 14101000000
  */
 export function validateThaiCitizenId(
   rawCitizenId: string | null | undefined,
-  allowMockPrefix: boolean = process.env.NODE_ENV !== 'production' ||
-    process.env.ALLOW_MOCK_AUTH === 'true',
 ): boolean {
   if (!rawCitizenId) return false;
   const clean = rawCitizenId.replace(/[\s-]/g, '');
@@ -93,11 +90,6 @@ export function validateThaiCitizenId(
 
   // Reject all identical digits
   if (/^(\d)\1{12}$/.test(clean)) return false;
-
-  // Accept sample dataset mock prefix for non-production environments
-  if (allowMockPrefix && clean.startsWith('14101000000')) {
-    return true;
-  }
 
   // Mod-11 Checksum calculation
   let sum = 0;

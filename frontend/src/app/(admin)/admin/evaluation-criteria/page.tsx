@@ -79,12 +79,6 @@ export default function EvaluationCriteriaPage() {
         });
         if (res.meta.statusCounts) {
           setStatusCounts(res.meta.statusCounts);
-        } else if (!statusFilter && !debouncedSearch.trim()) {
-          setStatusCounts({
-            total: res.meta.total ?? res.data.length,
-            unlocked: res.data.filter((c) => !c.isLocked).length,
-            locked: res.data.filter((c) => c.isLocked).length,
-          });
         }
       }
     } catch (err: unknown) {

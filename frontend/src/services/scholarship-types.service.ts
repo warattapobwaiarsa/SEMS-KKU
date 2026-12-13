@@ -25,6 +25,30 @@ export async function fetchScholarshipTypes(query?: {
   });
 }
 
+const ALL_TYPES_PAGE_SIZE = 200;
+
+/** โหลดประเภททุนทั้งหมด (ทุกหน้า) สำหรับ dropdown */
+export async function fetchAllScholarshipTypes(params: {
+  activeOnly?: boolean;
+} = {}): Promise<ScholarshipTypeListItem[]> {
+  const all: ScholarshipTypeListItem[] = [];
+  let page = 1;
+  let totalPages = 1;
+
+  do {
+    const res = await fetchScholarshipTypes({
+      page,
+      limit: ALL_TYPES_PAGE_SIZE,
+      activeOnly: params.activeOnly,
+    });
+    all.push(...res.data);
+    totalPages = res.meta?.totalPages ?? 1;
+    page += 1;
+  } while (page <= totalPages);
+
+  return all;
+}
+
 export async function fetchScholarshipTypeById(id: number): Promise<ApiResponse<ScholarshipTypeDetail>> {
   return apiClient<ApiResponse<ScholarshipTypeDetail>>(`/scholarship-types/${id}`, {
     cache: 'no-store',

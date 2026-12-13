@@ -75,13 +75,6 @@ export default function ScholarshipRoundsPage() {
         setMeta(res.meta);
         if (res.meta.statusCounts) {
           setStatusCounts(res.meta.statusCounts);
-        } else if (!statusFilter && !debouncedSearch.trim()) {
-          setStatusCounts({
-            total: res.meta.total ?? res.data.length,
-            draft: res.data.filter((r) => r.status === 'DRAFT').length,
-            open: res.data.filter((r) => r.status === 'OPEN').length,
-            closed: res.data.filter((r) => r.status === 'CLOSED').length,
-          });
         }
       }
     } catch (err: unknown) {
