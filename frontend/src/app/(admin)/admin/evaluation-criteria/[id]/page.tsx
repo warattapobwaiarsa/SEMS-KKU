@@ -412,6 +412,7 @@ export default function EditOrViewCriteriaPage() {
                     required
                     value={targetScore || ''}
                     onChange={(e) => setTargetScore(parseInt(e.target.value) || 0)}
+                    onWheel={(e) => e.currentTarget.blur()}
                     placeholder="100"
                     className="w-full px-3.5 py-2 text-sm font-mono font-bold bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:bg-muted disabled:text-muted-foreground transition pr-14"
                   />

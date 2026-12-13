@@ -147,7 +147,7 @@ export interface EvaluatorRoundDetail {
 }
 
 /**
- * บัญชีหมดอายุ = expiresAt อยู่ในอดีต (ยัง active อยู่เพราะผ่าน MockAuthGuard มาแล้ว)
+ * บัญชีหมดอายุ = expiresAt อยู่ในอดีต (ยัง active อยู่เพราะผ่าน SessionAuthGuard มาแล้ว)
  * ใช้กติกาเดียวกับ EvaluationWriteService [BR-USR-11]
  */
 function isAccountExpired(user: User): boolean {
@@ -511,8 +511,9 @@ export class EvaluationReadService {
   }
 
   /**
-   * GET /scholarship-rounds/:id (มุมมอง Evaluator) [BR-EVL-01]
-   * - รอบต้องมีอยู่จริงและเป็น OPEN ไม่งั้นตอบ 404 เหมือนกัน (กัน IDOR)
+   * GET /scholarship-rounds/:id (มุมมอง Evaluator) [BR-EVL-01] [FR-EVL-14]
+   * - รอบต้องมีอยู่จริงและไม่ใช่ DRAFT (DRAFT ตอบ 404 เพื่อกัน IDOR)
+   * - CLOSED อ่านได้แบบ read-only เพื่อดูผลประเมินย้อนหลัง
    */
   async getRoundForEvaluator(
     roundId: number,

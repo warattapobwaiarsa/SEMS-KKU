@@ -786,7 +786,7 @@ export class EvaluationWriteService {
     });
   }
 
-  /** บัญชีหมดอายุ = expiresAt อยู่ในอดีต (ยัง active อยู่เพราะผ่าน MockAuthGuard มาแล้ว) [BR-USR-11] */
+  /** บัญชีหมดอายุ = expiresAt อยู่ในอดีต (ยัง active อยู่เพราะผ่าน SessionAuthGuard มาแล้ว) [BR-USR-11] */
   private isAccountExpired(user: User): boolean {
     return user.expiresAt !== null && user.expiresAt.getTime() < Date.now();
   }

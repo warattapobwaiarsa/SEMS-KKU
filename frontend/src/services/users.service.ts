@@ -1,6 +1,5 @@
 import { apiClient } from '@/lib/api-client';
 import { config } from '@/lib/config';
-import { getAdminId } from '@/lib/mock-evaluator';
 import type {
   ConfirmUserImportPayload,
   ConfirmUserImportResponse,
@@ -80,8 +79,8 @@ export async function downloadUserImportTemplate(): Promise<void> {
   const url = `${config.apiUrl}/users/import/template`;
   const res = await fetch(url, {
     method: 'GET',
+    credentials: 'include',
     headers: {
-      'X-User-Id': getAdminId(),
       'X-Requested-With': 'XMLHttpRequest',
     },
   });

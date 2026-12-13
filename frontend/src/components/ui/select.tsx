@@ -25,6 +25,7 @@ export interface CustomSelectProps<T = string | number> {
   error?: boolean;
   align?: 'left' | 'right';
   width?: string;
+  wrapOptionLabel?: boolean;
 }
 
 export function CustomSelect<T extends string | number>({
@@ -39,6 +40,7 @@ export function CustomSelect<T extends string | number>({
   error = false,
   align = 'left',
   width,
+  wrapOptionLabel = false,
 }: CustomSelectProps<T>) {
   const [isOpen, setIsOpen] = useState(false);
   const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
@@ -139,14 +141,16 @@ export function CustomSelect<T extends string | number>({
           isOpen && !error && 'border-primary ring-2 ring-primary/20 bg-muted/20',
         )}
       >
-        <div className="flex items-center gap-2 truncate">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
           {LeadingIcon && <LeadingIcon className="h-4 w-4 text-muted-foreground shrink-0" />}
           {selectedOption ? (
-            <span className="truncate">{selectedOption.label}</span>
+            <span className="truncate min-w-0">{selectedOption.label}</span>
           ) : (
-            <span className="text-muted-foreground truncate">{placeholder}</span>
+            <span className="text-muted-foreground truncate min-w-0">{placeholder}</span>
           )}
-          {selectedOption?.badge}
+          {selectedOption?.badge && (
+            <span className="shrink-0">{selectedOption.badge}</span>
+          )}
         </div>
         <ChevronDown
           className={cn(
@@ -193,15 +197,35 @@ export function CustomSelect<T extends string | number>({
                     : 'text-foreground hover:bg-muted/70',
                 )}
               >
-                <div className="flex items-center gap-2 truncate">
-                  {OptionIcon && <OptionIcon className="h-4 w-4 shrink-0 text-muted-foreground" />}
-                  <div className="truncate">
-                    <span className="truncate block">{option.label}</span>
+                <div className={cn('flex gap-2 min-w-0 flex-1', wrapOptionLabel ? 'items-start' : 'items-center')}>
+                  {OptionIcon && <OptionIcon className="h-4 w-4 shrink-0 text-muted-foreground mt-0.5" />}
+                  <div className={cn('min-w-0 flex-1', !wrapOptionLabel && 'truncate')}>
+                    <span
+                      className={cn(
+                        'block',
+                        wrapOptionLabel
+                          ? 'whitespace-normal break-words leading-snug'
+                          : 'truncate',
+                      )}
+                    >
+                      {option.label}
+                    </span>
                     {option.sublabel && (
-                      <span className="text-xs text-muted-foreground block truncate">{option.sublabel}</span>
+                      <span
+                        className={cn(
+                          'text-xs text-muted-foreground block',
+                          wrapOptionLabel
+                            ? 'whitespace-normal break-words'
+                            : 'truncate',
+                        )}
+                      >
+                        {option.sublabel}
+                      </span>
                     )}
                   </div>
-                  {option.badge}
+                  {option.badge && (
+                    <span className="shrink-0">{option.badge}</span>
+                  )}
                 </div>
                 {isSelected && <Check className="h-4 w-4 text-primary shrink-0" />}
               </div>

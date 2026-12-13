@@ -2,7 +2,7 @@
  * หน้ารายชื่อผู้สมัครสำหรับ Evaluator
  * Route: /evaluator/rounds/[id]/applicants
  * ใช้ข้อมูลจาก API: GET /scholarship-rounds/:roundId/applicants
- * Header: X-User-Id (mock auth, TEMPORARY จนกว่าจะมี KKU SSO [FR-AUTH-01])
+ * Identity: HttpOnly session cookie `sems_session` [FR-AUTH-01]
  * [FR-EVL-01] [BR-EVL-01] [FR-EVL-03] [BR-SCR-01] [FR-APP-04]
  */
 'use client';
@@ -12,7 +12,6 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useDebounce } from '@/lib/use-debounce';
 import { apiClient, ApiError } from '@/lib/api-client';
-import { getEvaluatorId } from '@/lib/mock-evaluator';
 import { fetchRoundById } from '@/services/rounds.service';
 import type { ScholarshipRoundDetail } from '@/types/rounds';
 import { PageHeader } from '@/components/ui/page-header';
@@ -128,9 +127,6 @@ export default function EvaluatorApplicantsPage({
         `/scholarship-rounds/${roundId}/applicants?${query.toString()}`,
         {
           method: 'GET',
-          headers: {
-            'X-User-Id': getEvaluatorId(),
-          },
         }
       );
 

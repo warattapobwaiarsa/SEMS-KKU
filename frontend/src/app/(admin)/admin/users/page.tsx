@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { FileSpreadsheet, UserPlus } from 'lucide-react';
 import { Alert, Button, PageHeader } from '@/components/ui';
 import {
@@ -12,7 +12,7 @@ import { ImportUsersModal } from '@/components/users/import-users-modal';
 import { CreateUserModal } from '@/components/users/create-user-modal';
 import { useDebounce } from '@/lib/use-debounce';
 import { ApiError } from '@/lib/api-client';
-import { getAdminId } from '@/lib/mock-evaluator';
+import { useAuth } from '@/components/auth/auth-provider';
 import { fetchUsers, updateUser } from '@/services/users.service';
 import type { UserItem, UsersCounts } from '@/types/users';
 
@@ -25,12 +25,8 @@ const DEFAULT_COUNTS: UsersCounts = {
 };
 
 export default function UsersPage() {
-  const mounted = useSyncExternalStore(
-    () => () => {},
-    () => true,
-    () => false,
-  );
-  const currentUserId = mounted ? Number(getAdminId()) : undefined;
+  const { user: authUser } = useAuth();
+  const currentUserId = authUser?.id;
 
   const [users, setUsers] = useState<UserItem[]>([]);
   const [page, setPage] = useState(1);

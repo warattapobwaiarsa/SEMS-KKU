@@ -2,11 +2,11 @@
  * Guard ตรวจสอบสิทธิ์ตามบทบาท (RBAC) [FR-AUTH-04]
  *
  * อ่านรายการ role ที่ประกาศด้วย @Roles(...) แล้วเทียบกับ request.user
- * ที่ MockAuthGuard (หรือ auth guard จริงในอนาคต) แนบมาให้
+ * ที่ SessionAuthGuard แนบมาให้
  * ถ้า role ไม่ตรงให้ตอบ 403 FORBIDDEN (spec หัวข้อ 2.1 ข้อ 5)
  *
  * หมายเหตุ: Guard นี้ต้องถูกรัน "หลัง" auth guard เสมอ เช่น
- *   @UseGuards(MockAuthGuard, RolesGuard)
+ *   @UseGuards(SessionAuthGuard, RolesGuard)
  */
 import {
   CanActivate,
@@ -18,7 +18,7 @@ import { Reflector } from '@nestjs/core';
 import { UserRole } from '@prisma/client';
 import { ROLES_KEY } from '../decorators/roles.decorator';
 import { AppException } from '../exceptions/app.exception';
-import { RequestWithUser } from './mock-auth.guard';
+import { RequestWithSession } from './session-auth.guard';
 
 @Injectable()
 export class RolesGuard implements CanActivate {
@@ -37,7 +37,7 @@ export class RolesGuard implements CanActivate {
       return true;
     }
 
-    const request = context.switchToHttp().getRequest<RequestWithUser>();
+    const request = context.switchToHttp().getRequest<RequestWithSession>();
     const user = request.user;
 
     // ยังไม่มีข้อมูลผู้ใช้ = ล็อกอินไม่ผ่าน (auth guard ไม่ได้รันก่อนหน้า)

@@ -25,7 +25,16 @@ vi.mock('@/services/rounds.service', () => ({
 }));
 
 vi.mock('@/services/criteria.service', () => ({
-  fetchCriteriaList: vi.fn(),
+  fetchAllCriteria: vi.fn(),
+}));
+
+vi.mock('@/services/users.service', () => ({
+  fetchUsers: vi.fn().mockResolvedValue({
+    success: true,
+    statusCode: 200,
+    data: [],
+    meta: { total: 0, page: 1, limit: 200, totalPages: 1 },
+  }),
 }));
 
 const buildRound = (
@@ -80,11 +89,7 @@ describe('RoundDetailPage — score options editor (Feature 1)', () => {
       statusCode: 200,
       data: buildRound('DRAFT'),
     });
-    vi.mocked(criteriaService.fetchCriteriaList).mockResolvedValue({
-      success: true,
-      statusCode: 200,
-      data: [],
-    });
+    vi.mocked(criteriaService.fetchAllCriteria).mockResolvedValue([]);
   });
 
   it('shows the options editor with the linked criteria options in DRAFT', async () => {
@@ -113,6 +118,9 @@ describe('RoundDetailPage — score options editor (Feature 1)', () => {
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'บันทึกตัวเลือกคะแนน' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'บันทึกผู้ประเมิน' }),
     ).not.toBeInTheDocument();
   });
 
@@ -157,6 +165,11 @@ describe('RoundDetailPage — score options editor (Feature 1)', () => {
 
     render(<RoundDetailPage />);
 
+    // รอบที่ปิดแล้วยังแก้รายชื่อผู้ประเมินได้ เพื่อเตรียมก่อน reopen
+    expect(
+      await screen.findByRole('button', { name: 'บันทึกผู้ประเมิน' }),
+    ).toBeInTheDocument();
+
     fireEvent.click(await screen.findByText('เปิดรอบอีกครั้ง'));
 
     expect(
@@ -165,5 +178,41 @@ describe('RoundDetailPage — score options editor (Feature 1)', () => {
     expect(
       screen.getByLabelText(/เหตุผลในการเปิดรอบอีกครั้ง/),
     ).toBeInTheDocument();
+  });
+
+  it('บล็อกการเปิดรอบเมื่อรายชื่อผู้ประเมินถูกแก้แต่ยังไม่บันทึก', async () => {
+    vi.mocked(roundsService.fetchRoundById).mockResolvedValue({
+      success: true,
+      statusCode: 200,
+      data: {
+        ...buildRound('DRAFT'),
+        evaluators: [
+          {
+            id: 2,
+            name: 'ผู้ประเมิน ก',
+            email: 'evaluator.a@kku.ac.th',
+            isActive: true,
+          },
+        ],
+      },
+    });
+
+    render(<RoundDetailPage />);
+
+    const removeButton = await screen.findByRole(
+      'button',
+      { name: 'นำ ผู้ประเมิน ก ออก' },
+      { timeout: 5000 },
+    );
+    fireEvent.click(removeButton);
+
+    fireEvent.click(screen.getByRole('button', { name: /เปิดรอบทุน/ }));
+
+    expect(
+      await screen.findByText(
+        /กรุณาบันทึกรายชื่อผู้ประเมินประจำรอบทุนก่อนเปิดรอบ/,
+      ),
+    ).toBeInTheDocument();
+    expect(roundsService.checkOpenReadiness).not.toHaveBeenCalled();
   });
 });

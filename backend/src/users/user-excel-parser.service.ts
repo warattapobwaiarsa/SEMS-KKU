@@ -202,11 +202,19 @@ export class UserExcelParserService {
     ];
 
     sheet.getRow(1).font = { bold: true };
-    sheet.addRow({
-      name: 'ผศ.ดร. ตัวอย่าง ผู้ประเมิน',
-      email: 'evaluator.sample@kku.ac.th',
-      password: 'Kku@2026Password',
-    });
+
+    // ไม่ใส่แถวตัวอย่างที่มีรหัสผ่านจริงในไฟล์ template (ป้องกันการนำเข้าบัญชีที่รหัสผ่านรู้กันทั่วไป)
+    const guide = workbook.addWorksheet('คำแนะนำ');
+    guide.columns = [{ header: 'คำแนะนำการนำเข้าผู้ใช้งาน', width: 90 }];
+    guide.getRow(1).font = { bold: true };
+    [
+      '1) กรอกข้อมูลในชีต "Users" โดยเริ่มแถวที่ 2 (ห้ามแก้หัวตาราง)',
+      '2) คอลัมน์ที่ต้องมี: ชื่อ-นามสกุล, Email, Password',
+      '3) Password ต้องมีอย่างน้อย 8 ตัวอักษร และต้องตั้งใหม่ไม่ซ้ำกับตัวอย่างในเอกสาร',
+      '4) อีเมลต้องไม่ซ้ำกับผู้ใช้ที่มีอยู่ในระบบ',
+      '5) นำเข้าได้ครั้งละไม่เกิน 500 แถว และบัญชีที่นำเข้าจะเป็นบทบาท EVALUATOR เท่านั้น',
+      '6) ผู้ดูแลระบบ (ADMIN) ต้องสร้างผ่านหน้าผู้ใช้งานในระบบเท่านั้น',
+    ].forEach((line) => guide.addRow([line]));
 
     const buffer = await workbook.xlsx.writeBuffer();
     return Buffer.from(buffer);

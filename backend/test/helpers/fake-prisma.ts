@@ -49,6 +49,8 @@ export interface SeedData {
   evaluations: Row[];
   evaluationItems: Row[];
   auditLogs: Row[];
+  /** การมอบหมายผู้ประเมินให้รอบ (roundEvaluator) */
+  roundEvaluators: Row[];
 }
 
 /**
@@ -142,6 +144,13 @@ export function createSeedData(): SeedData {
     evaluations: [],
     evaluationItems: [],
     auditLogs: [],
+    // รอบ 2 (OPEN) และรอบ 3 (CLOSED) มีผู้ประเมิน A/B ถูกมอบหมาย
+    roundEvaluators: [
+      { id: 1, roundId: 2, evaluatorId: 2 },
+      { id: 2, roundId: 2, evaluatorId: 3 },
+      { id: 3, roundId: 3, evaluatorId: 2 },
+      { id: 4, roundId: 3, evaluatorId: 3 },
+    ],
   };
 }
 
@@ -333,6 +342,8 @@ export class FakePrisma {
   private nextEvaluationId = 1;
   private nextItemId = 1;
   private nextAuditId = 1;
+  private sessions: Row[] = [];
+  private nextSessionId = 1;
 
   // --- namespace ตามแบบ Prisma (service เรียก prisma.<model>.<method>) ---------
 
@@ -357,13 +368,22 @@ export class FakePrisma {
       Promise.resolve(this.countApplicants(args)),
   };
 
+  readonly roundEvaluator = {
+    findUnique: (args: LooseArgs): Promise<Row | null> =>
+      Promise.resolve(this.findRoundEvaluator(args)),
+  };
+
   readonly evaluation = {
     findUnique: (args: LooseArgs): Promise<Row | null> =>
       Promise.resolve(this.findEvaluation(args)),
+    findMany: (args: LooseArgs): Promise<Row[]> =>
+      Promise.resolve(this.findManyEvaluations(args)),
     create: (args: LooseArgs): Promise<Row> =>
       Promise.resolve(this.createEvaluation(args)),
     update: (args: LooseArgs): Promise<Row> =>
       Promise.resolve(this.updateEvaluation(args)),
+    groupBy: (args: LooseArgs): Promise<Row[]> =>
+      Promise.resolve(this.groupEvaluations(args)),
   };
 
   readonly evaluationItem = {
@@ -374,6 +394,15 @@ export class FakePrisma {
   readonly auditLog = {
     create: (args: LooseArgs): Promise<Row> =>
       Promise.resolve(this.createAuditLog(args)),
+  };
+
+  readonly userSession = {
+    findUnique: (args: LooseArgs): Promise<Row | null> =>
+      Promise.resolve(this.findSession(args)),
+    update: (args: LooseArgs): Promise<Row> =>
+      Promise.resolve(this.updateSession(args)),
+    deleteMany: (args: LooseArgs): Promise<{ count: number }> =>
+      Promise.resolve(this.deleteSessions(args)),
   };
 
   // --- transaction / raw ---------------------------------------------------------
@@ -404,9 +433,29 @@ export class FakePrisma {
     this.data.evaluations = fresh.evaluations;
     this.data.evaluationItems = fresh.evaluationItems;
     this.data.auditLogs = fresh.auditLogs;
+    this.data.roundEvaluators = fresh.roundEvaluators;
     this.nextEvaluationId = 1;
     this.nextItemId = 1;
     this.nextAuditId = 1;
+    this.sessions = [];
+    this.nextSessionId = 1;
+  }
+
+  /**
+   * สร้าง session ใน fake สำหรับ e2e — ใช้แทนการส่ง X-User-Id แบบ mock
+   * คืน sessionId ที่สามารถแนบเป็น Cookie `sems_session=<id>` ได้
+   */
+  createSession(userId: number, lastActivityAt: Date = new Date()): string {
+    const id = this.nextSessionId++;
+    const sessionId = `session-${userId}-${id}`;
+    this.sessions.push({
+      id,
+      sessionId,
+      userId,
+      createdAt: lastActivityAt,
+      lastActivityAt,
+    });
+    return sessionId;
   }
 
   /** สร้าง evaluation + items ตรงๆ ใน fake สำหรับเตรียมข้อมูลก่อนเรียก API */
@@ -451,6 +500,16 @@ export class FakePrisma {
       return null;
     }
     const withCriteria: Row = { ...round, criteria: this.buildCriteria() };
+    // Handle relations ที่ service ใช้ใน include (evaluators ใช้ตรวจความพร้อมก่อนเปิด/เปิดรอบใหม่)
+    const include = args.include;
+    if (include?.evaluators !== undefined) {
+      withCriteria.evaluators = this.data.roundEvaluators
+        .filter((row) => row['roundId'] === id)
+        .map((row) => ({
+          evaluator: this.findUser({ where: { id: row['evaluatorId'] } }),
+        }));
+    }
+
     // Handle _count.applicants if requested in select or include
     const select = args.select ?? args.include ?? {};
     if (
@@ -514,7 +573,7 @@ export class FakePrisma {
     delete plainSelect['evaluations'];
 
     const matched = this.data.applicants.filter((row) =>
-      matchWhere(row, args.where),
+      this.matchApplicant(row, args.where),
     );
     // เรียง studentCode asc แล้วตาม id asc แบบเดียวกับ service [FR-SYS-04]
     matched.sort((a, b) => {
@@ -563,8 +622,109 @@ export class FakePrisma {
   }
 
   private countApplicants(args: LooseArgs): number {
-    return this.data.applicants.filter((row) => matchWhere(row, args.where))
-      .length;
+    return this.data.applicants.filter((row) =>
+      this.matchApplicant(row, args.where),
+    ).length;
+  }
+
+  /**
+   * where ของ applicant ที่มี relation filter `evaluations: { some | none }`
+   * (Prisma relation filter ที่ service ใช้กรองสถานะการประเมินของตัวเอง)
+   */
+  private matchApplicant(row: Row, where: Row | undefined): boolean {
+    if (where === undefined) {
+      return true;
+    }
+    const evaluationsCondition = where['evaluations'] as Row | undefined;
+    const rest: Row = { ...where };
+    delete rest['evaluations'];
+
+    if (!matchWhere(row, rest)) {
+      return false;
+    }
+    if (evaluationsCondition === undefined) {
+      return true;
+    }
+
+    const own = this.data.evaluations.filter(
+      (evaluation) => evaluation['applicantId'] === row['id'],
+    );
+    const matchesCondition = (condition: Row): boolean =>
+      own.some(
+        (evaluation) =>
+          (condition['evaluatorId'] === undefined ||
+            evaluation['evaluatorId'] === condition['evaluatorId']) &&
+          (condition['status'] === undefined ||
+            evaluation['status'] === condition['status']),
+      );
+
+    const someCondition = evaluationsCondition['some'] as Row | undefined;
+    if (someCondition !== undefined && !matchesCondition(someCondition)) {
+      return false;
+    }
+    const noneCondition = evaluationsCondition['none'] as Row | undefined;
+    if (noneCondition !== undefined && matchesCondition(noneCondition)) {
+      return false;
+    }
+    return true;
+  }
+
+  private findRoundEvaluator(args: LooseArgs): Row | null {
+    const key = (args.where ?? {})['roundId_evaluatorId'] as
+      { roundId: number; evaluatorId: number } | undefined;
+    if (key === undefined) {
+      return null;
+    }
+    const row = this.data.roundEvaluators.find(
+      (item) =>
+        item['roundId'] === key.roundId &&
+        item['evaluatorId'] === key.evaluatorId,
+    );
+    return project(row ?? null, args.select);
+  }
+
+  private findManyEvaluations(args: LooseArgs): Row[] {
+    const where = args.where ?? {};
+    const matched = this.data.evaluations.filter((row) => {
+      if (where['evaluatorId'] !== undefined) {
+        return row['evaluatorId'] === where['evaluatorId'];
+      }
+      return matchWhere(row, where);
+    });
+    return matched.map((row) => project(row, args.select) as Row);
+  }
+
+  private groupEvaluations(args: LooseArgs): Row[] {
+    const where = args.where ?? {};
+    const applicantWhere = where['applicant'] as Row | undefined;
+    const applicantIds = new Set(
+      this.data.applicants
+        .filter((row) => matchWhere(row, applicantWhere))
+        .map((row) => row['id']),
+    );
+
+    const counts = new Map<unknown, number>();
+    for (const evaluation of this.data.evaluations) {
+      if (
+        where['evaluatorId'] !== undefined &&
+        evaluation['evaluatorId'] !== where['evaluatorId']
+      ) {
+        continue;
+      }
+      if (
+        applicantWhere !== undefined &&
+        !applicantIds.has(evaluation['applicantId'])
+      ) {
+        continue;
+      }
+      const status = evaluation['status'];
+      counts.set(status, (counts.get(status) ?? 0) + 1);
+    }
+
+    return [...counts.entries()].map(([status, count]) => ({
+      status,
+      _count: { _all: count },
+    }));
   }
 
   private findEvaluation(args: LooseArgs): Row | null {
@@ -649,6 +809,42 @@ export class FakePrisma {
     };
     this.data.evaluationItems.push(item);
     return item;
+  }
+
+  private findSession(args: LooseArgs): Row | null {
+    const sessionId = (args.where ?? {})['sessionId'];
+    const session = this.sessions.find((row) => row['sessionId'] === sessionId);
+    if (session === undefined) {
+      return null;
+    }
+    const user = this.data.users.find((row) => row['id'] === session['userId']);
+    return { ...session, user: user ?? null };
+  }
+
+  private updateSession(args: LooseArgs): Row {
+    const id = (args.where ?? {})['id'];
+    const session = this.sessions.find((row) => row['id'] === id);
+    if (session === undefined) {
+      throw new Error(`FakePrisma: session ${String(id)} not found`);
+    }
+    for (const [field, value] of Object.entries(args.data ?? {})) {
+      session[field] = value;
+    }
+    return { ...session };
+  }
+
+  private deleteSessions(args: LooseArgs): { count: number } {
+    const where = args.where ?? {};
+    const before = this.sessions.length;
+    this.sessions = this.sessions.filter((session) => {
+      for (const [field, value] of Object.entries(where)) {
+        if (session[field] !== value) {
+          return true;
+        }
+      }
+      return false;
+    });
+    return { count: before - this.sessions.length };
   }
 
   private createAuditLog(args: LooseArgs): Row {

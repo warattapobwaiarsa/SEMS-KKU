@@ -1,48 +1,24 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-provider";
-import type { NavItemConfig, UserProfile } from "@/types/navigation";
-import {
-  MOCK_ADMINS,
-  MOCK_EVALUATORS,
-  getAdminId,
-  getEvaluatorId,
-} from "@/lib/mock-evaluator";
+import type { NavItemConfig, UserProfile, UserRole } from "@/types/navigation";
 import { AppSidebar } from "./app-sidebar";
 import { AppHeader } from "./app-header";
 import { MobileSidebar } from "./mobile-sidebar";
 
-const subscribeEvaluator = (onStoreChange: () => void) => {
-  if (typeof window === "undefined") return () => {};
-  window.addEventListener("sems_evaluator_changed", onStoreChange);
-  return () => {
-    window.removeEventListener("sems_evaluator_changed", onStoreChange);
-  };
-};
-
-const subscribeAdmin = (onStoreChange: () => void) => {
-  if (typeof window === "undefined") return () => {};
-  window.addEventListener("sems_admin_changed", onStoreChange);
-  return () => {
-    window.removeEventListener("sems_admin_changed", onStoreChange);
-  };
-};
-
-const subscribeEmpty = () => () => {};
-
 interface RoleLayoutShellProps {
   items: NavItemConfig[];
-  user: UserProfile;
+  role: UserRole;
   children: ReactNode;
   mainClassName?: string;
 }
 
 export function RoleLayoutShell({
   items,
-  user,
+  role,
   children,
   mainClassName,
 }: RoleLayoutShellProps) {
@@ -51,74 +27,37 @@ export function RoleLayoutShell({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
-  const mounted = useSyncExternalStore(subscribeEmpty, () => true, () => false);
-
-  const activeEvaluatorId = useSyncExternalStore(
-    subscribeEvaluator,
-    () => getEvaluatorId(),
-    () => null,
-  );
-
-  const activeAdminId = useSyncExternalStore(
-    subscribeAdmin,
-    () => getAdminId(),
-    () => null,
-  );
-
   useEffect(() => {
     if (isAuthLoading) return;
 
-    if (authUser) {
-      const expectedRole = authUser.role === "ADMIN" ? "admin" : "evaluator";
-      if (expectedRole !== user.role) {
-        router.replace(
-          authUser.role === "ADMIN"
-            ? "/admin/scholarship-rounds"
-            : "/evaluator/rounds",
-        );
-      }
+    if (!authUser) {
+      router.replace("/login?reason=unauthorized");
       return;
     }
 
-    if (process.env.NEXT_PUBLIC_ALLOW_MOCK_AUTH !== "true") {
-      router.replace("/login?reason=unauthorized");
+    const expectedRole = authUser.role === "ADMIN" ? "admin" : "evaluator";
+    if (expectedRole !== role) {
+      router.replace(
+        authUser.role === "ADMIN"
+          ? "/admin/scholarship-rounds"
+          : "/evaluator/rounds",
+      );
     }
-  }, [isAuthLoading, authUser, user.role, router]);
+  }, [isAuthLoading, authUser, role, router]);
 
-  let activeUser = user;
-  if (authUser) {
-    activeUser = {
-      ...user,
-      id: String(authUser.id),
-      name: authUser.name,
-      email: authUser.email,
-      role: authUser.role === "ADMIN" ? "admin" : "evaluator",
-    };
-  } else if (mounted) {
-    if (user.role === "evaluator" && activeEvaluatorId) {
-      const profile = MOCK_EVALUATORS.find((ev) => ev.id === activeEvaluatorId);
-      if (profile) {
-        activeUser = {
-          ...user,
-          id: profile.id,
-          name: profile.name,
-          email: profile.email,
-          department: profile.department || user.department,
-        };
+  const activeUser: UserProfile = authUser
+    ? {
+        id: String(authUser.id),
+        name: authUser.name,
+        email: authUser.email,
+        role: authUser.role === "ADMIN" ? "admin" : "evaluator",
       }
-    } else if (user.role === "admin" && activeAdminId) {
-      const profile = MOCK_ADMINS.find((ad) => ad.id === activeAdminId);
-      if (profile) {
-        activeUser = {
-          ...user,
-          id: profile.id,
-          name: profile.name,
-          email: profile.email,
-          department: profile.department || user.department,
-        };
-      }
-    }
-  }
+    : {
+        id: "",
+        name: "",
+        email: "",
+        role,
+      };
 
   return (
     <div className="flex h-screen overflow-hidden bg-slate-50/60 text-slate-800">

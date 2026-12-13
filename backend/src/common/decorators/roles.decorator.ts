@@ -6,7 +6,7 @@ export const ROLES_KEY = 'roles';
 
 /**
  * ประกาศว่า endpoint นี้อนุญาตเฉพาะ role ใด โดยใส่คู่กับ RolesGuard
- * ผ่าน @UseGuards(MockAuthGuard, RolesGuard) ที่หัว controller/handler เช่น
+ * ผ่าน @UseGuards(SessionAuthGuard, RolesGuard) ที่หัว controller/handler เช่น
  *
  *   @Roles(UserRole.EVALUATOR)
  *   @Get('my')

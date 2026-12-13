@@ -21,6 +21,7 @@ import {
 } from '@prisma/client';
 import request from 'supertest';
 import { App } from 'supertest/types';
+import { sessionCookieFor } from './helpers/auth';
 import { FakePrisma } from './helpers/fake-prisma';
 import { createTestApp } from './helpers/test-app';
 
@@ -42,6 +43,15 @@ interface ErrorBody {
   errorCode: string;
 }
 
+let currentFake: FakePrisma | undefined;
+
+function cookieFor(userId: number): string {
+  if (currentFake === undefined) {
+    throw new Error('FakePrisma ยังไม่ถูก initialize');
+  }
+  return sessionCookieFor(currentFake, userId);
+}
+
 function bodyOf<T>(res: { body: unknown }): T {
   return res.body as T;
 }
@@ -54,7 +64,7 @@ function reopen(
 ) {
   return request(app.getHttpServer() as App)
     .post(`${API}/scholarship-rounds/${roundId}/reopen`)
-    .set('X-User-Id', String(userId))
+    .set('Cookie', cookieFor(userId))
     .send({ reason });
 }
 
@@ -64,6 +74,7 @@ describe('Reopen round (e2e)', () => {
 
   beforeAll(async () => {
     fake = new FakePrisma();
+    currentFake = fake;
     app = await createTestApp(fake);
   });
 
@@ -100,11 +111,12 @@ describe('Reopen round (e2e)', () => {
       ],
     });
 
-    // ก่อน reopen: evaluator เห็นรอบ CLOSED ไม่ได้
-    await request(app.getHttpServer() as App)
+    // ก่อน reopen: รอบ CLOSED อ่านได้แบบ read-only เฉพาะผลที่ตนเองเคยประเมิน [FR-EVL-14]
+    const beforeReopen = await request(app.getHttpServer() as App)
       .get(`${API}/scholarship-rounds/${CLOSED_ROUND_ID}/applicants`)
-      .set('X-User-Id', String(EVALUATOR_A_ID))
-      .expect(404);
+      .set('Cookie', cookieFor(EVALUATOR_A_ID))
+      .expect(200);
+    expect(bodyOf<DataBody<unknown[]>>(beforeReopen).data).toHaveLength(1);
 
     const reopened = await reopen(
       app,
@@ -141,13 +153,13 @@ describe('Reopen round (e2e)', () => {
     // Evaluator list + round detail กลับมาใช้ได้
     const list = await request(app.getHttpServer() as App)
       .get(`${API}/scholarship-rounds/${CLOSED_ROUND_ID}/applicants`)
-      .set('X-User-Id', String(EVALUATOR_A_ID))
+      .set('Cookie', cookieFor(EVALUATOR_A_ID))
       .expect(200);
     expect(bodyOf<DataBody<unknown[]>>(list).data).toHaveLength(1);
 
     const roundDetail = await request(app.getHttpServer() as App)
       .get(`${API}/scholarship-rounds/${CLOSED_ROUND_ID}`)
-      .set('X-User-Id', String(EVALUATOR_A_ID))
+      .set('Cookie', cookieFor(EVALUATOR_A_ID))
       .expect(200);
     expect(
       bodyOf<DataBody<{ status: RoundStatus }>>(roundDetail).data.status,
@@ -156,7 +168,7 @@ describe('Reopen round (e2e)', () => {
     // ผลที่ SUBMITTED อยู่แล้วอ่านได้และแก้ไขได้ (PATCH)
     const mine = await request(app.getHttpServer() as App)
       .get(`${API}/applicants/${CLOSED_ROUND_APPLICANT_ID}/my-evaluation`)
-      .set('X-User-Id', String(EVALUATOR_A_ID))
+      .set('Cookie', cookieFor(EVALUATOR_A_ID))
       .expect(200);
     const mineData =
       bodyOf<DataBody<{ status: EvaluationStatus; canEdit: boolean }>>(
@@ -167,7 +179,7 @@ describe('Reopen round (e2e)', () => {
 
     const edited = await request(app.getHttpServer() as App)
       .patch(`${API}/applicants/${CLOSED_ROUND_APPLICANT_ID}/my-evaluation`)
-      .set('X-User-Id', String(EVALUATOR_A_ID))
+      .set('Cookie', cookieFor(EVALUATOR_A_ID))
       .send({
         items: [
           { subCriteriaId: 1, score: 35 },
@@ -192,7 +204,7 @@ describe('Reopen round (e2e)', () => {
     // Evaluator B: Draft เดิมบันทึกและ submit ได้ตามปกติเมื่อรอบ OPEN
     const saved = await request(app.getHttpServer() as App)
       .put(`${API}/applicants/${CLOSED_ROUND_APPLICANT_ID}/my-evaluation`)
-      .set('X-User-Id', String(EVALUATOR_B_ID))
+      .set('Cookie', cookieFor(EVALUATOR_B_ID))
       .send({
         items: [
           { subCriteriaId: 1, score: 40 },
@@ -209,11 +221,20 @@ describe('Reopen round (e2e)', () => {
       .post(
         `${API}/applicants/${CLOSED_ROUND_APPLICANT_ID}/my-evaluation/submit`,
       )
-      .set('X-User-Id', String(EVALUATOR_B_ID))
+      .set('Cookie', cookieFor(EVALUATOR_B_ID))
       .expect(200);
     expect(
       bodyOf<DataBody<{ status: EvaluationStatus }>>(submitted).data.status,
     ).toBe(EvaluationStatus.SUBMITTED);
+  });
+
+  it('rejects a request without a session cookie with 401', async () => {
+    const res = await request(app.getHttpServer() as App)
+      .post(`${API}/scholarship-rounds/${CLOSED_ROUND_ID}/reopen`)
+      .send({ reason: 'ไม่มี session' })
+      .expect(401);
+
+    expect(bodyOf<ErrorBody>(res).errorCode).toBe('UNAUTHORIZED');
   });
 
   it('rejects EVALUATOR with 403', async () => {

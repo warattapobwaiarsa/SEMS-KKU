@@ -117,8 +117,14 @@ export function ScoreInputRow({
                 }}
                 options={options.map((option) => ({
                   value: option.id,
-                  label: `${option.label} (${option.score} คะแนน)`,
+                  label: option.label,
+                  badge: (
+                    <Badge variant="secondary" size="sm" className="font-mono shrink-0">
+                      {option.score} คะแนน
+                    </Badge>
+                  ),
                 }))}
+                wrapOptionLabel
                 placeholder="เลือกระดับคะแนนตาม Guide..."
                 disabled={readOnly}
                 className="w-full max-w-xl"

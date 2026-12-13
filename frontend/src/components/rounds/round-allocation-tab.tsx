@@ -16,7 +16,6 @@ import {
 } from 'lucide-react';
 import { Select, Alert } from '@/components/ui';
 import { CustomSelect } from '@/components/ui/select';
-import { fetchRoundEvaluationResults } from '@/services/evaluation-results.service';
 import {
   fetchAllocationSummary,
   updateRoundQuota,
@@ -96,44 +95,7 @@ export function RoundAllocationTab({
       setSelectedIds([]);
 
       const res = await fetchAllocationSummary(roundId);
-      let summaryData = res.data;
-
-      if (!summaryData.allocations || summaryData.allocations.length === 0) {
-        try {
-          const evalRes = await fetchRoundEvaluationResults(roundId, {
-            limit: 100,
-          });
-          if (evalRes.data?.items && evalRes.data.items.length > 0) {
-            const defaultAllocations: AllocationApplicantItem[] =
-              evalRes.data.items.map((app, idx) => ({
-                id: app.applicantId,
-                applicantId: app.applicantId,
-                studentCode: app.studentCode,
-                titlePrefix: app.titlePrefix || '',
-                firstName: app.firstName,
-                lastName: app.lastName,
-                faculty: app.faculty,
-                major: app.major,
-                studyYear: app.studyYear,
-                gpa: app.gpa,
-                finalScore: app.finalScore.average,
-                rank: app.rank || idx + 1,
-                isAwarded: false,
-                isDecided: false,
-                amount: 0,
-                maskedCitizenId: '1-4099-xxxxx-xx-x',
-                phone: '081-xxx-xxxx',
-                email: `${app.studentCode.toLowerCase()}@kkumail.com`,
-              }));
-            summaryData = {
-              ...summaryData,
-              allocations: defaultAllocations,
-            };
-          }
-        } catch {
-          // ignore evaluation results error
-        }
-      }
+      const summaryData = res.data;
 
       setSummary(summaryData);
       setItems(summaryData.allocations || []);
@@ -694,6 +656,7 @@ export function RoundAllocationTab({
                   }
                   value={autoMaxRecipients}
                   onChange={(e) => setAutoMaxRecipients(Number(e.target.value))}
+                  onWheel={(e) => e.currentTarget.blur()}
                   className="w-full px-3 py-2 text-sm rounded-xl border border-input bg-background font-mono"
                 />
               </div>

@@ -12,7 +12,7 @@
 ├── new-import-data-sample.xlsx    # ไฟล์ Excel ตัวอย่าง (หัวตารางแถว 1, ข้อมูลเริ่มแถว 2)
 ├── evaluators-import-sample.xlsx  # ไฟล์ Excel ตัวอย่างสำหรับนำเข้าผู้ประเมิน (ชื่อ-นามสกุล, Email, Password)
 ├── import-data-sample.csv         # ไฟล์ CSV ตัวอย่าง (UTF-8 with BOM)
-├── import-data-sample.json        # ข้อมูลตัวอย่างรูปแบบ JSON สำหรับ Backend Mocking / Seed Data
+├── import-data-sample.json        # ข้อมูลตัวอย่างรูปแบบ JSON สำหรับ Seed Data / Testing
 └── legacy/
     └── 1.ผู้ช่วยศาสตราจารย์กฤษณรัช  นิติสิริ.xlsx # ไฟล์ระบบเดิม (มี 4 ชีต: Assessment, Criteria, Data, รายชื่อผู้สมัคร)
 ```

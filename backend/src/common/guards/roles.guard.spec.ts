@@ -6,8 +6,8 @@ import { ExecutionContext } from '@nestjs/common';
 import { User, UserRole } from '@prisma/client';
 import { Reflector } from '@nestjs/core';
 import { AppException } from '../exceptions/app.exception';
-import { RequestWithUser } from './mock-auth.guard';
 import { RolesGuard } from './roles.guard';
+import { RequestWithSession } from './session-auth.guard';
 
 // mock Reflector (ตัวอ่าน metadata จาก @Roles)
 const getAllAndOverrideMock = jest.fn();
@@ -18,9 +18,9 @@ const mockReflector = {
 // ฟังก์ชันช่วยสร้าง ExecutionContext ปลอม ที่ request มี (หรือไม่มี) user แนบอยู่
 function createContextWithUser(user: User | undefined): {
   context: ExecutionContext;
-  request: RequestWithUser;
+  request: RequestWithSession;
 } {
-  const request = { headers: {}, user } as RequestWithUser;
+  const request = { headers: {}, user } as RequestWithSession;
   const context = {
     switchToHttp: () => ({
       getRequest: () => request,

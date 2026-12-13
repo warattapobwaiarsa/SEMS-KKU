@@ -64,9 +64,9 @@ export class EvaluationService {
     evaluatorUser: User,
     query: ListApplicantsQueryDto,
   ): Promise<PaginatedApplicantList> {
-    // 1) รอบต้องมีอยู่จริง และต้องเป็น OPEN
-    //    ถ้าไม่เจอ หรือไม่ใช่ OPEN ให้ตอบ 404 เหมือนกันทั้งคู่
-    //    เพื่อไม่ให้รู้ว่ามีรอบนั้นอยู่ในระบบหรือไม่ (ป้องกัน IDOR ตาม spec หัวข้อ 1.2)
+    // 1) รอบต้องมีอยู่จริง และต้องไม่ใช่ DRAFT
+    //    DRAFT กับรอบที่ไม่มีอยู่จริงตอบ 404 รูปเดียวกัน (กัน IDOR)
+    //    CLOSED ยังอ่านได้แบบ read-only เฉพาะผลที่ผู้ประเมินคนนี้เคยประเมินไว้ [FR-EVL-14]
     const openRound = await this.prismaService.scholarshipRound.findUnique({
       where: { id: roundId },
       select: { id: true, status: true },

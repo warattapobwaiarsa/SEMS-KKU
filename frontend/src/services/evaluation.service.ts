@@ -4,7 +4,6 @@
  * [FR-EVL-01] [BR-EVL-01] [FR-EVL-03] [BR-SCR-01]
  */
 import { apiClient } from '@/lib/api-client';
-import { getEvaluatorId } from '@/lib/mock-evaluator';
 import type {
   ApiEnvelope,
   EvaluatorApplicant,
@@ -20,7 +19,7 @@ import type {
 /**
  * ดึงรายชื่อผู้สมัครของรอบสำหรับ Evaluator
  * GET /scholarship-rounds/:roundId/applicants?search=&page=&limit=
- * Header: X-User-Id (mock auth, TEMPORARY จนกว่าจะมี KKU SSO [FR-AUTH-01])
+ * Identity: HttpOnly session cookie `sems_session` [FR-AUTH-01]
  *
  * @param roundId - ID ของรอบทุน
  * @param query - query parameters (search, page, limit)
@@ -47,7 +46,6 @@ export async function fetchEvaluatorApplicants(
     {
       method: 'GET',
       headers: {
-        'X-User-Id': getEvaluatorId(),
       },
     },
   );
@@ -56,7 +54,7 @@ export async function fetchEvaluatorApplicants(
 /**
  * ดึงรายการรอบทุนที่เปิดประเมินสำหรับ Evaluator
  * GET /scholarship-rounds?search=&page=&limit=
- * Header: X-User-Id
+ * Identity: HttpOnly session cookie `sems_session`
  */
 export async function fetchEvaluatorRounds(
   query: {
@@ -83,7 +81,6 @@ export async function fetchEvaluatorRounds(
     {
       method: 'GET',
       headers: {
-        'X-User-Id': getEvaluatorId(),
       },
     },
   );
@@ -91,7 +88,7 @@ export async function fetchEvaluatorRounds(
 
 // ============================================================
 // Step 9: API ของหน้าประเมินแบ่งจอ
-// ทุก endpoint ต้องส่ง header X-User-Id (mock auth ชั่วคราว [FR-AUTH-01])
+// ทุก endpoint ต้องล็อกอินผ่าน session cookie `sems_session` [FR-AUTH-01]
 //
 // หมายเหตุสำคัญ: backend ครอบ response สำเร็จไว้เป็น envelope
 // { success, statusCode, data } แต่ apiClient "ไม่ได้แกะ .data ออก"
@@ -100,7 +97,7 @@ export async function fetchEvaluatorRounds(
 
 /**
  * ดึงรายละเอียดผู้สมัคร (ฝั่งซ้ายของหน้าประเมิน) [FR-APP-03] [BR-APP-04]
- * GET /applicants/:id — ผ่าน RoleDispatchGuard จึงต้องส่ง X-User-Id เสมอ
+ * GET /applicants/:id — ผ่าน RoleDispatchGuard จึงต้องมี session cookie เสมอ
  */
 export async function fetchApplicantDetail(
   applicantId: number,
@@ -110,7 +107,6 @@ export async function fetchApplicantDetail(
     {
       method: 'GET',
       headers: {
-        'X-User-Id': getEvaluatorId(),
       },
     },
   );
@@ -130,7 +126,6 @@ export async function fetchMyEvaluation(
     {
       method: 'GET',
       headers: {
-        'X-User-Id': getEvaluatorId(),
       },
     },
   );
@@ -152,7 +147,6 @@ export async function saveMyEvaluation(
     {
       method: 'PUT',
       headers: {
-        'X-User-Id': getEvaluatorId(),
       },
       body: JSON.stringify({ items }),
     },
@@ -178,7 +172,6 @@ export async function updateMyEvaluation(
     {
       method: 'PATCH',
       headers: {
-        'X-User-Id': getEvaluatorId(),
       },
       body: JSON.stringify({ items }),
     },
@@ -199,7 +192,6 @@ export async function submitMyEvaluation(
     {
       method: 'POST',
       headers: {
-        'X-User-Id': getEvaluatorId(),
       },
     },
   );
@@ -220,7 +212,6 @@ export async function fetchApplicantTravelDistance(
     {
       method: 'GET',
       headers: {
-        'X-User-Id': getEvaluatorId(),
       },
     },
   );

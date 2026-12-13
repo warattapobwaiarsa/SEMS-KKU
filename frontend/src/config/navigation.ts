@@ -1,4 +1,4 @@
-import type { NavItemConfig, UserProfile } from "@/types/navigation";
+import type { NavItemConfig } from "@/types/navigation";
 
 export const SYSTEM_CONFIG = {
   name: "SEMS",
@@ -71,22 +71,3 @@ export const EVALUATOR_NAV_ITEMS: NavItemConfig[] = [
     group: "การประเมินทุน (Evaluation)",
   },
 ];
-
-export const MOCK_ADMIN_USER: UserProfile = {
-  id: "ADM-001",
-  name: "นายอนุชา ผู้ดูแล",
-  email: "anucha@kku.ac.th",
-  role: "admin",
-  department: "งานบริการการศึกษา",
-  faculty: "คณะวิศวกรรมศาสตร์ มหาวิทยาลัยขอนแก่น",
-};
-
-export const MOCK_EVALUATOR_USER: UserProfile = {
-  id: "EVL-001",
-  name: "ผศ.ดร.สมชาย ใจดี",
-  email: "somchai@kku.ac.th",
-  role: "evaluator",
-  department: "สาขาวิศวกรรมคอมพิวเตอร์",
-  faculty: "คณะวิศวกรรมศาสตร์ มหาวิทยาลัยขอนแก่น",
-  expiresAt: "2569-10-31",
-};
