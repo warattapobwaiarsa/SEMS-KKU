@@ -25,7 +25,6 @@ export interface RoundHeroHeaderProps {
   onCloseCheckClick: () => void;
   onShowDeleteModal: () => void;
   onShowImportModal?: () => void;
-  onTabChange?: (tab: 'setup' | 'evaluation' | 'allocation' | 'reports') => void;
   /** Admin only: show the reopen action for CLOSED rounds. */
   canReopen?: boolean;
   onReopenClick?: () => void;

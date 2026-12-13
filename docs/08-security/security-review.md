@@ -27,7 +27,7 @@ The core problem is that authentication is implemented as a client-controlled HT
 | H3 | High | Unauthenticated Excel upload enables memory/CPU exhaustion and zip-bomb DoS |
 | H4 | High | CORS allows any `*.vercel.app` origin with credentials |
 | H5 | High | Allocation API accepts cross-round applicants and can bypass budget limits |
-| M1–M10 | Medium | Unbounded pagination, no rate limiting, weak key management, audit spoofing, weak frontend authorization, password in URL, missing security headers, container defaults, missing input caps, PII in error details |
+| M1–M10 | Medium | Unbounded pagination, no rate limiting, weak key management, audit spoofing, weak frontend authorization, missing security headers, container defaults, missing input caps, PII in error details |
 | L1–L6 | Low | Preview-token cancellation, import-history PII, unvalidated toggle body, public Maps key, unused session model, CI/SCA gaps |
 
 **Overall risk:** Critical. Remediation of C1–C5 is required before any network-accessible deployment.
@@ -351,9 +351,9 @@ No `helmet` or equivalent is configured in `backend/src/main.ts`. `frontend/next
 
 `frontend/src/app/(admin)/admin/layout.tsx` and `frontend/src/app/(evaluator)/evaluator/layout.tsx` render role shells without authentication or redirects. Identity is localStorage-driven (`frontend/src/lib/mock-evaluator.ts:36-62`), and client services send `x-user-role: ADMIN` from the browser (`frontend/src/services/applicants.service.ts:81,94,110`, `frontend/src/services/allocation.service.ts:19-102`, `frontend/src/services/evaluation-results.service.ts:29,47`). Add server-side route protection and never trust client-provided roles.
 
-### M7. Report password leaked in URL and fake "encrypted" fallback
+### M7. (Resolved) Report password leaked in URL and fake "encrypted" fallback
 
-`frontend/src/services/reports.service.ts:12-15,45-48` places the export password in the query string, exposing it to server logs, proxies, browser history, and referrers. The same file silently generates a plaintext mock `.xlsx` file if the endpoint fails (`frontend/src/services/reports.service.ts:32-37,65-70`), which can mislead users into believing the file is encrypted. Use `POST` with a body and real server-side encryption, and remove the misleading fallback.
+Removed: the password-protected report export flow (`frontend/src/services/reports.service.ts`, `frontend/src/components/reports/password-export-modal.tsx`, `frontend/src/components/rounds/round-reports-tab.tsx`) was deleted. The only remaining Excel export is the raw-score export on the evaluation-results page, which does not accept or transmit a password and does not generate mock files.
 
 ### M8. Container and database hardening
 
@@ -436,7 +436,7 @@ Expected after remediation: all of the above return `401 UNAUTHORIZED` without a
 2. Enforce allocation invariants and recompute budgets inside transactions.
 3. Add rate limiting and security headers.
 4. Harden the audit trail: non-null session actors, complete coverage, append-only DB permissions.
-5. Add server-side route protection to the frontend and remove password-in-URL export behavior.
+5. Add server-side route protection to the frontend.
 6. Add input caps (`ArrayMaxSize`, `MaxLength`) and query pagination limits.
 
 ### P2 — ongoing

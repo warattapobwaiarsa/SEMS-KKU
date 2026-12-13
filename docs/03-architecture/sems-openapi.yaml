@@ -31,7 +31,7 @@ tags:
   - name: Allocations
     description: Budgeting & Scholarship Allocation Management
   - name: Reports
-    description: Password-protected Report Generation & Secure Binary Export
+    description: Evaluation Report Generation & Binary Export
 components:
   securitySchemes:
     cookieAuth:
@@ -1606,19 +1606,6 @@ components:
           format: float
           minimum: 0
           example: 25000
-    ExportReportDto:
-      type: object
-      required:
-        - roundId
-        - password
-      properties:
-        roundId:
-          type: integer
-          example: 1
-        password:
-          type: string
-          writeOnly: true
-          example: SecretP@ss123
 paths:
   /auth/sso/callback:
     post:
@@ -4249,22 +4236,27 @@ paths:
                 timestamp: "2026-10-06T14:00:00.000+07:00"
         "429":
           $ref: "#/components/responses/RateLimitedError"
-  /reports/evaluation-ranking/export:
-    post:
+  /scholarship-rounds/{roundId}/evaluation-results/export-raw:
+    get:
       tags:
         - Reports
-      summary: Export Evaluation Ranking Report (Admin)
-      description: Generates password-protected .xlsx file of evaluation rankings without citizen IDs (BR-EXP-06). Rate limit 5/min/User. Returns binary stream with Content-Disposition header.
-      operationId: exportEvaluationRankingReport
+      summary: Export Raw Evaluation Scores (Admin)
+      description: Generates a .xlsx file of evaluation results and rankings without citizen IDs (BR-EXP-06). Round must be CLOSED. No file password is required. Returns a binary stream with a Content-Disposition header.
+      operationId: exportRawEvaluationScores
       security:
         - cookieAuth: []
-        - csrfProtection: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ExportReportDto"
+      parameters:
+        - name: roundId
+          in: path
+          required: true
+          schema:
+            type: integer
+            example: 1
+        - name: faculty
+          in: query
+          required: false
+          schema:
+            type: string
       responses:
         "200":
           description: Excel file stream (.xlsx)
@@ -4272,7 +4264,7 @@ paths:
             Content-Disposition:
               schema:
                 type: string
-                example: attachment; filename="evaluation_ranking_2569.xlsx"
+                example: attachment; filename="raw-scores-round-1-2026-12-07.xlsx"
           content:
             application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
               schema:
@@ -4296,56 +4288,6 @@ paths:
                 params:
                   status: OPEN
                   action: export_ranking_report
-                timestamp: "2026-10-06T14:00:00.000+07:00"
-        "429":
-          $ref: "#/components/responses/RateLimitedError"
-  /reports/allocation/export:
-    post:
-      tags:
-        - Reports
-      summary: Export Final Allocation Report (Admin)
-      description: Generates password-protected .xlsx file with full decrypted citizen IDs for authorized scholarship disbursement (BR-EXP-06). Round allocation must be FINALIZED. Rate limit 5/min/User.
-      operationId: exportAllocationReport
-      security:
-        - cookieAuth: []
-        - csrfProtection: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ExportReportDto"
-      responses:
-        "200":
-          description: Excel file stream (.xlsx)
-          headers:
-            Content-Disposition:
-              schema:
-                type: string
-                example: attachment; filename="allocation_final_2569.xlsx"
-          content:
-            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
-              schema:
-                type: string
-                format: binary
-        "401":
-          $ref: "#/components/responses/UnauthorizedError"
-        "403":
-          $ref: "#/components/responses/ForbiddenError"
-        "409":
-          description: Allocation is not yet finalized
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/StandardErrorResponse"
-              example:
-                success: false
-                statusCode: 409
-                errorCode: INVALID_ALLOCATION_STATUS
-                error: CONFLICT
-                params:
-                  status: EDITING
-                  action: export_report
                 timestamp: "2026-10-06T14:00:00.000+07:00"
         "429":
           $ref: "#/components/responses/RateLimitedError"
