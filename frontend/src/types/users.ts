@@ -6,7 +6,6 @@ export interface UserItem {
   name: string;
   role: UserRole;
   isActive: boolean;
-  expiresAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -43,7 +42,6 @@ export interface CreateUserPayload {
   email: string;
   password: string;
   role: UserRole;
-  expiresAt?: string | null;
 }
 
 export interface UpdateUserPayload {
@@ -51,7 +49,6 @@ export interface UpdateUserPayload {
   role?: UserRole;
   isActive?: boolean;
   password?: string;
-  expiresAt?: string | null;
 }
 
 export interface UserImportPreviewRow {

@@ -5,7 +5,6 @@ export interface SessionUser {
   email: string;
   name: string;
   role: AuthRole;
-  expiresAt: string | null;
   serverTime: string;
   idleTimeoutSeconds: number;
 }

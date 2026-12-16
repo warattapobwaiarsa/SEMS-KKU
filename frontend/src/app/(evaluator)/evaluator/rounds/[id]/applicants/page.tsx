@@ -252,19 +252,15 @@ export default function EvaluatorApplicantsPage({
     // NOT_STARTED
     if (!canStart) {
       return (
-        <div className="relative group inline-block">
+        <Link href={applicantLink}>
           <Button
-            variant="ghost"
+            variant="outline"
             size="sm"
-            disabled
-            className="min-w-[110px] justify-center text-muted-foreground/40 bg-muted/20 border border-border/40 cursor-not-allowed text-xs px-2.5"
+            className="min-w-[110px] justify-center text-muted-foreground"
           >
-            เริ่มประเมิน
+            ดูผู้สมัคร
           </Button>
-          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 hidden group-hover:block w-52 p-2 bg-slate-900 text-white text-xs rounded-lg shadow-lg z-20 text-center leading-relaxed">
-            บัญชีหมดอายุ ไม่สามารถเริ่มประเมินรายใหม่ได้
-          </div>
-        </div>
+        </Link>
       );
     }
 

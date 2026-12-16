@@ -21,7 +21,6 @@ export const SAFE_USER_SELECT = {
   name: true,
   role: true,
   isActive: true,
-  expiresAt: true,
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.UserSelect;
@@ -131,8 +130,6 @@ export class UsersService {
     }
 
     const passwordHash = await hashPassword(dto.password);
-    const expiresAt = dto.expiresAt ? new Date(dto.expiresAt) : null;
-
     return this.prisma.$transaction(async (tx) => {
       const created = await tx.user.create({
         data: {
@@ -141,7 +138,6 @@ export class UsersService {
           passwordHash,
           role: dto.role,
           isActive: true,
-          expiresAt,
         },
         select: SAFE_USER_SELECT,
       });
@@ -224,9 +220,6 @@ export class UsersService {
     if (dto.name !== undefined) updateData.name = dto.name.trim();
     if (dto.role !== undefined) updateData.role = dto.role;
     if (dto.isActive !== undefined) updateData.isActive = dto.isActive;
-    if (dto.expiresAt !== undefined) {
-      updateData.expiresAt = dto.expiresAt ? new Date(dto.expiresAt) : null;
-    }
     if (dto.password !== undefined) {
       updateData.passwordHash = await hashPassword(dto.password);
     }
@@ -236,8 +229,6 @@ export class UsersService {
       action = dto.isActive
         ? AuditAction.USER_ACTIVATE
         : AuditAction.USER_DEACTIVATE;
-    } else if (dto.expiresAt !== undefined) {
-      action = AuditAction.USER_EXTEND_EXPIRY;
     }
 
     return this.prisma.$transaction(async (tx) => {

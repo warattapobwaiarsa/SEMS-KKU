@@ -147,14 +147,6 @@ export interface EvaluatorRoundDetail {
 }
 
 /**
- * บัญชีหมดอายุ = expiresAt อยู่ในอดีต (ยัง active อยู่เพราะผ่าน SessionAuthGuard มาแล้ว)
- * ใช้กติกาเดียวกับ EvaluationWriteService [BR-USR-11]
- */
-function isAccountExpired(user: User): boolean {
-  return user.expiresAt !== null && user.expiresAt.getTime() < Date.now();
-}
-
-/**
  * Service สำหรับ "อ่านอย่างเดียว" ของหน้าประเมินแบบแบ่งจอ (ฝั่ง Evaluator)
  * ห้ามสร้าง / แก้ไขข้อมูลใดๆ ในไฟล์นี้ (การบันทึกอยู่ใน Step ถัดไป)
  */
@@ -498,11 +490,10 @@ export class EvaluationReadService {
       applicantId: applicant.id,
       status: myEvaluation.status,
       isLocked,
-      // แก้ได้เฉพาะผลที่ Submit แล้ว ในรอบ OPEN และบัญชียังไม่หมดอายุ (Step 10.4)
+      // แก้ได้เฉพาะผลที่ Submit แล้ว ในรอบ OPEN
       canEdit:
         myEvaluation.status === EvaluationStatus.SUBMITTED &&
-        roundStatus === RoundStatus.OPEN &&
-        !isAccountExpired(evaluatorUser),
+        roundStatus === RoundStatus.OPEN,
       totalScore: myEvaluation.totalScore,
       submittedAt: myEvaluation.submittedAt,
       updatedAt: myEvaluation.updatedAt,

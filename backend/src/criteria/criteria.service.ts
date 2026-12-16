@@ -11,6 +11,7 @@ import {
 } from '@prisma/client';
 import {
   validateSubCriteriaOptions,
+  validateCriteriaTotals,
   type SubCriteriaRuleInput,
 } from './sub-criteria-options.util';
 
@@ -22,20 +23,6 @@ export class CriteriaService {
     subCriteria: SubCriteriaRuleInput[],
     targetScore: number = 100,
   ) {
-    if (
-      !targetScore ||
-      typeof targetScore !== 'number' ||
-      !Number.isInteger(targetScore) ||
-      targetScore < 1 ||
-      targetScore > 1000
-    ) {
-      throw new BusinessException({
-        errorCode: 'TARGET_SCORE_OUT_OF_RANGE',
-        statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
-        message: 'คะแนนรวมเป้าหมายต้องเป็นจำนวนเต็มตั้งแต่ 1 ถึง 1,000',
-      });
-    }
-
     if (!subCriteria || subCriteria.length === 0) {
       throw new BusinessException({
         errorCode: 'SUB_CRITERIA_REQUIRED',
@@ -55,20 +42,7 @@ export class CriteriaService {
       }
     }
 
-    const scoredItems = subCriteria.filter(
-      (item) => item.type === SubCriteriaType.SCORED,
-    );
-
-    // BR-CRT-04 (FR-CRT-06): Must have at least 1 SCORED item
-    if (scoredItems.length === 0) {
-      throw new BusinessException({
-        errorCode: 'SCORED_CRITERIA_REQUIRED',
-        statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
-        message: 'เกณฑ์ต้องมีข้อแบบ Scored อย่างน้อย 1 ข้อ',
-      });
-    }
-
-    // Feature 1: ตรวจตัวเลือกคะแนนของเกณฑ์ย่อย (ถ้ามีส่งมา)
+    validateCriteriaTotals(subCriteria, targetScore);
     validateSubCriteriaOptions(subCriteria);
   }
 
