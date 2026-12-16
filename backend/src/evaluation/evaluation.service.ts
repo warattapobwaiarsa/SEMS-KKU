@@ -173,9 +173,6 @@ export class EvaluationService {
       resolvedAllCount - draftCount - submittedCount,
     );
 
-    // 5) บัญชีหมดอายุแต่ยังเปิดอยู่หรือไม่ [FR-EVL-03] [BR-USR-11]
-    const isEvaluatorExpired = this.isAccountExpired(evaluatorUser);
-
     // 6) แปลงเป็นรูปแบบที่ส่งให้ client (ระบุฟิลด์ทีละตัว ไม่ใช้ ...spread)
     const items: EvaluatorApplicantListItem[] = applicants.map((applicant) => {
       const myEvaluation = applicant.evaluations[0]; // มีได้สูงสุด 1 (unique evaluatorId+applicantId)
@@ -184,11 +181,7 @@ export class EvaluationService {
         myStatus = myEvaluation.status; // 'DRAFT' หรือ 'SUBMITTED'
       }
 
-      // canStart ตาม spec: false เมื่อบัญชีหมดอายุ และยังไม่มี Draft ของผู้สมัครคนนี้ [BR-USR-11]
-      const hasDraft = myStatus === 'DRAFT';
-      const canStart =
-        openRound.status === RoundStatus.OPEN &&
-        !(isEvaluatorExpired && !hasDraft);
+      const canStart = openRound.status === RoundStatus.OPEN;
 
       return {
         id: applicant.id,
@@ -297,13 +290,5 @@ export class EvaluationService {
     }
 
     return { roundId, OR: orConditions };
-  }
-
-  /** บัญชีหมดอายุแล้วหรือยัง (expiresAt เป็น null = ไม่มีวันหมดอายุ) [BR-USR-11] */
-  private isAccountExpired(user: User): boolean {
-    if (user.expiresAt === null) {
-      return false;
-    }
-    return user.expiresAt.getTime() <= Date.now();
   }
 }

@@ -11,6 +11,7 @@ import { BusinessException } from '../common/http-exception.filter';
 import { PrismaService } from '../prisma/prisma.service';
 import { ExportRawScoresQueryDto } from './dto/export-raw-scores-query.dto';
 import { calculateFinalScore, FinalScore } from './final-score';
+import { compareApplicantRanking } from './ranking';
 
 interface SubCriteriaColumn {
   id: number;
@@ -275,15 +276,12 @@ export class EvaluationExportService {
       };
     });
 
-    calculated.sort((a, b) => {
-      if (b.finalScore.average !== a.finalScore.average) {
-        return b.finalScore.average - a.finalScore.average;
-      }
-      if (b.gpa !== a.gpa) {
-        return b.gpa - a.gpa;
-      }
-      return a.studentCode.localeCompare(b.studentCode);
-    });
+    calculated.sort((a, b) =>
+      compareApplicantRanking(
+        { studentCode: a.studentCode, average: a.finalScore.average },
+        { studentCode: b.studentCode, average: b.finalScore.average },
+      ),
+    );
 
     return calculated.map((row, index) => ({
       ...row,

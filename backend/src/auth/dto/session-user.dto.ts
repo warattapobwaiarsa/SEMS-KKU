@@ -9,7 +9,6 @@ export interface SessionUserDto {
   email: string;
   name: string;
   role: UserRole;
-  expiresAt: string | null;
   serverTime: string;
   idleTimeoutSeconds: number;
 }

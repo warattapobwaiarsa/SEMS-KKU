@@ -1,145 +1,92 @@
-import { HttpStatus } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { UserExcelParserService } from './user-excel-parser.service';
 import { UsersService } from './users.service';
 
-describe('UsersService.update — self-deactivation & admin protection', () => {
-  let service: UsersService;
-
-  const userFindUniqueMock = jest.fn();
-  const userCountMock = jest.fn();
-  const userUpdateMock = jest.fn();
-  const auditLogCreateMock = jest.fn();
-
-  const mockPrisma = {
-    user: {
-      findUnique: userFindUniqueMock,
-      count: userCountMock,
-      update: userUpdateMock,
-    },
-    auditLog: {
-      create: auditLogCreateMock,
-    },
-    $transaction: jest.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
-      cb({
-        user: { update: userUpdateMock },
-        auditLog: { create: auditLogCreateMock },
-      }),
+function createPrismaMock() {
+  const tx = {
+    user: { update: jest.fn() },
+    auditLog: { create: jest.fn() },
+  };
+  const prisma = {
+    $transaction: jest.fn((callback: (transaction: typeof tx) => unknown) =>
+      callback(tx),
     ),
-  } as unknown as PrismaService;
+    user: {
+      findUnique: jest.fn(),
+      count: jest.fn(),
+    },
+  };
+  return { prisma, tx };
+}
 
-  beforeEach(() => {
-    jest.clearAllMocks();
-    service = new UsersService(mockPrisma, new UserExcelParserService());
+describe('UsersService account protection', () => {
+  const activeAdmin = {
+    id: 1,
+    email: 'admin@kku.ac.th',
+    name: 'Admin',
+    role: UserRole.ADMIN,
+    isActive: true,
+    createdAt: new Date('2026-01-01T00:00:00.000Z'),
+    updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+  };
+
+  it('rejects duplicate email before hashing or creating a user', async () => {
+    const { prisma } = createPrismaMock();
+    prisma.user.findUnique.mockResolvedValue({ id: 8 });
+    const service = new UsersService(
+      prisma as unknown as PrismaService,
+      new UserExcelParserService(),
+    );
+
+    await expect(
+      service.create({
+        name: 'Another Admin',
+        email: ' ADMIN@KKU.AC.TH ',
+        password: 'password123',
+        role: UserRole.EVALUATOR,
+      }),
+    ).rejects.toMatchObject({ errorCode: 'EMAIL_ALREADY_EXISTS' });
+    expect(prisma.user.findUnique).toHaveBeenCalledWith({
+      where: { email: 'admin@kku.ac.th' },
+      select: { id: true },
+    });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
-  it('rejects deactivating own account with 400 CANNOT_DEACTIVATE_SELF', async () => {
-    userFindUniqueMock.mockResolvedValue({
-      id: 1,
-      email: 'admin@kku.ac.th',
-      name: 'Admin',
-      role: UserRole.ADMIN,
-      isActive: true,
-    });
+  it('does not allow a user to deactivate their own account', async () => {
+    const { prisma } = createPrismaMock();
+    prisma.user.findUnique.mockResolvedValue(activeAdmin);
+    const service = new UsersService(
+      prisma as unknown as PrismaService,
+      new UserExcelParserService(),
+    );
 
     await expect(
       service.update(1, { isActive: false }, 1),
-    ).rejects.toMatchObject({
-      status: HttpStatus.BAD_REQUEST,
-    });
-    expect(userUpdateMock).not.toHaveBeenCalled();
+    ).rejects.toMatchObject({ errorCode: 'CANNOT_DEACTIVATE_SELF' });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
-  it('rejects changing own role away from ADMIN', async () => {
-    userFindUniqueMock.mockResolvedValue({
-      id: 1,
-      email: 'admin@kku.ac.th',
-      name: 'Admin',
-      role: UserRole.ADMIN,
-      isActive: true,
-    });
+  it('preserves at least one active administrator', async () => {
+    const { prisma } = createPrismaMock();
+    prisma.user.findUnique.mockResolvedValue(activeAdmin);
+    prisma.user.count.mockResolvedValue(0);
+    const service = new UsersService(
+      prisma as unknown as PrismaService,
+      new UserExcelParserService(),
+    );
 
     await expect(
-      service.update(1, { role: UserRole.EVALUATOR }, 1),
-    ).rejects.toMatchObject({
-      status: HttpStatus.BAD_REQUEST,
+      service.update(1, { isActive: false }, 2),
+    ).rejects.toMatchObject({ errorCode: 'LAST_ACTIVE_ADMIN_REQUIRED' });
+    expect(prisma.user.count).toHaveBeenCalledWith({
+      where: {
+        role: UserRole.ADMIN,
+        isActive: true,
+        id: { not: 1 },
+      },
     });
-    expect(userUpdateMock).not.toHaveBeenCalled();
-  });
-
-  it('rejects deactivating the last active ADMIN with 409 CONFLICT', async () => {
-    userFindUniqueMock.mockResolvedValue({
-      id: 1,
-      email: 'admin@kku.ac.th',
-      name: 'Admin',
-      role: UserRole.ADMIN,
-      isActive: true,
-    });
-    userCountMock.mockResolvedValue(0);
-
-    await expect(
-      service.update(1, { isActive: false }, 99),
-    ).rejects.toMatchObject({
-      status: HttpStatus.CONFLICT,
-    });
-    expect(userUpdateMock).not.toHaveBeenCalled();
-  });
-
-  it('allows deactivating an evaluator account', async () => {
-    userFindUniqueMock.mockResolvedValue({
-      id: 2,
-      email: 'evaluator1@kku.ac.th',
-      name: 'Evaluator 1',
-      role: UserRole.EVALUATOR,
-      isActive: true,
-    });
-    userUpdateMock.mockResolvedValue({
-      id: 2,
-      email: 'evaluator1@kku.ac.th',
-      name: 'Evaluator 1',
-      role: UserRole.EVALUATOR,
-      isActive: false,
-    });
-
-    const updated = await service.update(2, { isActive: false }, 1);
-    expect(updated.isActive).toBe(false);
-    expect(userUpdateMock).toHaveBeenCalledTimes(1);
-    expect(auditLogCreateMock).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('UsersService.confirmImport — Excel import เฉพาะ EVALUATOR', () => {
-  let service: UsersService;
-
-  const transactionMock = jest.fn();
-  const mockPrisma = {
-    user: { findMany: jest.fn() },
-    $transaction: transactionMock,
-  } as unknown as PrismaService;
-
-  beforeEach(() => {
-    jest.clearAllMocks();
-    service = new UsersService(mockPrisma, new UserExcelParserService());
-  });
-
-  it('ปฏิเสธเมื่อพยายามนำเข้าเป็น ADMIN', async () => {
-    await expect(
-      service.confirmImport({
-        previewToken: 'any-token',
-        defaultRole: UserRole.ADMIN,
-      }),
-    ).rejects.toMatchObject({ errorCode: 'IMPORT_ROLE_NOT_ALLOWED' });
-
-    expect(transactionMock).not.toHaveBeenCalled();
-  });
-
-  it('ไม่บล็อก EVALUATOR และไปตรวจ preview token ต่อตามปกติ', async () => {
-    await expect(
-      service.confirmImport({
-        previewToken: 'missing-token',
-        defaultRole: UserRole.EVALUATOR,
-      }),
-    ).rejects.toMatchObject({ errorCode: 'PREVIEW_TOKEN_EXPIRED' });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 });

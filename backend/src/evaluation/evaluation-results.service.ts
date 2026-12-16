@@ -4,6 +4,7 @@ import { AppException } from '../common/exceptions/app.exception';
 import { PrismaService } from '../prisma/prisma.service';
 import { EvaluationResultsQueryDto } from './dto/evaluation-results-query.dto';
 import { calculateFinalScore, FinalScore } from './final-score';
+import { compareApplicantRanking } from './ranking';
 
 export interface ApplicantResultItem {
   rank: number;
@@ -106,7 +107,7 @@ export class EvaluationResultsService {
    * ดึงผลการประเมินและจัดอันดับของรอบทุนสำหรับ Admin [FR-SCR-01..05] [BR-SCR-01..05]
    * - นำเฉพาะผล SUBMITTED มาคำนวณ [BR-SCR-01]
    * - คำนวณค่าเฉลี่ยแบบ Equal Weight [BR-SCR-03]
-   * - จัดอันดับ Tie-break: คะแนนเฉลี่ยจริง -> GPAX -> รหัสนักศึกษา [BR-SCR-05]
+   * - จัดอันดับ Tie-break: คะแนนเฉลี่ยจริง -> รหัสนักศึกษา [BR-SCR-05]
    */
   async getRoundEvaluationResults(
     roundId: number,
@@ -178,17 +179,12 @@ export class EvaluationResultsService {
 
     // 3) จัดอันดับทั้งรอบ (Global Ranking) ตาม BR-SCR-05
     // - ลำดับที่ 1: คะแนนเฉลี่ยจริงก่อนปัดเศษ (Raw average) มาก -> น้อย
-    // - ลำดับที่ 2: GPAX มาก -> น้อย
-    // - ลำดับที่ 3: รหัสนักศึกษา น้อย -> มาก (Alphabetical/Numeric ascending)
-    calculatedItems.sort((a, b) => {
-      if (b.finalScore.average !== a.finalScore.average) {
-        return b.finalScore.average - a.finalScore.average;
-      }
-      if (b.gpa !== a.gpa) {
-        return b.gpa - a.gpa;
-      }
-      return a.studentCode.localeCompare(b.studentCode);
-    });
+    calculatedItems.sort((a, b) =>
+      compareApplicantRanking(
+        { studentCode: a.studentCode, average: a.finalScore.average },
+        { studentCode: b.studentCode, average: b.finalScore.average },
+      ),
+    );
 
     // มอบหมายอันดับจริง (Rank)
     const rankedList: ApplicantResultItem[] = calculatedItems.map(

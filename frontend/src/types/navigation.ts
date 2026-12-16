@@ -16,5 +16,4 @@ export interface UserProfile {
   role: UserRole;
   department?: string;
   faculty?: string;
-  expiresAt?: string | null;
 }

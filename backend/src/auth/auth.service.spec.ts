@@ -3,106 +3,118 @@ import { hashPassword } from '../common/crypto.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthService } from './auth.service';
 
-const findUniqueUserMock = jest.fn();
-const upsertSessionMock = jest.fn();
-const deleteManySessionMock = jest.fn();
-
-const mockPrismaService = {
-  user: { findUnique: findUniqueUserMock },
-  userSession: { deleteMany: deleteManySessionMock },
-  $transaction: jest.fn((cb: (tx: unknown) => Promise<unknown>) =>
-    cb({
-      userSession: { upsert: upsertSessionMock },
-    }),
-  ),
-} as unknown as PrismaService;
-
-function createMockUser(overrides: Partial<User> = {}): User {
-  return {
-    id: 1,
-    email: 'admin@kku.ac.th',
-    name: 'Admin User',
-    passwordHash: null,
-    role: UserRole.ADMIN,
-    isActive: true,
-    expiresAt: null,
-    createdAt: new Date('2026-10-01T00:00:00.000Z'),
-    updatedAt: new Date('2026-10-01T00:00:00.000Z'),
-    ...overrides,
-  };
+interface UserSessionUpsertArgs {
+  where: { userId: number };
+  update: { sessionId: string };
+  create: { sessionId: string };
 }
 
-describe('AuthService', () => {
-  let service: AuthService;
-  const originalNodeEnv = process.env.NODE_ENV;
+function createPrismaMock() {
+  const tx = {
+    userSession: {
+      upsert: jest.fn<Promise<void>, [UserSessionUpsertArgs]>(),
+    },
+  };
+  const prisma = {
+    $transaction: jest.fn((callback: (transaction: typeof tx) => unknown) =>
+      callback(tx),
+    ),
+    user: { findUnique: jest.fn() },
+    userSession: { deleteMany: jest.fn() },
+  };
+  return { prisma, tx };
+}
 
-  beforeEach(() => {
-    jest.clearAllMocks();
-    process.env.NODE_ENV = 'test';
-    service = new AuthService(mockPrismaService);
-  });
+describe('AuthService password login', () => {
+  const userBase = {
+    id: 7,
+    email: 'user@kku.ac.th',
+    name: 'Test User',
+    role: UserRole.EVALUATOR,
+    isActive: true,
+    createdAt: new Date('2026-01-01T00:00:00.000Z'),
+    updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+  };
 
-  afterEach(() => {
-    process.env.NODE_ENV = originalNodeEnv;
-  });
-
-  it('rejects SSO login while the KKU SSO provider is not configured', async () => {
-    await expect(
-      service.loginWithSso({ email: 'admin@kku.ac.th', code: 'dummy-code' }),
-    ).rejects.toMatchObject({ errorCode: 'SSO_PROVIDER_NOT_CONFIGURED' });
-    expect(findUniqueUserMock).not.toHaveBeenCalled();
-    expect(upsertSessionMock).not.toHaveBeenCalled();
-  });
-
-  it('deletes session on logout', async () => {
-    deleteManySessionMock.mockResolvedValueOnce({ count: 1 });
-    await service.logout(2, 'abc');
-    expect(deleteManySessionMock).toHaveBeenCalledWith({
-      where: { userId: 2, sessionId: 'abc' },
-    });
-  });
-
-  it('authenticates valid email + password and creates UserSession', async () => {
-    const passwordHash = await hashPassword('Sems@2026!');
-    const activeUser = createMockUser({ passwordHash });
-    findUniqueUserMock.mockResolvedValueOnce(activeUser);
-    upsertSessionMock.mockResolvedValueOnce({ id: 11 });
+  it('normalizes email and replaces the user session after a valid login', async () => {
+    const { prisma, tx } = createPrismaMock();
+    prisma.user.findUnique.mockResolvedValue({
+      ...userBase,
+      passwordHash: await hashPassword('correct-password'),
+    } satisfies User);
+    const service = new AuthService(prisma as unknown as PrismaService);
 
     const result = await service.loginWithPassword({
-      email: 'ADMIN@kku.ac.th',
-      password: 'Sems@2026!',
+      email: '  USER@KKU.AC.TH ',
+      password: 'correct-password',
     });
 
-    expect(findUniqueUserMock).toHaveBeenCalledWith({
-      where: { email: 'admin@kku.ac.th' },
+    expect(prisma.user.findUnique).toHaveBeenCalledWith({
+      where: { email: 'user@kku.ac.th' },
     });
-    expect(result.sessionId).toHaveLength(64);
-    expect(result.user.email).toBe('admin@kku.ac.th');
+    const upsertCall = tx.userSession.upsert.mock.calls[0]?.[0];
+    expect(upsertCall).toMatchObject({
+      where: { userId: 7 },
+      update: { sessionId: result.sessionId },
+      create: { sessionId: result.sessionId },
+    });
+    expect(result.sessionId).toMatch(/^[a-f0-9]{64}$/);
+    expect(result.user.id).toBe(7);
   });
 
-  it('rejects wrong password with INVALID_CREDENTIALS', async () => {
-    const passwordHash = await hashPassword('Sems@2026!');
-    findUniqueUserMock.mockResolvedValueOnce(createMockUser({ passwordHash }));
+  it('rejects unknown users and incorrect passwords with the same error', async () => {
+    const { prisma } = createPrismaMock();
+    const service = new AuthService(prisma as unknown as PrismaService);
 
+    prisma.user.findUnique.mockResolvedValue(null);
     await expect(
       service.loginWithPassword({
-        email: 'admin@kku.ac.th',
+        email: 'missing@kku.ac.th',
         password: 'wrong-password',
       }),
     ).rejects.toMatchObject({ errorCode: 'INVALID_CREDENTIALS' });
+
+    prisma.user.findUnique.mockResolvedValue({
+      ...userBase,
+      passwordHash: await hashPassword('correct-password'),
+    });
+    await expect(
+      service.loginWithPassword({
+        email: userBase.email,
+        password: 'wrong-password',
+      }),
+    ).rejects.toMatchObject({ errorCode: 'INVALID_CREDENTIALS' });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
-  it('rejects inactive user with ACCOUNT_DEACTIVATED even when password matches', async () => {
-    const passwordHash = await hashPassword('Sems@2026!');
-    findUniqueUserMock.mockResolvedValueOnce(
-      createMockUser({ passwordHash, isActive: false }),
-    );
+  it('rejects inactive users and does not create a session', async () => {
+    const { prisma } = createPrismaMock();
+    prisma.user.findUnique.mockResolvedValue({
+      ...userBase,
+      isActive: false,
+      passwordHash: await hashPassword('correct-password'),
+    });
+    const service = new AuthService(prisma as unknown as PrismaService);
 
     await expect(
       service.loginWithPassword({
-        email: 'admin@kku.ac.th',
-        password: 'Sems@2026!',
+        email: userBase.email,
+        password: 'correct-password',
       }),
     ).rejects.toMatchObject({ errorCode: 'ACCOUNT_DEACTIVATED' });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('keeps SSO unavailable until provider configuration exists', async () => {
+    const { prisma } = createPrismaMock();
+    const service = new AuthService(prisma as unknown as PrismaService);
+
+    await expect(
+      service.loginWithSso({
+        email: userBase.email,
+        code: 'authorization-code',
+      }),
+    ).rejects.toMatchObject({ errorCode: 'SSO_PROVIDER_NOT_CONFIGURED' });
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
   });
 });

@@ -172,7 +172,7 @@ export default function EvaluatorScoringPage({
     evaluation !== null &&
     (evaluation.status === 'SUBMITTED' || evaluation.isLocked) &&
     !editMode;
-  // แก้ไขได้เฉพาะเมื่อ server คืน canEdit (SUBMITTED + รอบ OPEN + บัญชียังไม่หมดอายุ)
+  // แก้ไขได้เฉพาะเมื่อ server คืน canEdit (SUBMITTED + รอบ OPEN)
   const canEdit = evaluation?.canEdit === true && evaluation.status === 'SUBMITTED';
   const items = useMemo(() => evaluation?.items ?? [], [evaluation]);
   const scoreErrors = useMemo(
@@ -357,7 +357,7 @@ export default function EvaluatorScoringPage({
   // ⚠️ Spec deviation: FR-EVL-12 / BR-EVL-09 / BR-EVL-14 (ฝั่ง Evaluator)
   // =========================================================================
 
-  // โหลดผลล่าสุดกลับมา (ใช้ตอนยกเลิก หรือ server ปฏิเสธเพราะรอบปิด/บัญชีหมดอายุ)
+  // โหลดผลล่าสุดกลับมา (ใช้ตอนยกเลิก หรือ server ปฏิเสธเพราะรอบปิด/บัญชีถูกปิดใช้งาน)
   const refetchEvaluation = useCallback(async () => {
     const fresh = await fetchMyEvaluation(applicantId);
     setEvaluation(fresh);
@@ -447,11 +447,10 @@ export default function EvaluatorScoringPage({
             : []
           : [],
       );
-      // รอบปิด/บัญชีหมดอายุ -> โหลดใหม่เพื่อกลับเป็นหน้าอ่านอย่างเดียว
+      // รอบปิด -> โหลดใหม่เพื่อกลับเป็นหน้าอ่านอย่างเดียว
       if (
         error instanceof ApiError &&
-        (error.errorCode === 'ROUND_CLOSED' ||
-          error.errorCode === 'EVALUATOR_EXPIRED')
+        error.errorCode === 'ROUND_CLOSED'
       ) {
         try {
           await refetchEvaluation();

@@ -9,6 +9,8 @@ import {
   ReopenRoundDto,
 } from './dto/round.dto';
 import { BusinessException } from '../common/http-exception.filter';
+import { calculateFinalScore } from '../evaluation/final-score';
+import { compareApplicantRanking } from '../evaluation/ranking';
 import {
   RoundStatus,
   SubCriteriaType,
@@ -34,7 +36,7 @@ interface OpenReadinessRound {
   criteria: {
     name: string;
     targetScore: number;
-    subCriteria: { type: SubCriteriaType }[];
+    subCriteria: { type: SubCriteriaType; maxScore: number | null }[];
   } | null;
   _count: { applicants: number };
   importBatches: { invalidRows: number }[];
@@ -1134,6 +1136,16 @@ export class RoundsService {
       );
       if (scoredItems.length === 0) {
         reasons.push('เกณฑ์ที่เชื่อมโยงต้องมีหัวข้อแบบมีคะแนนอย่างน้อย 1 ข้อ');
+      } else {
+        const totalScore = scoredItems.reduce(
+          (sum, item) => sum + (item.maxScore ?? 0),
+          0,
+        );
+        if (totalScore !== round.criteria.targetScore) {
+          reasons.push(
+            `ผลรวมคะแนนสูงสุดของเกณฑ์ย่อยแบบมีคะแนนต้องเท่ากับคะแนนรวมเป้าหมาย (${round.criteria.targetScore})`,
+          );
+        }
       }
     }
 
@@ -1484,7 +1496,7 @@ export class RoundsService {
             contact: true,
             evaluations: {
               where: { status: EvaluationStatus.SUBMITTED },
-              select: { totalScore: true },
+              select: { status: true, totalScore: true },
             },
             allocation: true,
           },
@@ -1524,32 +1536,25 @@ export class RoundsService {
 
     // Calculate score and rank for each applicant
     const applicantsWithScore = round.applicants.map((app) => {
-      const validScores = app.evaluations
-        .map((e) => (e.totalScore !== null ? Number(e.totalScore) : null))
-        .filter((s): s is number => s !== null);
-
-      const finalScore =
-        validScores.length > 0
-          ? parseFloat(
-              (
-                validScores.reduce((sum, s) => sum + s, 0) / validScores.length
-              ).toFixed(2),
-            )
-          : 0;
-
+      const finalScore = calculateFinalScore(app.evaluations);
       return {
         applicant: app,
-        finalScore,
+        finalScore: finalScore.average,
       };
     });
 
-    // Sort descending by finalScore, then gpa
-    applicantsWithScore.sort((a, b) => {
-      if (b.finalScore !== a.finalScore) {
-        return b.finalScore - a.finalScore;
-      }
-      return Number(b.applicant.gpa) - Number(a.applicant.gpa);
-    });
+    applicantsWithScore.sort((a, b) =>
+      compareApplicantRanking(
+        {
+          studentCode: a.applicant.studentCode,
+          average: a.finalScore,
+        },
+        {
+          studentCode: b.applicant.studentCode,
+          average: b.finalScore,
+        },
+      ),
+    );
 
     const existingAllocationsMap = new Map<
       number,
@@ -1717,11 +1722,11 @@ export class RoundsService {
     dto: UpdateRoundQuotaDto,
     actorId?: number,
   ) {
-    if (dto.totalBudget !== undefined && dto.totalBudget < 0) {
+    if (dto.totalBudget !== undefined && dto.totalBudget <= 0) {
       throw new BusinessException({
         errorCode: 'INVALID_BUDGET',
         statusCode: HttpStatus.BAD_REQUEST,
-        message: 'งบประมาณต้องไม่ต่ำกว่า 0',
+        message: 'งบประมาณต้องมากกว่า 0',
       });
     }
     if (dto.maxRecipients !== undefined && dto.maxRecipients < 1) {
@@ -1796,6 +1801,15 @@ export class RoundsService {
     const nextMaxRecipients =
       dto.maxRecipients !== undefined ? dto.maxRecipients : oldMaxRecipients;
 
+    if (nextBudget !== oldBudget && dbAllocatedAmount > 0) {
+      throw new BusinessException({
+        errorCode: 'BUDGET_ALREADY_ALLOCATED',
+        statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+        message: 'ไม่สามารถแก้ไขงบประมาณได้เมื่อมีการจัดสรรเงินทุนแล้ว',
+        params: { allocatedAmount: dbAllocatedAmount },
+      });
+    }
+
     await this.prisma.allocationSummary.upsert({
       where: { roundId },
       create: {
@@ -1851,16 +1865,15 @@ export class RoundsService {
       });
     }
 
-    let summary = round.allocation;
-    if (!summary) {
-      summary = await this.prisma.allocationSummary.create({
-        data: {
-          roundId,
-          totalBudget: new Prisma.Decimal(0),
-          status: AllocationStatus.EDITING,
-        },
+    if (!round.allocation || Number(round.allocation.totalBudget) <= 0) {
+      throw new BusinessException({
+        errorCode: 'INVALID_BUDGET',
+        statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+        message: 'ต้องกำหนดงบประมาณรวมมากกว่า 0 บาทก่อนจัดสรรทุน',
       });
     }
+
+    const summary = round.allocation;
 
     if (summary.status === AllocationStatus.FINALIZED) {
       throw new BusinessException({
@@ -1906,23 +1919,32 @@ export class RoundsService {
       }
     }
 
-    // Validate that all applicants belong to this round
-    if (this.prisma.applicant?.findMany && dto.allocations.length > 0) {
-      const applicantIds = dto.allocations.map((it) => it.applicantId);
-      const validApplicants = await this.prisma.applicant.findMany({
-        where: {
-          id: { in: applicantIds },
-          roundId,
+    const roundApplicants = await this.prisma.applicant.findMany({
+      where: { roundId },
+      select: {
+        id: true,
+        evaluations: {
+          where: { status: EvaluationStatus.SUBMITTED },
+          select: { status: true, totalScore: true },
         },
-        select: { id: true },
+      },
+    });
+    const applicantScores = new Map(
+      roundApplicants.map((applicant) => [
+        applicant.id,
+        calculateFinalScore(applicant.evaluations).average,
+      ]),
+    );
+    const applicantIds = dto.allocations.map((item) => item.applicantId);
+    if (
+      new Set(applicantIds).size !== applicantIds.length ||
+      applicantIds.some((applicantId) => !applicantScores.has(applicantId))
+    ) {
+      throw new BusinessException({
+        errorCode: 'INVALID_APPLICANT',
+        statusCode: HttpStatus.BAD_REQUEST,
+        message: 'มีผู้สมัครบางรายไม่ได้อยู่ในรอบทุนนี้',
       });
-      if (validApplicants.length !== applicantIds.length) {
-        throw new BusinessException({
-          errorCode: 'INVALID_APPLICANT',
-          statusCode: HttpStatus.BAD_REQUEST,
-          message: 'มีผู้สมัครบางรายไม่ได้อยู่ในรอบทุนนี้',
-        });
-      }
     }
 
     const currentTotalBudget = Number(summary.totalBudget);
@@ -1952,6 +1974,18 @@ export class RoundsService {
       if (val.isAwarded) {
         totalAllocated += val.amount;
         totalAwardedCount++;
+      }
+    }
+
+    for (const [applicantId, allocation] of amountMap) {
+      if (allocation.isAwarded && applicantScores.get(applicantId) === 0) {
+        throw new BusinessException({
+          errorCode: 'APPLICANT_NOT_ELIGIBLE_FOR_ALLOCATION',
+          statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+          message:
+            'ผู้สมัครที่ไม่มีผลประเมิน Submitted หรือมีคะแนนสุดท้ายเป็น 0 ไม่สามารถได้รับทุนได้',
+          params: { applicantId },
+        });
       }
     }
 

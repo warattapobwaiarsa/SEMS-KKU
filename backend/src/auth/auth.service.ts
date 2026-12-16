@@ -37,7 +37,6 @@ export class AuthService {
       email: user.email,
       name: user.name,
       role: user.role,
-      expiresAt: user.expiresAt ? user.expiresAt.toISOString() : null,
       serverTime: new Date().toISOString(),
       idleTimeoutSeconds: getIdleTimeoutSeconds(),
     };

@@ -7,7 +7,7 @@
 
 ## 🚀 ภาพรวมระบบ (Overview)
 
-**SEMS Backend API** รับผิดชอบการประมวลผลตรรกะทางธุรกิจหลัก (Business Logic), ระบบยืนยันตัวตน (Authentication & KKU SSO), การควบคุมสิทธิ์การเข้าถึงตามบทบาท (RBAC), การบันทึกและคำนวณคะแนนประเมินตามเกณฑ์รูบริก, การควบคุม State Machine ของรอบทุนและการจัดสรรทุน, การนำเข้าและส่งออกข้อมูล (Excel Import/Export) และระบบบันทึกประวัติการใช้งาน (Audit Logging) สำหรับ SEMS-KKU
+**SEMS Backend API** รับผิดชอบตรรกะทางธุรกิจ, การเข้าสู่ระบบด้วยอีเมลและรหัสผ่าน, การควบคุมสิทธิ์ตามบทบาท (RBAC), การบันทึกและคำนวณคะแนนประเมิน, การควบคุมสถานะรอบทุนและการจัดสรรทุน, การนำเข้า/ส่งออก Excel และ Audit Logging สำหรับ SEMS-KKU โดย KKU SSO ยังรอการตั้งค่าและเชื่อมต่อ Identity Provider จริง
 
 ---
 
@@ -17,7 +17,7 @@
 * **ORM:** [Prisma](https://www.prisma.io/)
 * **ฐานข้อมูล:** PostgreSQL 16
 * **การตรวจสอบความถูกต้องของข้อมูล (Validation):** `class-validator`, `class-transformer`
-* **ความปลอดภัย (Security):** `@nestjs/throttler`, `helmet`, การเข้ารหัส AES-256-GCM (Node.js crypto)
+* **ความปลอดภัย (Security):** Session/RBAC guards และการเข้ารหัส AES-256-GCM ด้วย Node.js crypto
 * **การทดสอบ (Testing):** Jest
 
 ---
@@ -35,8 +35,6 @@ backend/
 │   ├── app.module.ts        # โมดูลหลัก (Root Module)
 │   ├── app.service.ts       # เซอร์วิสหลัก (Root Service)
 │   └── main.ts              # จุดเริ่มต้นการรันระบบ (Bootstrap & Global Pipes)
-├── test/                    # ชุดทดสอบ End-to-End (E2E Tests)
-├── .env.example             # ไฟล์ตัวอย่าง Environment Variables
 └── package.json
 ```
 
@@ -51,27 +49,25 @@ docker compose up -d
 ```
 
 ### 2. ตั้งค่าสภาพแวดล้อม (Environment Setup)
-คัดลอกไฟล์ `.env.example` เป็น `.env` ภายในโฟลเดอร์ `backend/`:
+ตั้งค่าจากไดเรกทอรีรากของ Monorepo โดยคัดลอกไฟล์ `.env.example` ที่ Root เป็น `.env` และกำหนดค่าให้ตรงกับ Docker Compose:
 ```bash
+# รันจากไดเรกทอรีรากของ Repository
 cp .env.example .env
 ```
-ตรวจสอบและตั้งค่า `DATABASE_URL` ให้ตรงกับ PostgreSQL:
-```env
-DATABASE_URL="postgresql://postgres:postgres@localhost:5432/sems_db?schema=public"
-```
+อย่า commit ไฟล์ `.env` หรือเปิดเผยค่าความลับในไฟล์ดังกล่าว
 
 ### 3. ติดตั้ง Dependencies
+ติดตั้ง Dependencies จากไดเรกทอรีรากเพื่อให้ npm จัดการ Workspace:
 ```bash
 npm install
 ```
 
 ### 4. ซิงค์ฐานข้อมูลด้วย Prisma Migration & Generate Client
+รันคำสั่งจากไดเรกทอรีราก:
 ```bash
-# รัน Migration ปรับปรุงโครงสร้างฐานข้อมูล
-npx prisma migrate dev
-
-# สั่งสร้าง Prisma Client
-npx prisma generate
+# สร้าง Prisma Client และอัปเดตฐานข้อมูลสำหรับ Development
+npm run prisma:generate
+npm run prisma:migrate
 
 # (ทางเลือกเสริม) เปิดดูและจัดการข้อมูลผ่าน Prisma Studio UI
 npx prisma studio
@@ -80,11 +76,11 @@ npx prisma studio
 ### 5. เริ่มต้นรันเซิร์ฟเวอร์ (Start Application)
 ```bash
 # โหมดพัฒนา (Watch mode - รีโหลดอัตโนมัติเมื่อโค้ดเปลี่ยน)
-npm run start:dev
+npm run dev:backend
 
 # คอมไพล์และรันในโหมด Production
-npm run build
-npm run start:prod
+npm run build:backend
+npm run start:prod --workspace=backend
 ```
 
 ระบบ REST API จะพร้อมให้บริการที่ `http://localhost:4000` (หรือพอร์ตที่ระบุไว้ในคอนฟิก)
@@ -94,18 +90,17 @@ npm run start:prod
 ## 🧪 การรันชุดทดสอบ (Testing)
 
 ```bash
-# รัน Unit Tests ทั้งหมด
-npm run test
+# รัน Backend Unit Tests จากไดเรกทอรีราก
+npm run test --workspace=backend
 
 # รัน Unit Tests แบบเฝ้าดูการเปลี่ยนแปลง (Watch mode)
-npm run test:watch
+npm run test:watch --workspace=backend
 
 # ตรวจสอบเปอร์เซ็นต์ความครอบคลุมของการทดสอบ (Coverage)
-npm run test:cov
-
-# รัน End-to-End Tests (E2E)
-npm run test:e2e
+npm run test:cov --workspace=backend
 ```
+
+ขณะนี้ Backend มี Unit Tests แต่ยังไม่มีคำสั่งหรือโฟลเดอร์ E2E Tests แยกต่างหาก
 
 ---
 

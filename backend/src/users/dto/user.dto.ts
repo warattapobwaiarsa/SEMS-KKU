@@ -60,10 +60,6 @@ export class CreateUserDto {
 
   @IsEnum(UserRole, { message: 'บทบาทต้องเป็น ADMIN หรือ EVALUATOR' })
   role: UserRole;
-
-  @IsOptional()
-  @IsString()
-  expiresAt?: string | null;
 }
 
 export class UpdateUserDto {
@@ -84,9 +80,6 @@ export class UpdateUserDto {
   @IsString()
   @MinLength(8, { message: 'รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร' })
   password?: string;
-
-  @IsOptional()
-  expiresAt?: string | null;
 }
 
 export class ConfirmUserImportDto {
