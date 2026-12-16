@@ -72,6 +72,9 @@ jobs:
       - name: Build & Typecheck (NestJS)
         run: npm run build:backend
 
+      - name: Run Backend Unit Tests
+        run: npm run test --workspace=backend
+
   frontend-ci:
     name: Frontend (Lint, Typecheck, Build)
     runs-on: ubuntu-latest
@@ -104,3 +107,6 @@ jobs:
 
       - name: Build Next.js
         run: npm run build
+
+      - name: Run Frontend Tests
+        run: npm run test --workspace=frontend

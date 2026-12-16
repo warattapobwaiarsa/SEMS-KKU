@@ -90,6 +90,29 @@ const MANDATORY_COLUMNS = [
   'citizenId',
 ] as const;
 
+export function normalizeApplicantPhone(rawValue: string): string {
+  const normalized = rawValue.replace(/[\s-]/g, '');
+  if (!/^\d+$/.test(normalized)) {
+    return normalized;
+  }
+  if (normalized.length === 8 || normalized.length === 9) {
+    return normalized.startsWith('0') ? normalized : `0${normalized}`;
+  }
+  return normalized;
+}
+
+export function parseApplicantGpa(rawValue: string): number | null {
+  if (!rawValue.trim()) return null;
+  const value = Number(rawValue);
+  if (!Number.isFinite(value) || value < 0 || value > 4) return null;
+  return Number(value.toFixed(2));
+}
+
+export function isValidStudyYear(rawValue: string): boolean {
+  const value = Number(rawValue);
+  return Number.isInteger(value) && value >= 1 && value <= 6;
+}
+
 const MANDATORY_TH_NAMES: Record<string, string> = {
   studentCode: 'รหัสนักศึกษา',
   titlePrefix: 'คำนำหน้า',
@@ -460,7 +483,7 @@ export class ExcelParserService {
       errors.push('ชั้นปีห้ามเว้นว่าง (BR-IMP-03)');
     } else {
       const y = Number(rawStudyYear);
-      if (Number.isInteger(y) && y >= 1 && y <= 6) {
+      if (isValidStudyYear(rawStudyYear)) {
         studyYear = y;
       } else {
         errors.push(
@@ -474,28 +497,20 @@ export class ExcelParserService {
     if (!rawGpa) {
       errors.push('GPA ห้ามเว้นว่าง (BR-IMP-03)');
     } else {
-      const g = parseFloat(rawGpa);
-      if (isNaN(g) || g < 0.0 || g > 4.0) {
+      const g = parseApplicantGpa(rawGpa);
+      if (g === null) {
         errors.push(
           `GPA ต้องอยู่ในช่วง 0.00–4.00 (พบ: "${rawGpa}") (BR-IMP-05)`,
         );
       } else {
-        gpa = parseFloat(g.toFixed(2));
+        gpa = g;
       }
     }
 
-    let rawPhone = getString('phone').replace(/[\s-]/g, '');
+    const rawPhone = normalizeApplicantPhone(getString('phone'));
     if (!rawPhone) {
       errors.push('โทรศัพท์ห้ามเว้นว่าง (BR-IMP-03)');
     } else {
-      if (
-        rawPhone.length === 9 &&
-        (rawPhone.startsWith('6') ||
-          rawPhone.startsWith('8') ||
-          rawPhone.startsWith('9'))
-      ) {
-        rawPhone = '0' + rawPhone;
-      }
       if (!/^0\d{8,9}$/.test(rawPhone)) {
         errors.push(
           `โทรศัพท์ต้องเป็นตัวเลข 9–10 หลักขึ้นต้นด้วย 0 (พบ: "${rawPhone}") (BR-IMP-08)`,

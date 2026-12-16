@@ -13,31 +13,18 @@ import {
   SaveMyEvaluationDto,
 } from './dto/save-my-evaluation.dto';
 import {
+  DerivedOptionValue,
+  SubCriteriaRow,
+  normalizeText,
+  validateEvaluationItems,
+} from './evaluation-item-validation';
+import {
   EmbeddedSubCriteria,
   MyEvaluationItemView,
   MyEvaluationView,
 } from './evaluation-read.service';
 import { sumScoredTotal } from './score-total';
-
-/** เกณฑ์ย่อยของรอบที่โหลดมาเพื่อใช้ตรวจ body และสร้าง response */
-interface SubCriteriaOptionRow {
-  id: number;
-  label: string;
-  score: number;
-  sortOrder: number;
-}
-
-/** เกณฑ์ย่อยของรอบที่โหลดมาเพื่อใช้ตรวจ body และสร้าง response */
-interface SubCriteriaRow {
-  id: number;
-  title: string;
-  type: SubCriteriaType;
-  maxScore: number | null;
-  allowComment: boolean;
-  sortOrder: number;
-  /** ตัวเลือกคะแนน (feature 1) — [] เมื่อไม่มีตัวเลือก */
-  options: SubCriteriaOptionRow[];
-}
+import { findMissingScoredTitles } from './evaluation-validation';
 
 /** ค่าที่บันทึกไว้แล้วใน evaluation_items */
 interface StoredItemRow {
@@ -45,17 +32,6 @@ interface StoredItemRow {
   score: number | null;
   comment: string | null;
   textValue: string | null;
-  optionId: number | null;
-}
-
-/**
- * ค่าคะแนน/ตัวเลือกที่ server จะบันทึกของเกณฑ์ย่อยที่มีตัวเลือก (feature 1)
- * - score คือค่าที่ client ส่งมา (authoritative) หรือค่าที่ derive จาก option
- *   เมื่อ client ส่งมาเฉพาะ optionId
- * - optionId = id ของ option เมื่อคะแนนตรงกับ option นั้นเท่านั้น ไม่งั้น null
- */
-interface DerivedOptionValue {
-  score: number | null;
   optionId: number | null;
 }
 
@@ -83,11 +59,6 @@ const SUB_CRITERIA_ORDER_BY = [
   { id: 'asc' as const },
 ];
 
-/** ค่า comment/textValue ว่างเปล่า = ไม่มีค่า (null) เพื่อให้เทียบกับ DB ได้คงที่ */
-function normalizeText(value: string | null | undefined): string | null {
-  return value === undefined || value === '' ? null : value;
-}
-
 /**
  * Service ฝั่งเขียนของหน้าประเมิน: บันทึก Draft (PUT) และ Submit (POST)
  *
@@ -109,7 +80,7 @@ export class EvaluationWriteService {
    *  1. ผู้สมัครไม่มี หรือ รอบ DRAFT            -> 404 NOT_FOUND (IDOR)
    *  2. รอบ CLOSED: มีแถวเดิม -> 409 ROUND_CLOSED / ไม่มี -> 404 (MSG-19)
    *  3. เคย SUBMITTED แล้ว                      -> 409 ALREADY_EVALUATED (MSG-17)
-   *  4. บัญชีหมดอายุ + ยังไม่มีแถว -> 422 EVALUATOR_EXPIRED_NEW_APPLICANT (MSG-18)
+   *  4. ตรวจคะแนนและตัวเลือกที่ผู้ประเมินส่งมา
    *  5. ตรวจค่า items (400 / 422 SCORE_OUT_OF_RANGE MSG-15)
    *  6. payload เท่ากับ DB ทุกฟิลด์ -> ไม่เขียน ไม่ขยับ updatedAt (no-op ตาม spec)
    */
@@ -216,15 +187,6 @@ export class EvaluationWriteService {
       throw new AppException('ALREADY_EVALUATED', HttpStatus.CONFLICT);
     }
 
-    // 5) บัญชีหมดอายุแต่ยังเปิดใช้งาน: เริ่มประเมินผู้สมัครใหม่ไม่ได้
-    //    แต่แก้ Draft เดิมต่อได้ตาม BR-USR-11 (MSG-18)
-    if (existing === null && this.isAccountExpired(evaluatorUser)) {
-      throw new AppException(
-        'EVALUATOR_EXPIRED_NEW_APPLICANT',
-        HttpStatus.UNPROCESSABLE_ENTITY,
-      );
-    }
-
     // 6) ตรวจค่า items ทุกข้อก่อนเขียนอะไรทั้งนั้น (all-or-nothing)
     //    คืนค่าที่ derive จาก option (feature 1) ไว้ใช้ตอนเขียน/ตอบกลับ
     const derivedOptions = this.validateItems(dto.items, subCriteriaList);
@@ -246,7 +208,6 @@ export class EvaluationWriteService {
           derivedOptions,
         ),
         roundStatus,
-        evaluatorUser,
       );
     }
 
@@ -328,7 +289,6 @@ export class EvaluationWriteService {
       subCriteriaList,
       this.mergeItems(subCriteriaList, storedItems, dto.items, derivedOptions),
       roundStatus,
-      evaluatorUser,
     );
   }
 
@@ -460,16 +420,13 @@ export class EvaluationWriteService {
       const storedById = new Map(
         evaluation.items.map((item) => [item.subCriteriaId, item]),
       );
-      const missingTitles: string[] = [];
-      for (const subCriteria of subCriteriaList) {
-        if (subCriteria.type !== SubCriteriaType.SCORED) {
-          continue;
-        }
-        const stored = storedById.get(subCriteria.id);
-        if (stored === undefined || stored.score === null) {
-          missingTitles.push(subCriteria.title);
-        }
-      }
+      const missingTitles = findMissingScoredTitles(
+        subCriteriaList,
+        evaluation.items.map((item) => ({
+          subCriteriaId: item.subCriteriaId,
+          score: item.score,
+        })),
+      );
       if (missingTitles.length > 0) {
         throw new AppException(
           'SCORES_INCOMPLETE',
@@ -517,7 +474,6 @@ export class EvaluationWriteService {
         subCriteriaList,
         evaluation.items,
         RoundStatus.OPEN,
-        evaluatorUser,
       );
     });
   }
@@ -534,7 +490,6 @@ export class EvaluationWriteService {
    *  2. รอบไม่ใช่ OPEN                       -> 409 ROUND_CLOSED
    *  3. ยังไม่มีแถวผลประเมิน                    -> 404
    *  4. แถวยังเป็น DRAFT                     -> 409 EVALUATION_NOT_SUBMITTED
-   *  5. บัญชีหมดอายุ                          -> 422 EVALUATOR_EXPIRED
    *  6. validateItems (score เป็นหลัก + กติกา optionId เหมือน save)
    *     + กรอก SCORED ครบทุกข้อ               -> 422 SCORES_INCOMPLETE
    *  7. payload เท่ากับ DB = no-op (200, ไม่เขียน ไม่มี audit)
@@ -648,14 +603,6 @@ export class EvaluationWriteService {
         throw new AppException('EVALUATION_NOT_SUBMITTED', HttpStatus.CONFLICT);
       }
 
-      // 5) บัญชีหมดอายุ = แก้ไม่ได้ (422 EVALUATOR_EXPIRED)
-      if (this.isAccountExpired(evaluatorUser)) {
-        throw new AppException(
-          'EVALUATOR_EXPIRED',
-          HttpStatus.UNPROCESSABLE_ENTITY,
-        );
-      }
-
       // 6) ตรวจค่า items ด้วยกติกาเดียวกับ save (score เป็นหลัก + optionId hint)
       const derivedOptions = this.validateItems(dto.items, subCriteriaList);
 
@@ -694,7 +641,6 @@ export class EvaluationWriteService {
           subCriteriaList,
           mergedItems,
           roundStatus,
-          evaluatorUser,
         );
       }
 
@@ -781,14 +727,8 @@ export class EvaluationWriteService {
         subCriteriaList,
         mergedItems,
         roundStatus,
-        evaluatorUser,
       );
     });
-  }
-
-  /** บัญชีหมดอายุ = expiresAt อยู่ในอดีต (ยัง active อยู่เพราะผ่าน SessionAuthGuard มาแล้ว) [BR-USR-11] */
-  private isAccountExpired(user: User): boolean {
-    return user.expiresAt !== null && user.expiresAt.getTime() < Date.now();
   }
 
   /**
@@ -803,136 +743,7 @@ export class EvaluationWriteService {
     items: EvaluationItemScoreDto[],
     subCriteriaList: SubCriteriaRow[],
   ): Map<number, DerivedOptionValue> {
-    const subCriteriaById = new Map(
-      subCriteriaList.map((subCriteria) => [subCriteria.id, subCriteria]),
-    );
-    const derivedById = new Map<number, DerivedOptionValue>();
-
-    for (const item of items) {
-      // (ก) id ที่ไม่อยู่ในเกณฑ์ของรอบนี้ -> 400 (spec ไม่มีรหัสเฉพาะ)
-      const subCriteria = subCriteriaById.get(item.subCriteriaId);
-      if (subCriteria === undefined) {
-        throw new AppException('BAD_REQUEST', HttpStatus.BAD_REQUEST, {
-          messages: [`items: ไม่มีเกณฑ์ย่อย id ${item.subCriteriaId} ในรอบนี้`],
-        });
-      }
-
-      // (ข) ห้ามส่ง comment ไปที่ข้อที่ allowComment = false [FR-EVL-06] [BR-EVL-04]
-      if (
-        item.comment !== undefined &&
-        normalizeText(item.comment) !== null &&
-        !subCriteria.allowComment
-      ) {
-        throw new AppException('BAD_REQUEST', HttpStatus.BAD_REQUEST, {
-          messages: [`items: หัวข้อ "${subCriteria.title}" ไม่เปิดรับ Comment`],
-        });
-      }
-
-      // (ค) ห้ามส่ง score ไปที่เกณฑ์ย่อยแบบ TEXT [FR-EVL-05]
-      if (
-        item.score !== undefined &&
-        item.score !== null &&
-        subCriteria.type !== SubCriteriaType.SCORED
-      ) {
-        throw new AppException('BAD_REQUEST', HttpStatus.BAD_REQUEST, {
-          messages: [`items: หัวข้อ "${subCriteria.title}" ไม่มีคะแนน`],
-        });
-      }
-
-      // (ง) score ที่ client ส่งมาเป็นค่าที่ใช้บันทึกจริง (authoritative) [BR-EVL-03]
-      //     ต้องเป็นจำนวนเต็ม 0 ถึง maxScore ไม่งั้น 422 SCORE_OUT_OF_RANGE
-      //     ครอบคลุมค่าติดลบ ทศนิยม ไม่ใช่ตัวเลข และค่าเกินคะแนนเต็ม (MSG-15)
-      //     ตรวจทุกข้อ SCORED ไม่ว่าจะมีตัวเลือกหรือไม่
-      if (
-        item.score !== undefined &&
-        item.score !== null &&
-        subCriteria.type === SubCriteriaType.SCORED
-      ) {
-        const score = item.score;
-        const maxScore = subCriteria.maxScore;
-        if (
-          typeof score !== 'number' ||
-          !Number.isInteger(score) ||
-          score < 0 ||
-          (maxScore !== null && score > maxScore)
-        ) {
-          throw new AppException(
-            'SCORE_OUT_OF_RANGE',
-            HttpStatus.UNPROCESSABLE_ENTITY,
-            { max: maxScore },
-          );
-        }
-      }
-
-      // (จ) เกณฑ์ย่อยที่มีตัวเลือก (feature 1): ตัวเลือกเป็น preset ของช่องคะแนน
-      //     ไม่ใช่ตัวกำหนดคะแนนเพียงอย่างเดียว — score จาก client ยังเป็นค่าหลัก
-      //     - optionId ที่ส่งมา (ไม่ null) ต้องเป็นของเกณฑ์ย่อยนี้ ไม่งั้น 422 OPTION_MISMATCH
-      //     - ส่ง score: บันทึกตามที่ส่ง; เก็บ optionId เฉพาะเมื่อ score ตรงกับ option นั้น
-      //     - ไม่ส่ง score แต่ส่ง optionId: derive score จาก option (รองรับ frontend เดิม)
-      //     - optionId: null = ล้างคำตอบ (score เป็น null คู่กัน)
-      //     - ไม่ส่งทั้งคู่ (เช่นส่งเฉพาะ comment) -> ไม่แตะคะแนน
-      //     - ส่ง score โดยไม่ส่ง optionId: เก็บ optionId ก็ต่อเมื่อมี option ที่คะแนน
-      //       ตรงกันเพียงตัวเดียว (หลายตัวเลือกคะแนนเท่ากัน = กำกวม -> null)
-      //     ข้อที่ไม่มีตัวเลือก: ฟิลด์ optionId ถูกเพิกเฉย (ไม่เข้าบล็อกนี้)
-      const options = subCriteria.options;
-      if (options.length > 0 && subCriteria.type === SubCriteriaType.SCORED) {
-        let hintedOption: SubCriteriaOptionRow | undefined;
-        if (item.optionId !== undefined && item.optionId !== null) {
-          hintedOption = options.find((row) => row.id === item.optionId);
-          if (hintedOption === undefined) {
-            throw new AppException(
-              'OPTION_MISMATCH',
-              HttpStatus.UNPROCESSABLE_ENTITY,
-              { subCriteriaId: item.subCriteriaId, optionId: item.optionId },
-            );
-          }
-        }
-
-        let resolved: DerivedOptionValue | undefined;
-        if (item.score !== undefined) {
-          // score มาก่อนเสมอ: null = ล้างคำตอบ, ตัวเลข = บันทึกตามที่ส่ง
-          if (item.score === null) {
-            resolved = { score: null, optionId: null };
-          } else {
-            let optionId: number | null = null;
-            if (hintedOption !== undefined) {
-              // ส่ง optionId มาด้วย: เก็บเฉพาะเมื่อคะแนนตรงกับตัวเลือกนั้น
-              optionId =
-                hintedOption.score === item.score ? hintedOption.id : null;
-            } else if (item.optionId === undefined) {
-              const matches = options.filter((row) => row.score === item.score);
-              optionId = matches.length === 1 ? matches[0].id : null;
-            }
-            resolved = { score: item.score, optionId };
-          }
-        } else if (item.optionId !== undefined) {
-          // ไม่ส่ง score: optionId เป็นตัวกำหนดคะแนน (เข้ากันได้กับ frontend เดิม)
-          // optionId: null -> hintedOption เป็น undefined -> ล้างคำตอบ
-          resolved =
-            hintedOption === undefined
-              ? { score: null, optionId: null }
-              : { score: hintedOption.score, optionId: hintedOption.id };
-        }
-        if (resolved !== undefined) {
-          derivedById.set(item.subCriteriaId, resolved);
-        }
-      }
-
-      // (จ) ห้ามส่ง textValue ไปที่เกณฑ์ย่อยแบบ SCORED [FR-EVL-06]
-      if (
-        item.textValue !== undefined &&
-        normalizeText(item.textValue) !== null &&
-        subCriteria.type !== SubCriteriaType.TEXT
-      ) {
-        throw new AppException('BAD_REQUEST', HttpStatus.BAD_REQUEST, {
-          messages: [
-            `items: หัวข้อ "${subCriteria.title}" ไม่ใช่เกณฑ์ย่อยแบบข้อความ`,
-          ],
-        });
-      }
-    }
-
-    return derivedById;
+    return validateEvaluationItems(items, subCriteriaList);
   }
 
   /**
@@ -1054,7 +865,6 @@ export class EvaluationWriteService {
     subCriteriaList: SubCriteriaRow[],
     storedItems: StoredItemRow[],
     roundStatus: RoundStatus,
-    evaluatorUser: User,
   ): MyEvaluationView {
     const storedById = new Map(
       storedItems.map((item) => [item.subCriteriaId, item]),
@@ -1092,11 +902,10 @@ export class EvaluationWriteService {
       applicantId: applicantId,
       status: evaluation.status,
       isLocked: isLocked,
-      // แก้ไขได้เฉพาะ Submitted + รอบ OPEN + บัญชียังไม่หมดอายุ (Step 10.4)
+      // แก้ไขได้เฉพาะ Submitted + รอบ OPEN
       canEdit:
         evaluation.status === EvaluationStatus.SUBMITTED &&
-        roundStatus === RoundStatus.OPEN &&
-        !this.isAccountExpired(evaluatorUser),
+        roundStatus === RoundStatus.OPEN,
       // คะแนนรวม Draft ยังไม่ทางการ (ค้าง null จนกว่าจะ Submit) [BR-EVL-10]
       totalScore: evaluation.totalScore,
       submittedAt: evaluation.submittedAt,

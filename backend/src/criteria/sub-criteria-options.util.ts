@@ -16,6 +16,58 @@ export interface SubCriteriaRuleInput {
   options?: SubCriteriaOptionInput[];
 }
 
+export function validateCriteriaTotals(
+  subCriteria: SubCriteriaRuleInput[],
+  targetScore: number,
+): void {
+  if (!Number.isInteger(targetScore) || targetScore < 1 || targetScore > 1000) {
+    throw new BusinessException({
+      errorCode: 'TARGET_SCORE_OUT_OF_RANGE',
+      statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+      message: 'คะแนนรวมเป้าหมายต้องเป็นจำนวนเต็มตั้งแต่ 1 ถึง 1,000',
+    });
+  }
+
+  const scoredItems = subCriteria.filter(
+    (item) => item.type === SubCriteriaType.SCORED,
+  );
+  if (scoredItems.length === 0) {
+    throw new BusinessException({
+      errorCode: 'SCORED_CRITERIA_REQUIRED',
+      statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+      message: 'เกณฑ์ต้องมีข้อแบบ Scored อย่างน้อย 1 ข้อ',
+    });
+  }
+
+  for (const item of scoredItems) {
+    if (
+      typeof item.maxScore !== 'number' ||
+      !Number.isInteger(item.maxScore) ||
+      item.maxScore < 1 ||
+      item.maxScore > targetScore
+    ) {
+      throw new BusinessException({
+        errorCode: 'MAX_SCORE_OUT_OF_RANGE',
+        statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+        message:
+          'คะแนนสูงสุดของเกณฑ์ย่อยแบบมีคะแนนต้องเป็นจำนวนเต็มตั้งแต่ 1 ถึงคะแนนรวมเป้าหมาย',
+      });
+    }
+  }
+
+  const totalScore = scoredItems.reduce(
+    (sum, item) => sum + (item.maxScore ?? 0),
+    0,
+  );
+  if (totalScore !== targetScore) {
+    throw new BusinessException({
+      errorCode: 'CRITERIA_SUM_NOT_TARGET',
+      statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+      message: `ผลรวมคะแนนต้องเท่ากับ ${targetScore} คะแนนพอดี (ปัจจุบัน: ${totalScore} คะแนน)`,
+    });
+  }
+}
+
 /**
  * ตรวจตัวเลือกคะแนน (dropdown) ของเกณฑ์ย่อย — Feature 1
  *
