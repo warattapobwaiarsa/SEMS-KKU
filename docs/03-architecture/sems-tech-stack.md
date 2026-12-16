@@ -440,36 +440,7 @@ Security controls should also include:
 
 ## 11. Testing
 
-### Unit / Backend Testing
-
-**Jest** is recommended for backend/unit testing.
-
-Test important business rules such as:
-
-- Evaluation assignment
-- Duplicate evaluator prevention
-- Minimum/maximum evaluator limits
-- Submitted evaluation rules
-- Score calculation
-- Round status transitions
-- Authorization
-
-### End-to-End Testing
-
-**Playwright** is recommended for E2E testing.
-
-Important scenarios:
-
-1. Login
-2. Role-based access
-3. Applicant import
-4. Applicant data viewing
-5. Document access
-6. Evaluation form
-7. Save draft
-8. Submit evaluation
-9. Score calculation
-10. Result/report generation
+ยังไม่ได้กำหนดชุดเครื่องมือทดสอบอัตโนมัติสำหรับโปรเจกต์ในปัจจุบัน (tooling และ test เดิมถูกลบออกแล้ว)
 
 ---
 
@@ -579,9 +550,7 @@ Excel
 File Storage
 - File Storage + PostgreSQL metadata
 
-Testing
-- Jest
-- Playwright
+API Testing
 - Postman
 
 Development / Operations
@@ -686,8 +655,6 @@ Unless explicitly requested otherwise:
 | Zod | **Recommended** |
 | TanStack Table | **Recommended when needed** |
 | ExcelJS / SheetJS | **Choose one when implementing Excel features** |
-| Jest | **Recommended** |
-| Playwright | **Recommended** |
 | ESLint | **Recommended** |
 | Prettier | **Recommended** |
 | Sonner | **Optional** |
