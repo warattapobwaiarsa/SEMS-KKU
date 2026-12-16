@@ -357,7 +357,7 @@ export default function EvaluatorScoringPage({
   // ⚠️ Spec deviation: FR-EVL-12 / BR-EVL-09 / BR-EVL-14 (ฝั่ง Evaluator)
   // =========================================================================
 
-  // โหลดผลล่าสุดกลับมา (ใช้ตอนยกเลิก หรือ server ปฏิเสธเพราะรอบปิด/บัญชีหมดอายุ)
+  // โหลดผลล่าสุดกลับมา (ใช้ตอนยกเลิก หรือ server ปฏิเสธเพราะรอบปิด/บัญชีถูกปิดใช้งาน)
   const refetchEvaluation = useCallback(async () => {
     const fresh = await fetchMyEvaluation(applicantId);
     setEvaluation(fresh);

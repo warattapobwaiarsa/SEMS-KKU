@@ -11,6 +11,7 @@ docs/
 ├── 00-project/          # ขอบเขตโครงงาน (Scope)
 ├── 03-architecture/     # สถาปัตยกรรมและเทคโนโลยีที่ใช้ (Tech Stack)
 ├── 06-data/             # ข้อมูลตัวอย่าง แม่แบบนำเข้า (Excel, CSV, JSON) และไฟล์ระบบเดิม
+├── 07-testing/          # แผนและเอกสารทดสอบระบบ
 └── README.md            # สารบัญเอกสาร (ไฟล์นี้)
 ```
 
@@ -40,3 +41,10 @@ docs/
 * [import-data-sample.csv](06-data/import-data-sample.csv) — **CSV Data:** ข้อมูลตัวอย่างแบบ CSV (UTF-8 with BOM)
 * [import-data-sample.json](06-data/import-data-sample.json) — **JSON Sample Data:** ข้อมูลตัวอย่างแบบ JSON สำหรับ Seed Data / ตัวอย่างการใช้งาน
 * `legacy/1.ผู้ช่วยศาสตราจารย์กฤษณรัช  นิติสิริ.xlsx` — **Legacy Original Spreadsheet:** สเปรดชีตระบบเดิม (เก็บเป็นข้อมูลอ้างอิง)
+
+---
+
+### 📂 `07-testing/` (แผนและเอกสารทดสอบ)
+
+* [uat-test-plan.md](07-testing/uat-test-plan.md) — **UAT Test Plan:** ขั้นตอนและกรณีทดสอบการยอมรับระบบสำหรับ Admin และ Evaluator
+* [uat-applicants-sample.xlsx](07-testing/uat-applicants-sample.xlsx) — **UAT Applicant Data:** ข้อมูลจำลอง 4 แถวสำหรับทดสอบ Import (ผ่าน 3 แถว, ไม่ผ่าน 1 แถว)

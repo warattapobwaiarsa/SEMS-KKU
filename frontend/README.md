@@ -1,36 +1,31 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# SEMS-KKU Frontend
 
-## Getting Started
+Frontend ของระบบ SEMS-KKU พัฒนาด้วย Next.js App Router, React และ TypeScript อยู่ใน npm workspace `frontend/`
 
-First, run the development server:
+## เริ่มต้นใช้งาน
+
+ตั้งค่าไฟล์ `.env` ที่ไดเรกทอรีรากตาม `.env.example` และติดตั้ง Dependencies จาก Root ก่อน จากนั้นใช้คำสั่งต่อไปนี้จากไดเรกทอรีรากของ Repository:
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm run dev:frontend
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+เปิด [http://localhost:3000](http://localhost:3000) ในเบราว์เซอร์
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## คำสั่งที่ใช้บ่อย
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm run build:frontend
+npm run lint:frontend
+npm run test --workspace=frontend
+```
 
-## Learn More
+## โครงสร้างหน้าหลัก
 
-To learn more about Next.js, take a look at the following resources:
+- `src/app/(admin)/admin/` — หน้าจัดการรอบทุน เกณฑ์ ผู้ใช้งาน ผลประเมิน และการจัดสรรทุน
+- `src/app/(evaluator)/evaluator/` — หน้ารอบทุนและแบบประเมินสำหรับ Evaluator
+- `src/app/login/` — หน้าเข้าสู่ระบบ
+- `src/components/` — UI components และส่วนประกอบของแต่ละ feature
+- `src/services/` — การเรียก Backend API
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+หน้าเริ่มต้นจริงคือ `src/app/page.tsx` ซึ่งนำผู้ใช้ไปยังหน้าตามบทบาทหรือหน้าเข้าสู่ระบบ

@@ -36,7 +36,7 @@ Database
 PostgreSQL
 ```
 
-Document/file access is handled through the Backend and a file-storage layer.
+Applicant supporting information is currently imported and served through the Backend. A separate file-storage layer for uploaded documents is planned, not implemented.
 
 ---
 
@@ -56,7 +56,7 @@ These technologies are the project's primary stack and should be treated as the 
 | Repository | **GitHub** | Source-code and project collaboration |
 | API Testing | **Postman** | Test and verify REST APIs |
 | Containerization | **Docker** | Standardize development/runtime environments |
-| File Storage | **File Storage** | Store applicant/supporting documents outside the relational database |
+| File Storage (Planned) | **File Storage** | Store uploaded documents outside the relational database when implemented |
 
 ---
 
@@ -74,10 +74,10 @@ Use it for:
 - Calling Backend REST APIs
 - Implementing screens for ADMIN and EVALUATOR
 
-Main SEMS UI areas include:
+Current SEMS UI areas include:
 
 - Login / authentication flow
-- Dashboard
+- Role-based landing and navigation
 - Scholarship round management
 - Applicant list and applicant details
 - Evaluation screens
@@ -111,7 +111,6 @@ Use it for:
 - Buttons
 - Dialogs
 - Status indicators
-- Dashboard UI
 
 ---
 
@@ -178,7 +177,7 @@ It stores data such as:
 - Scholarship rounds
 - Scholarship types
 - Applicants
-- Supporting-document metadata
+- Applicant supporting information, including financial and accommodation details
 - Scholarship/application history
 - Evaluation criteria
 - Evaluators
@@ -213,9 +212,9 @@ Important SEMS rule:
 
 ### Authentication
 
-The project documentation/report currently specifies an institutional authentication direction using **KKU SSO / KKU Account**.
+The project direction specifies institutional authentication using **KKU SSO / KKU Account**. Email/password login is currently available. The SSO callback exists, but external identity-provider verification is not configured and the SSO login flow is not currently usable.
 
-Before implementation, the exact SSO integration method must be confirmed and kept consistent across:
+Before enabling KKU SSO, the exact integration method and provider configuration must be confirmed and kept consistent across:
 
 - Project documentation
 - Backend implementation
@@ -339,12 +338,7 @@ Do not introduce it if a simple table is sufficient.
 
 Excel is an important part of SEMS because applicant data is imported from Excel and reports are exported as Excel.
 
-Possible implementation libraries:
-
-- **ExcelJS**
-- **SheetJS (`xlsx`)**
-
-Choose **one primary library** rather than adding both without a requirement.
+The current implementation uses **ExcelJS** for applicant import and evaluation report export. Do not add a second spreadsheet library unless a concrete requirement justifies it.
 
 Recommended import workflow:
 
@@ -382,7 +376,7 @@ Important validation areas:
 
 ## 9. File Storage
 
-Applicant supporting documents should be handled through a file-storage layer.
+The current schema stores applicant supporting information in `ApplicantSupportingInfo`; it does not store uploaded supporting documents. A separate file-storage layer is a planned capability.
 
 Recommended architecture:
 
@@ -440,7 +434,14 @@ Security controls should also include:
 
 ## 11. Testing
 
-ยังไม่ได้กำหนดชุดเครื่องมือทดสอบอัตโนมัติสำหรับโปรเจกต์ในปัจจุบัน (tooling และ test เดิมถูกลบออกแล้ว)
+โปรเจกต์มีชุดทดสอบอัตโนมัติแล้ว โดย Backend ใช้ Jest และ Frontend ใช้ Vitest
+
+```bash
+npm run test --workspace=backend
+npm run test --workspace=frontend
+```
+
+ขณะนี้ยังไม่มีสคริปต์หรือชุดทดสอบ End-to-End แยกต่างหาก
 
 ---
 
@@ -541,14 +542,15 @@ Database
 - Prisma
 
 Authentication
-- KKU SSO / KKU Account
+- Email/password (available)
+- KKU SSO / KKU Account (integration pending)
 - Backend-enforced Authorization / RBAC
 
 Excel
-- ExcelJS OR SheetJS
+- ExcelJS (implemented)
 
 File Storage
-- File Storage + PostgreSQL metadata
+- Planned: external file storage + PostgreSQL metadata
 
 API Testing
 - Postman
@@ -648,13 +650,13 @@ Unless explicitly requested otherwise:
 | Postman | **Core / Confirmed** |
 | Docker | **Core / Confirmed** |
 | File Storage | **Core / Planned** |
-| KKU SSO | **Authentication Direction / Must Confirm Integration Details** |
+| KKU SSO | **Integration Pending / Not Configured** |
 | shadcn/ui | **Recommended** |
 | Lucide React | **Recommended** |
 | React Hook Form | **Recommended** |
 | Zod | **Recommended** |
 | TanStack Table | **Recommended when needed** |
-| ExcelJS / SheetJS | **Choose one when implementing Excel features** |
+| ExcelJS | **Implemented** |
 | ESLint | **Recommended** |
 | Prettier | **Recommended** |
 | Sonner | **Optional** |
@@ -669,12 +671,6 @@ Unless explicitly requested otherwise:
 
 ## 18. Known Documentation Point to Resolve
 
-There is an authentication detail that must remain consistent before implementation.
+The project direction specifies **KKU SSO / KKU Account**, but the external identity-provider verification is not configured in the current implementation. The SSO callback currently returns `SSO_PROVIDER_NOT_CONFIGURED`; email/password login is available.
 
-The current project direction/report uses **KKU SSO / KKU Account**, while an earlier system-requirements document may describe Google OAuth / Google Workspace / KKU Mail.
-
-These should **not be treated as two simultaneous authentication implementations**.
-
-The team should decide and document the actual authentication mechanism, then update all related documentation and implementation plans accordingly.
-
-Until that is resolved, AI assistants should not assume a specific OAuth provider implementation beyond the project's stated KKU SSO direction.
+Do not describe KKU SSO as operational until the university's provider protocol and configuration have been supplied, implemented, and verified. Keep the SSO direction as a project requirement unless the project owner approves a change.
