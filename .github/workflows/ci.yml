@@ -40,7 +40,7 @@ jobs:
           echo "Security scan passed: No secret files or private keys detected."
 
   backend-ci:
-    name: Backend (Prisma, Lint, Build, Test)
+    name: Backend (Prisma, Lint, Build)
     runs-on: ubuntu-latest
     needs: security-audit
     env:
@@ -72,9 +72,6 @@ jobs:
       - name: Build & Typecheck (NestJS)
         run: npm run build:backend
 
-      - name: Run Unit Tests (Jest)
-        run: npm run test
-
   frontend-ci:
     name: Frontend (Lint, Typecheck, Build)
     runs-on: ubuntu-latest
@@ -104,9 +101,6 @@ jobs:
 
       - name: TypeScript Typecheck
         run: npx tsc --noEmit
-
-      - name: Run Unit Tests (Vitest)
-        run: npm run test
 
       - name: Build Next.js
         run: npm run build

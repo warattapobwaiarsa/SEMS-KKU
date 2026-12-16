@@ -96,9 +96,8 @@ graph TD
 | **Styling & UI** | [Tailwind CSS v4](https://tailwindcss.com/), Lucide Icons | ระบบดีไซน์ Dual-View (Table บน Desktop และ Cards บน Mobile) ตาม Apple HIG |
 | **Backend Framework** | [NestJS 11](https://nestjs.org/), Express, TypeScript | สถาปัตยกรรม REST API แบบ Modular ออกแบบ Validation, Filter, Guard เป็นระบบ |
 | **Database & ORM** | [PostgreSQL 16](https://www.postgresql.org/), [Prisma ORM 6](https://www.prisma.io/) | การจัดเก็บข้อมูลที่มีโครงสร้างซับซ้อน รองรับ ACID Transactions และ Migration |
-| **Authentication** | KKU SSO (OIDC/OAuth2) & Mock Guard | เข้าสู่ระบบด้วยบัญชีองค์กร (`@kku.ac.th`, `@kkumail.com`) |
+| **Authentication** | Session Cookie Authentication & KKU SSO | ยืนยันตัวตนและรักษาเซสชันผู้ใช้งาน |
 | **Spreadsheet Engine** | [ExcelJS](https://github.com/exceljs/exceljs) | ตรวจสอบ Data Type และนำเข้า/ส่งออกไฟล์ Excel ผู้สมัครและผลคะแนน |
-| **Testing** | Jest, Supertest (Backend) & Vitest, Testing Library (Frontend) | ทดสอบ Unit, Integration และ E2E มั่นใจในคุณภาพโค้ด |
 | **Container & CI/CD** | Docker Compose, GitHub Actions | สภาพแวดล้อมการพัฒนาที่เหมือนกันทั้งทีม และ Pipeline ตรวจสอบอัตโนมัติ |
 
 ---
@@ -113,7 +112,6 @@ SEMS-KKU/
 ├── backend/                 # ฝั่งบริการ REST API Server (NestJS 11)
 │   ├── prisma/              # Prisma Schema, Migrations และ Seed Scripts
 │   ├── src/                 # โมดูลระบบ (Controllers, Services, DTOs, Guards)
-│   ├── test/                # Unit Tests และ End-to-End Tests
 │   └── package.json
 │
 ├── frontend/                # ฝั่งส่วนติดต่อผู้ใช้ (Next.js 16 App Router)
@@ -123,13 +121,9 @@ SEMS-KKU/
 │   │   └── lib/             # API Client, State Helpers, Utilities
 │   └── package.json
 │
-├── docs/                    # คลังเอกสารข้อกำหนดและการออกแบบระบบฉบับเต็ม
-│   ├── 00-project/          # ขอบเขตโครงการ (Scope 1.3) และวัตถุประสงค์
-│   ├── 01-planning/         # Traceability Matrix (ISO/IEC 29110)
-│   ├── 02-requirements/     # ข้อกำหนด FRS (127 ข้อ), NFR (50 ข้อ), Business Rules (127 ข้อ)
-│   ├── 03-architecture/     # สถาปัตยกรรมระบบ, ERD (14 ตาราง), Data Dictionary, Tech Stack
-│   ├── 04-development/      # สคีมาต้นแบบ Prisma Schema และไกด์การพัฒนา
-│   ├── 05-design/           # Design System และหน้าจอต้นแบบ UI Wireframes (50+ จอ)
+├── docs/                    # เอกสารโครงการที่อัปเดตล่าสุด
+│   ├── 00-project/          # ขอบเขตโครงการ (Scope 1.3)
+│   ├── 03-architecture/     # สถาปัตยกรรมระบบและ Tech Stack
 │   └── 06-data/             # แม่แบบและข้อมูลตัวอย่างการนำเข้า (Excel, CSV, JSON)
 │
 ├── .github/                 # GitHub Workflows (CI/CD Pipeline) และ Issue/PR Templates
@@ -145,20 +139,12 @@ SEMS-KKU/
 <a id="documentation-index"></a>
 ## 📚 สารบัญเอกสารการวิเคราะห์และออกแบบ (Documentation Index)
 
-เอกสารข้อกำหนดทางวิศวกรรมซอฟต์แวร์ทั้งหมดถูกรวบรวมอย่างเป็นระบบในไดเรกทอรี [`docs/`](docs/README.md):
+เอกสารที่อัปเดตล่าสุดถูกรวบรวมไว้ในไดเรกทอรี [`docs/`](docs/README.md):
 
 - **[ขอบเขตและภาพรวมระบบ (Scope 1.3)](docs/00-project/sems-scope.md):** ขอบเขตการทำงาน บทบาทผู้ใช้งาน และกระบวนการทำงานหลัก
-- **[ตารางความครอบคลุม (Traceability Matrix)](docs/01-planning/sems-traceability-matrix.md):** แผนผังตรวจสอบความสอดคล้องระหว่าง BR, FRS, NFR และ Use Case
-- **[กฎทางธุรกิจ (Business Rules 127 ข้อ)](docs/02-requirements/sems-business-rules.md):** กฎเกณฑ์ 14 หมวดหมู่ ครอบคลุมการคำนวณและจัดสรรทุน
-- **[ข้อกำหนดฟังก์ชัน (FRS 127 ข้อ)](docs/02-requirements/sems-functional-requirements.md):** ข้อกำหนดความต้องการเชิงหน้าที่ตามมาตรฐาน ISO/IEC 29110
-- **[ข้อกำหนดคุณภาพ (NFR 50 ข้อ)](docs/02-requirements/sems-non-functional-requirements.md):** ข้อกำหนดประสิทธิภาพ ความปลอดภัย และความพร้อมใช้งาน (ISO/IEC 25010)
-- **[รายละเอียดกรณีใช้งาน (Use Case 23 เคส)](docs/02-requirements/sems-usecase-description.md):** คำอธิบายขั้นตอนและทางเลือกการทำงานของผู้ใช้
-- **[ผังขั้นตอนการใช้งาน (User Flow)](docs/02-requirements/sems-user-flow.md):** ผังงานแสดงเส้นทางการใช้งานของ Admin และ Evaluator
 - **[สถาปัตยกรรมและเทคโนโลยี (Architecture)](docs/03-architecture/sems-tech-stack.md):** มาตรฐานโครงสร้างระบบและการรักษาความปลอดภัย
-- **[แผนภาพฐานข้อมูล ERD (14 ตาราง)](docs/03-architecture/sems-schema-description.md):** พจนานุกรมข้อมูลและความสัมพันธ์ของเอนทิตีทั้งหมด
-- **[โมเดล Prisma (Prisma Schema)](docs/04-development/sems-schema.prisma):** สคีมาฐานข้อมูลสำหรับการสร้างตารางจริง
-- **[หน้าจอต้นแบบ (UI Wireframes 50+ หน้าจอ)](docs/05-design/sems-wireframe/):** ต้นแบบ Interactive UI และ Design System
-- **[แม่แบบไฟล์ข้อมูล (Import Templates)](docs/06-data/README.md):** ไฟล์ตัวอย่างสำหรับทดสอบการนำเข้าข้อมูลผู้สมัคร
+- **[โมเดล Prisma (Prisma Schema)](backend/prisma/schema.prisma):** สคีมาฐานข้อมูลหลักสำหรับการสร้างตารางจริง
+- **[แม่แบบไฟล์ข้อมูล (Import Templates)](docs/06-data/README.md):** ไฟล์ตัวอย่างสำหรับการนำเข้าข้อมูลผู้สมัครและผู้ประเมิน
 
 ---
 
@@ -274,10 +260,6 @@ npm run dev:frontend
 | `npm run dev:frontend` | รันเฉพาะ Next.js Web App |
 | `npm run build` | บิลด์โค้ดสำหรับเตรียมขึ้น Production ทั้งสองฝั่ง |
 | `npm run lint` | ตรวจสอบ Code Style และ ESLint กฎระเบียบทั้งระบบ |
-| `npm run test` | รัน Unit Tests ฝั่ง Backend |
-| `npm run test:backend` | รัน Unit Tests ฝั่ง Backend ผ่าน Jest |
-| `npm run test:frontend` | รัน Tests ฝั่ง Frontend ผ่าน Vitest |
-| `npm run test:all` | รัน Tests ทั้งหมดในระบบ |
 | `npm run prisma:generate` | สร้าง Prisma Client สำหรับ TypeScript |
 | `npm run prisma:migrate` | นำ Schema ล่าสุดไปอัปเดตลงในฐานข้อมูล PostgreSQL |
 | `npm run prisma:seed` | นำข้อมูลทดสอบตั้งต้นลงในฐานข้อมูล |
@@ -324,14 +306,13 @@ npm run dev:frontend
 
 - `feat(round): implement round status transition [FR-RND-04]`
 - `fix(criteria): enforce 100-point total validation [BR-CRT-04]`
-- `test(evaluation): add test for peer-blind score calculation [BR-SCR-01]`
 - `docs(readme): update setup and architecture documentation`
 
 ### 3. นโยบายการตรวจสอบก่อนรวมโค้ด (Pull Request Policy)
 
 - ต้องเปิด PR เข้าสู่กิ่ง `develop` เท่านั้น
 - ต้องผ่านการตรวจสอบโค้ดจากสมาชิกในทีม (Peer Code Review) อย่างน้อย **1 คน**
-- ต้องผ่านการทดสอบอัตโนมัติใน GitHub Actions CI (Typecheck, Lint, Tests, Prisma Check) 100%
+- ต้องผ่านการตรวจสอบใน GitHub Actions CI (Typecheck, Lint, Build, Prisma Check) 100%
 
 ---
 
