@@ -96,7 +96,7 @@ graph TD
 | **Styling & UI** | [Tailwind CSS v4](https://tailwindcss.com/), Lucide Icons | ระบบดีไซน์ Dual-View (Table บน Desktop และ Cards บน Mobile) ตาม Apple HIG |
 | **Backend Framework** | [NestJS 11](https://nestjs.org/), Express, TypeScript | สถาปัตยกรรม REST API แบบ Modular ออกแบบ Validation, Filter, Guard เป็นระบบ |
 | **Database & ORM** | [PostgreSQL 16](https://www.postgresql.org/), [Prisma ORM 6](https://www.prisma.io/) | การจัดเก็บข้อมูลที่มีโครงสร้างซับซ้อน รองรับ ACID Transactions และ Migration |
-| **Authentication** | Session Cookie Authentication & KKU SSO | ยืนยันตัวตนและรักษาเซสชันผู้ใช้งาน |
+| **Authentication** | Session Cookie, Email/Password; KKU SSO integration pending | ยืนยันตัวตนและรักษาเซสชันผู้ใช้งาน; SSO ยังไม่พร้อมใช้งาน |
 | **Spreadsheet Engine** | [ExcelJS](https://github.com/exceljs/exceljs) | ตรวจสอบ Data Type และนำเข้า/ส่งออกไฟล์ Excel ผู้สมัครและผลคะแนน |
 | **Container & CI/CD** | Docker Compose, GitHub Actions | สภาพแวดล้อมการพัฒนาที่เหมือนกันทั้งทีม และ Pipeline ตรวจสอบอัตโนมัติ |
 
@@ -124,7 +124,8 @@ SEMS-KKU/
 ├── docs/                    # เอกสารโครงการที่อัปเดตล่าสุด
 │   ├── 00-project/          # ขอบเขตโครงการ (Scope 1.3)
 │   ├── 03-architecture/     # สถาปัตยกรรมระบบและ Tech Stack
-│   └── 06-data/             # แม่แบบและข้อมูลตัวอย่างการนำเข้า (Excel, CSV, JSON)
+│   ├── 06-data/             # แม่แบบและข้อมูลตัวอย่างการนำเข้า (Excel, CSV, JSON)
+│   └── 07-testing/          # แผน UAT และเอกสารทดสอบ
 │
 ├── .github/                 # GitHub Workflows (CI/CD Pipeline) และ Issue/PR Templates
 ├── docker-compose.yml       # คอนฟิกฐานข้อมูล Local (PostgreSQL 16 + Adminer)
@@ -145,6 +146,7 @@ SEMS-KKU/
 - **[สถาปัตยกรรมและเทคโนโลยี (Architecture)](docs/03-architecture/sems-tech-stack.md):** มาตรฐานโครงสร้างระบบและการรักษาความปลอดภัย
 - **[โมเดล Prisma (Prisma Schema)](backend/prisma/schema.prisma):** สคีมาฐานข้อมูลหลักสำหรับการสร้างตารางจริง
 - **[แม่แบบไฟล์ข้อมูล (Import Templates)](docs/06-data/README.md):** ไฟล์ตัวอย่างสำหรับการนำเข้าข้อมูลผู้สมัครและผู้ประเมิน
+- **[แผนทดสอบ UAT](docs/07-testing/uat-test-plan.md):** กรณีทดสอบการยอมรับระบบสำหรับ Admin และ Evaluator
 
 ---
 
@@ -260,6 +262,7 @@ npm run dev:frontend
 | `npm run dev:frontend` | รันเฉพาะ Next.js Web App |
 | `npm run build` | บิลด์โค้ดสำหรับเตรียมขึ้น Production ทั้งสองฝั่ง |
 | `npm run lint` | ตรวจสอบ Code Style และ ESLint กฎระเบียบทั้งระบบ |
+| `npm test` | รันชุดทดสอบ Backend (Jest) และ Frontend (Vitest) |
 | `npm run prisma:generate` | สร้าง Prisma Client สำหรับ TypeScript |
 | `npm run prisma:migrate` | นำ Schema ล่าสุดไปอัปเดตลงในฐานข้อมูล PostgreSQL |
 | `npm run prisma:seed` | นำข้อมูลทดสอบตั้งต้นลงในฐานข้อมูล |
