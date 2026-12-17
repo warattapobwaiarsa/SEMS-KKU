@@ -26,6 +26,9 @@ import { CreateRoundPayload } from '@/types/rounds';
 import { getCurrentAcademicYearBE } from '@/lib/constants';
 import { ApiError } from '@/lib/api-client';
 import { ExcelPreviewResponse } from '@/types/applicants';
+import { ImportReviewSummary } from '@/components/applicants/import-review-summary';
+import { ImportInvalidRows } from '@/components/applicants/import-invalid-rows';
+import { stripImportRuleCodes } from '@/lib/import-error-message';
 import {
   ArrowRight,
   AlertCircle,
@@ -493,11 +496,11 @@ export default function CreateScholarshipRoundPage() {
   // Drag and Drop & File Processing
   const processSelectedFile = (file: File) => {
     if (!file.name.toLowerCase().endsWith('.xlsx')) {
-      setErrorMessage('กรุณาเลือกไฟล์ที่มีนามสกุล .xlsx เท่านั้น (ตามกฎ BR-IMP-02)');
+      setErrorMessage('กรุณาเลือกไฟล์ที่มีนามสกุล .xlsx เท่านั้น');
       return;
     }
     if (file.size > 50 * 1024 * 1024) {
-      setErrorMessage('ขนาดไฟล์ต้องไม่เกิน 50 MB (ตามกฎ BR-IMP-02)');
+      setErrorMessage('ขนาดไฟล์ต้องไม่เกิน 50 MB');
       return;
     }
     setSelectedFile(file);
@@ -601,7 +604,11 @@ export default function CreateScholarshipRoundPage() {
           }
         } catch (excelErr: unknown) {
           const msg = excelErr instanceof Error ? excelErr.message : 'ไม่สามารถประมวลผลไฟล์ Excel ได้';
-          setErrorMessage(`สร้างรอบทุนสำเร็จแล้ว แต่เกิดข้อผิดพลาดกับไฟล์ผู้สมัคร: ${msg}`);
+          setErrorMessage(
+            stripImportRuleCodes(
+              `สร้างรอบทุนสำเร็จแล้ว แต่เกิดข้อผิดพลาดกับไฟล์ผู้สมัคร: ${msg}`,
+            ),
+          );
           setSaving(false);
           setSavingStepMessage(null);
           return;
@@ -657,7 +664,13 @@ export default function CreateScholarshipRoundPage() {
       });
       router.push(`/admin/scholarship-rounds/${createdRoundId}`);
     } catch (err: unknown) {
-      setErrorMessage(err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการนำเข้าผู้สมัคร');
+      setErrorMessage(
+        stripImportRuleCodes(
+          err instanceof Error
+            ? err.message
+            : 'เกิดข้อผิดพลาดในการนำเข้าผู้สมัคร',
+        ),
+      );
       setImporting(false);
     }
   };
@@ -1219,34 +1232,29 @@ export default function CreateScholarshipRoundPage() {
                       <FileSpreadsheet className="w-4 h-4 text-primary" />
                       <span>{selectedFile?.name}</span>
                     </div>
-                    <div className="text-xs text-muted-foreground mt-0.5">
-                      พบข้อมูลทั้งหมด {previewData.totalRows} แถว
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
-                      แถวที่ถูกต้อง {previewData.validRows} แถว
-                    </span>
-                    {previewData.invalidRows > 0 && (
-                      <span className="px-3 py-1 rounded-full text-xs font-semibold bg-destructive/10 text-destructive border border-destructive/20">
-                        แถวที่ไม่ผ่าน {previewData.invalidRows} แถว
-                      </span>
-                    )}
                   </div>
                 </div>
 
+                <ImportReviewSummary
+                  totalRows={previewData.totalRows}
+                  validRows={previewData.validRows}
+                  invalidRows={previewData.invalidRows}
+                  duplicateRows={previewData.duplicateRows}
+                  acknowledged={acknowledged}
+                  onAcknowledgedChange={setAcknowledged}
+                />
+
                 {previewData.invalidRows > 0 && (
-                  <label className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-800 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={acknowledged}
-                      onChange={(e) => setAcknowledged(e.target.checked)}
-                      className="mt-0.5 rounded border-amber-400 text-primary focus:ring-primary"
-                    />
-                    <span>
-                      รับทราบว่ามีแถวที่ไม่ผ่านเกณฑ์ {previewData.invalidRows} แถว และต้องการนำเข้าเฉพาะแถวที่ถูกต้อง ({previewData.validRows} คน)
-                    </span>
-                  </label>
+                  <div className="space-y-2">
+                    <h4 className="text-sm font-semibold text-foreground">
+                      สาเหตุที่ไม่ผ่าน ({previewData.invalidRows} แถว)
+                    </h4>
+                    <div className="max-h-64 overflow-y-auto rounded-xl border border-border/80 bg-card">
+                      <ImportInvalidRows
+                        rows={previewData.rows.filter((row) => !row.isValid)}
+                      />
+                    </div>
+                  </div>
                 )}
 
                 <div className="flex items-center justify-between pt-2">

@@ -67,6 +67,7 @@ export interface ParseExcelResult {
   totalRows: number;
   validRows: number;
   invalidRows: number;
+  duplicateRows: number;
   previewRows: PreviewRowItem[];
   validApplicants: ParsedApplicantData[];
   invalidRowsDetails: {
@@ -163,6 +164,7 @@ export class ExcelParserService {
     const seenStudentCodes = new Set<string>();
     const previewRows: PreviewRowItem[] = [];
     const validApplicants: ParsedApplicantData[] = [];
+    let duplicateRows = 0;
     const invalidRowsDetails: {
       rowNumber: number;
       studentCode?: string;
@@ -186,6 +188,7 @@ export class ExcelParserService {
 
       if (parsedRow.studentCode) {
         if (seenStudentCodes.has(parsedRow.studentCode)) {
+          duplicateRows++;
           rowErrors.push(
             `รหัสนักศึกษา ${parsedRow.studentCode} ซ้ำกันภายในไฟล์เดียวกัน (BR-IMP-04)`,
           );
@@ -230,6 +233,7 @@ export class ExcelParserService {
       totalRows,
       validRows,
       invalidRows,
+      duplicateRows,
       previewRows,
       validApplicants,
       invalidRowsDetails,
