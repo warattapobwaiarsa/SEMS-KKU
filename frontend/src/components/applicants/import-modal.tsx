@@ -6,7 +6,6 @@ import {
   FileSpreadsheet, 
   AlertCircle, 
   CheckCircle2, 
-  AlertTriangle, 
   Loader2, 
   ArrowLeft,
   Info,
@@ -14,12 +13,15 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { Modal, ModalHeader, ModalBody, ModalFooter } from '@/components/ui';
+import { ImportReviewSummary } from './import-review-summary';
+import { ImportInvalidRows } from './import-invalid-rows';
+import { stripImportRuleCodes } from '@/lib/import-error-message';
 import { 
   uploadAndPreviewExcel, 
   confirmImportApplicants, 
   cancelImportPreview 
 } from '@/services/applicants.service';
-import { ExcelPreviewResponse, ConfirmImportResponse } from '@/types/applicants';
+import { ExcelPreviewResponse } from '@/types/applicants';
 
 interface ImportApplicantModalProps {
   roundId: number;
@@ -44,7 +46,6 @@ export function ImportApplicantModal({
   const [acknowledged, setAcknowledged] = useState(false);
   const [importing, setImporting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [importResult, setImportResult] = useState<ConfirmImportResponse | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -61,7 +62,20 @@ export function ImportApplicantModal({
     return currentList.slice(start, start + PAGE_SIZE);
   }, [currentList, tablePage]);
 
-  const currentStep = importResult ? 3 : previewData ? 2 : 1;
+  const currentStep = previewData ? 2 : 1;
+
+  const resetImportState = () => {
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+    setSelectedFile(null);
+    setPreviewData(null);
+    setActiveTab('valid');
+    setImportMode('APPEND');
+    setAcknowledged(false);
+    setErrorMessage(null);
+    setTablePage(1);
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -86,12 +100,11 @@ export function ImportApplicantModal({
       setErrorMessage(null);
       const res = await uploadAndPreviewExcel(roundId, selectedFile);
       setPreviewData(res);
-      if (res.validRows === 0 && res.invalidRows > 0) {
-        setActiveTab('invalid');
-      }
+      setActiveTab(res.invalidRows > 0 ? 'invalid' : 'valid');
+      setTablePage(1);
     } catch (err: unknown) {
       if (err instanceof Error) {
-        setErrorMessage(err.message);
+        setErrorMessage(stripImportRuleCodes(err.message));
       } else {
         setErrorMessage('เกิดข้อผิดพลาดในการตรวจสอบไฟล์ Excel');
       }
@@ -101,18 +114,16 @@ export function ImportApplicantModal({
   };
 
   const handleCancelPreview = async () => {
-    if (previewData?.previewToken) {
+    const previewToken = previewData?.previewToken;
+    resetImportState();
+
+    if (previewToken) {
       try {
-        await cancelImportPreview(roundId, previewData.previewToken);
+        await cancelImportPreview(roundId, previewToken);
       } catch {
         // Silently ignore cancel errors
       }
     }
-    setPreviewData(null);
-    setSelectedFile(null);
-    setAcknowledged(false);
-    setImportMode('APPEND');
-    setErrorMessage(null);
   };
 
   const handleConfirmImport = async () => {
@@ -124,16 +135,17 @@ export function ImportApplicantModal({
     try {
       setImporting(true);
       setErrorMessage(null);
-      const res = await confirmImportApplicants(roundId, {
+      await confirmImportApplicants(roundId, {
         previewToken: previewData.previewToken,
         acknowledgedInvalidRows: acknowledged,
         importMode,
       });
-      setImportResult(res);
+      resetImportState();
       onSuccess();
+      onClose();
     } catch (err: unknown) {
       if (err instanceof Error) {
-        setErrorMessage(err.message);
+        setErrorMessage(stripImportRuleCodes(err.message));
       } else {
         setErrorMessage('เกิดข้อผิดพลาดในการบันทึกข้อมูลนำเข้า');
       }
@@ -143,8 +155,12 @@ export function ImportApplicantModal({
   };
 
   const handleModalClose = () => {
-    if (previewData && !importResult) {
+    if (uploading || importing) return;
+
+    if (previewData) {
       void handleCancelPreview();
+    } else {
+      resetImportState();
     }
     onClose();
   };
@@ -154,7 +170,7 @@ export function ImportApplicantModal({
       isOpen={isOpen}
       onClose={handleModalClose}
       size="2xl"
-      preventCloseOnBackdrop={importing}
+      preventCloseOnBackdrop={uploading || importing}
     >
       <ModalHeader
         title="นำเข้าข้อมูลผู้สมัคร (Excel Import)"
@@ -174,7 +190,7 @@ export function ImportApplicantModal({
               : currentStep > 1 
               ? 'bg-muted text-foreground' 
               : 'text-muted-foreground'
-          }`}>
+          }`} aria-current={currentStep === 1 ? 'step' : undefined}>
             <span className="w-4 h-4 rounded-full bg-background/30 text-center text-xs leading-4 font-bold inline-block">1</span>
             <span>อัปโหลดไฟล์</span>
           </div>
@@ -184,57 +200,31 @@ export function ImportApplicantModal({
           <div className={`flex items-center gap-1.5 px-3 py-1 rounded-lg transition-colors ${
             currentStep === 2 
               ? 'bg-primary text-primary-foreground font-bold shadow-2xs' 
-              : currentStep > 2 
-              ? 'bg-muted text-foreground' 
               : 'text-muted-foreground'
-          }`}>
+          }`} aria-current={currentStep === 2 ? 'step' : undefined}>
             <span className="w-4 h-4 rounded-full bg-background/30 text-center text-xs leading-4 font-bold inline-block">2</span>
             <span>ตรวจสอบและพรีวิว</span>
-          </div>
-
-          <div className="h-px w-6 bg-border" />
-
-          <div className={`flex items-center gap-1.5 px-3 py-1 rounded-lg transition-colors ${
-            currentStep === 3 
-              ? 'bg-emerald-600 text-white font-bold shadow-2xs' 
-              : 'text-muted-foreground'
-          }`}>
-            <span className="w-4 h-4 rounded-full bg-background/30 text-center text-xs leading-4 font-bold inline-block">3</span>
-            <span>นำเข้าสำเร็จ</span>
           </div>
         </div>
       </ModalHeader>
 
       <ModalBody>
         {errorMessage && (
-          <div className="p-4 bg-destructive/10 border border-destructive/20 rounded-xl flex items-start gap-3 text-destructive text-sm animate-in fade-in">
+          <div
+            role="alert"
+            className="p-4 bg-destructive/10 border border-destructive/20 rounded-xl flex items-start gap-3 text-destructive text-sm animate-in fade-in"
+          >
             <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
             <div className="flex-1 font-medium leading-relaxed">{errorMessage}</div>
           </div>
         )}
 
-        {/* Step 3: Success Completed State */}
-        {importResult ? (
-          <div className="py-12 text-center space-y-4">
-            <div className="w-16 h-16 bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 rounded-2xl flex items-center justify-center mx-auto shadow-sm">
-              <CheckCircle2 className="h-10 w-10" />
-            </div>
-            <div className="space-y-1">
-              <h4 className="text-xl font-bold text-foreground">นำเข้าข้อมูลผู้สมัครสำเร็จเรียบร้อย</h4>
-              <p className="text-sm text-muted-foreground">
-                บันทึกข้อมูลแล้ว <span className="font-bold text-foreground font-mono">{importResult.importedCount}</span> รายการ
-                {importResult.skippedCount > 0 && (
-                  <span className="text-destructive font-medium"> (ข้าม {importResult.skippedCount} รายการที่ไม่ผ่านเกณฑ์)</span>
-                )}
-              </p>
-              <p className="text-xs text-muted-foreground/80 pt-1">
-                ระบบได้เข้ารหัสเลขประจำตัวประชาชน (AES-256-GCM) และบันทึกประวัติการนำเข้าเรียบร้อยแล้ว
-              </p>
-            </div>
-          </div>
-        ) : !previewData ? (
+        {!previewData ? (
           /* Step 1: Upload Zone */
-          <div className="space-y-5">
+          <div
+            key={currentStep}
+            className="space-y-5 animate-in fade-in duration-200"
+          >
             <div
               onClick={() => fileInputRef.current?.click()}
               className={`border-2 border-dashed rounded-2xl p-8 text-center cursor-pointer transition-all ${
@@ -274,44 +264,18 @@ export function ImportApplicantModal({
           </div>
         ) : (
           /* Step 2: Preview & Validation Results */
-          <div className="space-y-5">
-            {/* Metric Stats Cards */}
-            <div className="grid grid-cols-3 gap-3">
-              <div className="p-4 bg-muted/30 border border-border/70 rounded-xl text-center">
-                <p className="text-xs text-muted-foreground font-medium">จำนวนทั้งหมดในไฟล์</p>
-                <p className="text-2xl font-extrabold font-mono text-foreground mt-0.5">
-                  {previewData.totalRows}
-                </p>
-              </div>
-
-              <div className="p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-center">
-                <p className="text-xs text-emerald-700 dark:text-emerald-400 font-semibold flex items-center justify-center gap-1.5">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                  ผ่านเกณฑ์ (Valid)
-                </p>
-                <p className="text-2xl font-extrabold font-mono text-emerald-700 dark:text-emerald-400 mt-0.5">
-                  {previewData.validRows}
-                </p>
-              </div>
-
-              <div className={`p-4 border rounded-xl text-center ${
-                previewData.invalidRows > 0 
-                  ? 'bg-rose-500/10 border-rose-500/20 text-rose-700 dark:text-rose-400' 
-                  : 'bg-muted/20 border-border/50 text-muted-foreground'
-              }`}>
-                <p className={`text-xs font-semibold flex items-center justify-center gap-1.5 ${
-                  previewData.invalidRows > 0 ? 'text-rose-700 dark:text-rose-400' : 'text-muted-foreground'
-                }`}>
-                  <AlertTriangle className={`h-3.5 w-3.5 ${
-                    previewData.invalidRows > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-muted-foreground'
-                  }`} />
-                  ไม่ผ่านเกณฑ์ (Invalid)
-                </p>
-                <p className="text-2xl font-extrabold font-mono mt-0.5">
-                  {previewData.invalidRows}
-                </p>
-              </div>
-            </div>
+          <div
+            key={currentStep}
+            className="space-y-5 animate-in fade-in duration-200"
+          >
+            <ImportReviewSummary
+              totalRows={previewData.totalRows}
+              validRows={previewData.validRows}
+              invalidRows={previewData.invalidRows}
+              duplicateRows={previewData.duplicateRows}
+              acknowledged={acknowledged}
+              onAcknowledgedChange={setAcknowledged}
+            />
 
             {/* Tabs Toggle */}
             <div className="flex border-b border-border/80 text-sm">
@@ -399,27 +363,7 @@ export function ImportApplicantModal({
                 )
               ) : (
                 previewData.invalidRows > 0 ? (
-                  <div className="divide-y divide-border/40">
-                    {paginatedRows.map((row) => (
-                      <div key={row.rowNumber} className="p-3.5 text-xs bg-rose-500/5 flex items-start gap-3">
-                        <span className="font-mono bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-500/20 px-2 py-0.5 rounded font-bold shrink-0">
-                          แถว {row.rowNumber}
-                        </span>
-                        <div className="space-y-1">
-                          {row.studentCode && (
-                            <p className="font-bold text-foreground">
-                              รหัส: <span className="font-mono">{row.studentCode}</span> ({row.firstName || '-'} {row.lastName || '-'})
-                            </p>
-                          )}
-                          <ul className="list-disc list-inside space-y-0.5 text-rose-700 dark:text-rose-400">
-                            {row.errors.map((err, idx) => (
-                              <li key={idx}>{err}</li>
-                            ))}
-                          </ul>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                  <ImportInvalidRows rows={paginatedRows} />
                 ) : (
                   <div className="p-8 text-center text-emerald-600 dark:text-emerald-400 text-sm flex items-center justify-center gap-2 font-semibold">
                     <CheckCircle2 className="h-5 w-5" /> ทุกแถวผ่านการตรวจสอบอย่างสมบูรณ์
@@ -514,34 +458,13 @@ export function ImportApplicantModal({
                 </div>
               </div>
 
-              {previewData.invalidRows > 0 && (
-                <label className="flex items-start gap-2.5 cursor-pointer select-none p-3.5 bg-muted/30 border border-border/80 rounded-xl hover:bg-muted/40 transition">
-                  <input
-                    type="checkbox"
-                    checked={acknowledged}
-                    onChange={(e) => setAcknowledged(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-border text-primary focus:ring-primary cursor-pointer"
-                  />
-                  <span className="text-xs text-foreground leading-relaxed font-medium">
-                    ข้าพเจ้ารับทราบว่ามีข้อมูลที่ไม่ผ่านเกณฑ์จำนวน <strong className="text-rose-600 dark:text-rose-400 font-mono">{previewData.invalidRows}</strong> รายการ ซึ่งจะไม่ถูกนำเข้า และยืนยันนำเข้าเฉพาะข้อมูลที่ผ่านเกณฑ์
-                  </span>
-                </label>
-              )}
             </div>
           </div>
         )}
       </ModalBody>
 
       <ModalFooter>
-        {importResult ? (
-          <button
-            type="button"
-            onClick={handleModalClose}
-            className="px-6 py-2.5 bg-primary text-primary-foreground font-semibold rounded-xl hover:bg-primary/90 shadow-sm transition hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
-          >
-            เสร็จสิ้นและปิดหน้าต่าง
-          </button>
-        ) : !previewData ? (
+        {!previewData ? (
           <>
             <button
               type="button"

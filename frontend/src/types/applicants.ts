@@ -35,6 +35,7 @@ export interface ExcelPreviewResponse {
   totalRows: number;
   validRows: number;
   invalidRows: number;
+  duplicateRows: number;
   expiresAt: string;
   rows: ExcelPreviewRow[];
 }

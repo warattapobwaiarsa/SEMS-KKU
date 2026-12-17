@@ -13,6 +13,7 @@ import {
 import { Modal, ModalHeader, ModalBody, ModalFooter } from '@/components/ui';
 import { fetchImportHistory } from '@/services/applicants.service';
 import { ImportBatchItem } from '@/types/applicants';
+import { stripImportRuleCodes } from '@/lib/import-error-message';
 
 interface ImportHistoryModalProps {
   roundId: number;
@@ -149,7 +150,9 @@ export function ImportHistoryModal({
                       {batch.errorDetails.slice(0, 5).map((err, i) => (
                         <div key={i} className="flex gap-2">
                           <span className="text-muted-foreground/80 shrink-0">แถว <span className="font-mono">{err.rowNumber}</span>:</span>
-                          <span className="text-rose-700 dark:text-rose-400">{err.errors?.join(', ')}</span>
+                          <span className="text-rose-700 dark:text-rose-400">
+                            {err.errors?.map(stripImportRuleCodes).join(', ')}
+                          </span>
                         </div>
                       ))}
                       {batch.errorDetails.length > 5 && (

@@ -118,6 +118,7 @@ export class ApplicantsService implements OnModuleDestroy {
       totalRows: parseResult.totalRows,
       validRows: parseResult.validRows,
       invalidRows: parseResult.invalidRows,
+      duplicateRows: parseResult.duplicateRows,
       expiresAt: expiresAt.toISOString(),
       rows: parseResult.previewRows,
     };
