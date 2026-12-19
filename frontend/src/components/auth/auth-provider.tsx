@@ -8,7 +8,11 @@ import React, {
   useState,
 } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { fetchCurrentUser, logoutSession } from '@/services/auth.service';
+import {
+  fetchCurrentUser,
+  getSsoConfig,
+  logoutSession,
+} from '@/services/auth.service';
 import type { SessionUser } from '@/types/auth';
 
 interface AuthContextValue {
@@ -87,13 +91,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [pathname, router]);
 
   const logout = useCallback(async () => {
+    let logoutUrl: string | null = null;
+    try {
+      const ssoConfig = await getSsoConfig();
+      logoutUrl = ssoConfig.logoutUrl;
+    } catch {
+      // Continue with local logout even if SSO config cannot be loaded
+    }
+
     try {
       await logoutSession();
     } catch {
       // Clear local session state even if the server session already expired
     } finally {
       setUser(null);
-      router.replace('/login');
+      if (logoutUrl) {
+        window.location.assign(logoutUrl);
+      } else {
+        router.replace('/login?reason=logged_out');
+      }
     }
   }, [router]);
 

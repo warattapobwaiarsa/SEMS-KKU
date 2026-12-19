@@ -18,10 +18,10 @@ import {
 } from '../common/guards/session-auth.guard';
 import { getIdleTimeoutSeconds } from '../common/guards/session-auth.util';
 import { AuthService } from './auth.service';
-import { LoginDto } from './dto/login.dto';
 import type { SessionUserDto } from './dto/session-user.dto';
 import { SsoCallbackDto } from './dto/sso-callback.dto';
 import { SsoRateLimitGuard } from './sso-rate-limit.guard';
+import type { KkuSsoPublicConfig } from './sso-config';
 
 @Controller('auth')
 export class AuthController {
@@ -39,24 +39,17 @@ export class AuthController {
   }
 
   /**
-   * POST /api/v1/auth/login
-   * เข้าสู่ระบบด้วยอีเมลและรหัสผ่าน สร้าง session เดียวต่อบัญชี และตั้ง HttpOnly Cookie
+   * GET /api/v1/auth/sso/config
+   * คืน URL สำหรับเริ่ม Login/Logout ผ่าน KKU SSO (ไม่มี client secret)
    */
-  @Post('login')
-  @HttpCode(HttpStatus.OK)
-  @UseGuards(SsoRateLimitGuard)
-  async login(
-    @Body() dto: LoginDto,
-    @Res({ passthrough: true }) response: Response,
-  ): Promise<SessionUserDto> {
-    const { sessionId, user } = await this.authService.loginWithPassword(dto);
-    this.setSessionCookie(response, sessionId);
-    return user;
+  @Get('sso/config')
+  getSsoConfig(): KkuSsoPublicConfig {
+    return this.authService.getSsoPublicConfig();
   }
 
   /**
    * POST /api/v1/auth/sso/callback
-   * รับผลยืนยันตัวตนจาก KKU SSO (หรือ Dev Simulator), สร้าง session เดียวต่อบัญชี และตั้ง HttpOnly Cookie
+   * รับ authorization code จาก KKU SSO, แลก token กับ KKU, สร้าง session เดียวต่อบัญชี และตั้ง HttpOnly Cookie
    */
   @Post('sso/callback')
   @HttpCode(HttpStatus.OK)

@@ -32,6 +32,11 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-sems_db}?schema=public
       AES_CITIZEN_ID_KEY: ${AES_CITIZEN_ID_KEY}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
+      KKU_SSO_ENV: ${KKU_SSO_ENV:-uat}
+      KKU_SSO_APP_ID: ${KKU_SSO_APP_ID}
+      KKU_SSO_CLIENT_ID: ${KKU_SSO_CLIENT_ID}
+      KKU_SSO_CLIENT_SECRET: ${KKU_SSO_CLIENT_SECRET}
+      KKU_SSO_REDIRECT_URL: ${KKU_SSO_REDIRECT_URL}
     ports:
       - "4000:4000"
     networks:

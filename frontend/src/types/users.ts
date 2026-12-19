@@ -40,7 +40,6 @@ export interface QueryUsersParams {
 export interface CreateUserPayload {
   name: string;
   email: string;
-  password: string;
   role: UserRole;
 }
 
@@ -48,14 +47,12 @@ export interface UpdateUserPayload {
   name?: string;
   role?: UserRole;
   isActive?: boolean;
-  password?: string;
 }
 
 export interface UserImportPreviewRow {
   rowNumber: number;
   name: string;
   email: string;
-  passwordLength: number;
   isValid: boolean;
   errors: string[];
 }

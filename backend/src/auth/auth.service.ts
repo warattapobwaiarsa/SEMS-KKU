@@ -1,15 +1,26 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { User } from '@prisma/client';
 import { randomBytes } from 'crypto';
-import { verifyPassword } from '../common/crypto.util';
 import { AppException } from '../common/exceptions/app.exception';
 import { getIdleTimeoutSeconds } from '../common/guards/session-auth.util';
 import { PrismaService } from '../prisma/prisma.service';
-import { LoginDto } from './dto/login.dto';
 import { SessionUserDto } from './dto/session-user.dto';
 import { SsoCallbackDto } from './dto/sso-callback.dto';
+import {
+  getKkuSsoConfig,
+  getKkuSsoPublicConfig,
+  type KkuSsoPublicConfig,
+} from './sso-config';
 
 const ALLOWED_KKU_DOMAINS = ['@kku.ac.th', '@kkumail.com'] as const;
+const KKU_SSO_TIMEOUT_MS = 10_000;
+
+interface KkuTokenResponse {
+  ok?: boolean;
+  error?: string;
+  accessToken?: string;
+  email?: string;
+}
 
 export interface SsoLoginResult {
   sessionId: string;
@@ -18,7 +29,16 @@ export interface SsoLoginResult {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(private readonly prismaService: PrismaService) {}
+
+  /**
+   * ข้อมูลสาธารณะของ KKU SSO สำหรับหน้า Login (ไม่มี client secret)
+   */
+  getSsoPublicConfig(): KkuSsoPublicConfig {
+    return getKkuSsoPublicConfig();
+  }
 
   /**
    * ตรวจสอบว่าอีเมลอยู่ในโดเมนของมหาวิทยาลัยขอนแก่น (@kku.ac.th หรือ @kkumail.com) [BR-USR-02]
@@ -43,37 +63,13 @@ export class AuthService {
   }
 
   /**
-   * เข้าสู่ระบบด้วยอีเมลและรหัสผ่าน (ใช้ระหว่างรอเชื่อมต่อ KKU SSO)
-   */
-  async loginWithPassword(dto: LoginDto): Promise<SsoLoginResult> {
-    const normalizedEmail = dto.email.trim().toLowerCase();
-    const user = await this.prismaService.user.findUnique({
-      where: { email: normalizedEmail },
-    });
-
-    if (!user || !user.passwordHash) {
-      throw new AppException('INVALID_CREDENTIALS', HttpStatus.UNAUTHORIZED);
-    }
-
-    const isMatch = await verifyPassword(dto.password, user.passwordHash);
-    if (!isMatch) {
-      throw new AppException('INVALID_CREDENTIALS', HttpStatus.UNAUTHORIZED);
-    }
-
-    if (!user.isActive) {
-      throw new AppException('ACCOUNT_DEACTIVATED', HttpStatus.UNAUTHORIZED);
-    }
-
-    return this.createUserSession(user);
-  }
-
-  /**
    * ดำเนินการเข้าสู่ระบบผ่าน KKU SSO Callback [FR-AUTH-01, FR-AUTH-02, FR-AUTH-03, FR-AUTH-06]
+   * แลก code กับ KKU SSO API เพื่อให้ได้อีเมล แล้วจึงสร้างเซสชันของผู้ใช้ที่มีสิทธิ์ในระบบ
    */
   async loginWithSso(dto: SsoCallbackDto): Promise<SsoLoginResult> {
-    await this.verifyExternalSsoPayload(dto);
+    const email = await this.exchangeCodeForEmail(dto.code.trim());
 
-    const normalizedEmail = dto.email.trim().toLowerCase();
+    const normalizedEmail = email.trim().toLowerCase();
     if (!this.isAllowedKkuEmail(normalizedEmail)) {
       throw new AppException('ACCOUNT_DEACTIVATED', HttpStatus.UNAUTHORIZED);
     }
@@ -87,6 +83,56 @@ export class AuthService {
     }
 
     return this.createUserSession(user);
+  }
+
+  /**
+   * แลก authorization code กับ KKU SSO (/auth.token) และคืนอีเมลจาก KKU
+   */
+  private async exchangeCodeForEmail(code: string): Promise<string> {
+    if (!code) {
+      throw new AppException('UNAUTHORIZED', HttpStatus.UNAUTHORIZED);
+    }
+
+    const config = getKkuSsoConfig();
+    if (!config) {
+      throw new AppException(
+        'SSO_PROVIDER_NOT_CONFIGURED',
+        HttpStatus.NOT_IMPLEMENTED,
+      );
+    }
+
+    let response: Response;
+    try {
+      response = await fetch(`${config.apiBaseUrl}/auth.token`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code,
+          redirectUrl: config.redirectUrl,
+          clientId: config.clientId,
+          clientSecret: config.clientSecret,
+        }),
+        signal: AbortSignal.timeout(KKU_SSO_TIMEOUT_MS),
+      });
+    } catch (error) {
+      this.logger.error(
+        `KKU SSO token request failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      throw new AppException('SSO_UNAVAILABLE', HttpStatus.SERVICE_UNAVAILABLE);
+    }
+
+    const payload = (await response
+      .json()
+      .catch(() => null)) as KkuTokenResponse | null;
+
+    if (!response.ok || !payload || payload.ok !== true || !payload.email) {
+      this.logger.warn(
+        `KKU SSO rejected code exchange: status=${response.status}, error=${payload?.error ?? 'unknown'}`,
+      );
+      throw new AppException('SSO_AUTH_FAILED', HttpStatus.UNAUTHORIZED);
+    }
+
+    return payload.email;
   }
 
   /**
@@ -133,23 +179,5 @@ export class AuthService {
    */
   getMe(user: User): SessionUserDto {
     return this.toSessionUserDto(user);
-  }
-
-  /**
-   * จุดเชื่อมต่อ Adapter สำหรับ KKU SSO จริง (OAuth2 / OIDC / SAML) ที่รอระบุในสเปก [TBD]
-   */
-  protected verifyExternalSsoPayload(dto: SsoCallbackDto): Promise<void> {
-    if (!dto.code && !dto.assertion) {
-      return Promise.reject(
-        new AppException('UNAUTHORIZED', HttpStatus.UNAUTHORIZED),
-      );
-    }
-    // TODO(KKU-SSO): เชื่อมต่อ IdP verification เมื่อได้รับ OIDC/SAML config จากมหาวิทยาลัย
-    return Promise.reject(
-      new AppException(
-        'SSO_PROVIDER_NOT_CONFIGURED',
-        HttpStatus.NOT_IMPLEMENTED,
-      ),
-    );
   }
 }

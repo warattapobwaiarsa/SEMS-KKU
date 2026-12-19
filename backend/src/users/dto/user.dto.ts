@@ -8,7 +8,6 @@ import {
   IsString,
   Max,
   Min,
-  MinLength,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import { UserRole } from '@prisma/client';
@@ -54,10 +53,6 @@ export class CreateUserDto {
   @IsNotEmpty({ message: 'กรุณาระบุอีเมล' })
   email: string;
 
-  @IsString()
-  @MinLength(8, { message: 'รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร' })
-  password: string;
-
   @IsEnum(UserRole, { message: 'บทบาทต้องเป็น ADMIN หรือ EVALUATOR' })
   role: UserRole;
 }
@@ -75,11 +70,6 @@ export class UpdateUserDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
-
-  @IsOptional()
-  @IsString()
-  @MinLength(8, { message: 'รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร' })
-  password?: string;
 }
 
 export class ConfirmUserImportDto {

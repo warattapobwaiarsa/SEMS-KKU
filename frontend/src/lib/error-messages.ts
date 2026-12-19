@@ -11,6 +11,9 @@ export const ERROR_MESSAGES: Record<string, string> = {
   // MSG-01 ถึง MSG-33 ตามสเปก BR-SYS-01
   INVALID_CREDENTIALS: 'อีเมลหรือรหัสผ่านไม่ถูกต้อง',
   ACCOUNT_DEACTIVATED: 'ไม่สามารถเข้าสู่ระบบได้ บัญชีไม่ได้รับสิทธิ์หรือถูกปิดการใช้งาน',
+  SSO_AUTH_FAILED: 'ยืนยันตัวตนกับ KKU SSO ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง',
+  SSO_PROVIDER_NOT_CONFIGURED: 'ระบบ KKU SSO ยังไม่พร้อมใช้งาน กรุณาติดต่อผู้ดูแลระบบ',
+  SSO_UNAVAILABLE: 'ไม่สามารถเชื่อมต่อระบบ KKU SSO ได้ กรุณาลองใหม่อีกครั้ง',
   CANNOT_DEACTIVATE_EVALUATOR_WITH_DRAFT: 'ไม่สามารถปิดบัญชีได้ ผู้ประเมินยังมีผลการประเมินสถานะ Draft ในรอบทุนที่เปิดอยู่',
   CANNOT_DEACTIVATE_SELF_OR_LAST_ADMIN: 'ไม่สามารถปิดบัญชีของตนเองหรือบัญชี Admin คนสุดท้ายได้',
   CRITERIA_SUM_NOT_100: 'ผลรวมคะแนนสูงสุดปัจจุบันคือ {sum} ต้องเท่ากับ {target}',

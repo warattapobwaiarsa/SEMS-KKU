@@ -3,7 +3,6 @@ import { AuditAction, Prisma, UserRole } from '@prisma/client';
 import * as crypto from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { BusinessException } from '../common/http-exception.filter';
-import { hashPassword } from '../common/crypto.util';
 import {
   ConfirmUserImportDto,
   CreateUserDto,
@@ -129,13 +128,11 @@ export class UsersService {
       });
     }
 
-    const passwordHash = await hashPassword(dto.password);
     return this.prisma.$transaction(async (tx) => {
       const created = await tx.user.create({
         data: {
           name: dto.name.trim(),
           email: normalizedEmail,
-          passwordHash,
           role: dto.role,
           isActive: true,
         },
@@ -220,9 +217,6 @@ export class UsersService {
     if (dto.name !== undefined) updateData.name = dto.name.trim();
     if (dto.role !== undefined) updateData.role = dto.role;
     if (dto.isActive !== undefined) updateData.isActive = dto.isActive;
-    if (dto.password !== undefined) {
-      updateData.passwordHash = await hashPassword(dto.password);
-    }
 
     let action: AuditAction = AuditAction.USER_UPDATE;
     if (dto.isActive !== undefined && dto.isActive !== existing.isActive) {
@@ -314,7 +308,6 @@ export class UsersService {
         rowNumber: r.rowNumber,
         name: r.name,
         email: r.email,
-        passwordLength: r.password.length,
         isValid: r.isValid,
         errors: r.errors,
       })),
@@ -353,17 +346,14 @@ export class UsersService {
     }
 
     const role = UserRole.EVALUATOR;
-    const hashedRows = await Promise.all(
-      validRows.map(async (row) => ({
-        name: row.name,
-        email: row.email,
-        passwordHash: await hashPassword(row.password),
-      })),
-    );
+    const importRows = validRows.map((row) => ({
+      name: row.name,
+      email: row.email,
+    }));
 
     try {
       const createdUsers = await this.prisma.$transaction(async (tx) => {
-        const emails = hashedRows.map((r) => r.email);
+        const emails = importRows.map((r) => r.email);
         const duplicates = await tx.user.findMany({
           where: { email: { in: emails } },
           select: { email: true },
@@ -379,12 +369,11 @@ export class UsersService {
         const inserted: Array<
           Prisma.UserGetPayload<{ select: typeof SAFE_USER_SELECT }>
         > = [];
-        for (const row of hashedRows) {
+        for (const row of importRows) {
           const user = await tx.user.create({
             data: {
               name: row.name,
               email: row.email,
-              passwordHash: row.passwordHash,
               role,
               isActive: true,
             },

@@ -6,13 +6,11 @@ export interface ParsedUserRow {
   rowNumber: number;
   name: string;
   email: string;
-  password: string;
   isValid: boolean;
   errors: string[];
 }
 
 const MAX_IMPORT_ROWS = 500;
-const MIN_PASSWORD_LENGTH = 8;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 @Injectable()
@@ -58,11 +56,9 @@ export class UserExcelParserService {
   private findColumnIndexes(headerRow: ExcelJS.Row): {
     nameCol: number;
     emailCol: number;
-    passwordCol: number;
   } {
     let nameCol = -1;
     let emailCol = -1;
-    let passwordCol = -1;
 
     headerRow.eachCell({ includeEmpty: false }, (cell, colNumber) => {
       const normalized = this.normalizeHeader(this.extractCellText(cell.value));
@@ -80,26 +76,18 @@ export class UserExcelParserService {
         (normalized.includes('email') || normalized.includes('อีเมล'))
       ) {
         emailCol = colNumber;
-      } else if (
-        passwordCol === -1 &&
-        (normalized.includes('password') ||
-          normalized.includes('รหัสผ่าน') ||
-          normalized === 'pass')
-      ) {
-        passwordCol = colNumber;
       }
     });
 
-    if (nameCol === -1 || emailCol === -1 || passwordCol === -1) {
+    if (nameCol === -1 || emailCol === -1) {
       throw new BusinessException({
         errorCode: 'INVALID_EXCEL_HEADERS',
         statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
-        message:
-          'หัวตารางไฟล์ Excel ต้องมีคอลัมน์ "ชื่อ-นามสกุล", "Email" และ "Password"',
+        message: 'หัวตารางไฟล์ Excel ต้องมีคอลัมน์ "ชื่อ-นามสกุล" และ "Email"',
       });
     }
 
-    return { nameCol, emailCol, passwordCol };
+    return { nameCol, emailCol };
   }
 
   async parseUsersExcel(buffer: Buffer): Promise<ParsedUserRow[]> {
@@ -125,8 +113,7 @@ export class UserExcelParserService {
     }
 
     const headerRow = worksheet.getRow(1);
-    const { nameCol, emailCol, passwordCol } =
-      this.findColumnIndexes(headerRow);
+    const { nameCol, emailCol } = this.findColumnIndexes(headerRow);
 
     const parsedRows: ParsedUserRow[] = [];
     const seenEmails = new Set<string>();
@@ -136,9 +123,8 @@ export class UserExcelParserService {
       const name = this.extractCellText(row.getCell(nameCol).value);
       const rawEmail = this.extractCellText(row.getCell(emailCol).value);
       const email = rawEmail.toLowerCase();
-      const password = this.extractCellText(row.getCell(passwordCol).value);
 
-      if (!name && !email && !password) {
+      if (!name && !email) {
         continue;
       }
 
@@ -164,17 +150,10 @@ export class UserExcelParserService {
         seenEmails.add(email);
       }
 
-      if (!password) {
-        errors.push('กรุณาระบุ Password');
-      } else if (password.length < MIN_PASSWORD_LENGTH) {
-        errors.push(`Password ต้องมีอย่างน้อย ${MIN_PASSWORD_LENGTH} ตัวอักษร`);
-      }
-
       parsedRows.push({
         rowNumber: r,
         name,
         email,
-        password,
         isValid: errors.length === 0,
         errors,
       });
@@ -198,20 +177,18 @@ export class UserExcelParserService {
     sheet.columns = [
       { header: 'ชื่อ-นามสกุล', key: 'name', width: 32 },
       { header: 'Email', key: 'email', width: 30 },
-      { header: 'Password', key: 'password', width: 22 },
     ];
 
     sheet.getRow(1).font = { bold: true };
 
-    // ไม่ใส่แถวตัวอย่างที่มีรหัสผ่านจริงในไฟล์ template (ป้องกันการนำเข้าบัญชีที่รหัสผ่านรู้กันทั่วไป)
     const guide = workbook.addWorksheet('คำแนะนำ');
     guide.columns = [{ header: 'คำแนะนำการนำเข้าผู้ใช้งาน', width: 90 }];
     guide.getRow(1).font = { bold: true };
     [
       '1) กรอกข้อมูลในชีต "Users" โดยเริ่มแถวที่ 2 (ห้ามแก้หัวตาราง)',
-      '2) คอลัมน์ที่ต้องมี: ชื่อ-นามสกุล, Email, Password',
-      '3) Password ต้องมีอย่างน้อย 8 ตัวอักษร และต้องตั้งใหม่ไม่ซ้ำกับตัวอย่างในเอกสาร',
-      '4) อีเมลต้องไม่ซ้ำกับผู้ใช้ที่มีอยู่ในระบบ',
+      '2) คอลัมน์ที่ต้องมี: ชื่อ-นามสกุล, Email',
+      '3) Email ต้องเป็นอีเมลบัญชี KKU ของผู้ใช้ (@kku.ac.th หรือ @kkumail.com) และไม่ซ้ำกับผู้ใช้ที่มีอยู่ในระบบ',
+      '4) ผู้ใช้จะเข้าสู่ระบบผ่าน KKU Single Sign-On (ไม่มีการเก็บรหัสผ่านในระบบ)',
       '5) นำเข้าได้ครั้งละไม่เกิน 500 แถว และบัญชีที่นำเข้าจะเป็นบทบาท EVALUATOR เท่านั้น',
       '6) ผู้ดูแลระบบ (ADMIN) ต้องสร้างผ่านหน้าผู้ใช้งานในระบบเท่านั้น',
     ].forEach((line) => guide.addRow([line]));

@@ -124,7 +124,7 @@ export function ImportUsersModal({
     <Modal isOpen={isOpen} onClose={handleClose} size="xl">
       <ModalHeader
         title="นำเข้าผู้ใช้งานจากไฟล์ Excel"
-        subtitle="รองรับไฟล์ .xlsx ที่มีคอลัมน์: 1. ชื่อ-นามสกุล, 2. Email, 3. Password (อย่างน้อย 8 ตัวอักษร)"
+        subtitle="รองรับไฟล์ .xlsx ที่มีคอลัมน์: 1. ชื่อ-นามสกุล, 2. Email (อีเมลบัญชี KKU)"
         onClose={handleClose}
       />
       <ModalBody className="space-y-4">
@@ -221,7 +221,6 @@ export function ImportUsersModal({
                     <TableHead className="w-16">แถว</TableHead>
                     <TableHead>ชื่อ-นามสกุล</TableHead>
                     <TableHead>Email</TableHead>
-                    <TableHead>Password</TableHead>
                     <TableHead>ผลการตรวจ</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -233,11 +232,6 @@ export function ImportUsersModal({
                       </TableCell>
                       <TableCell>{row.name || '-'}</TableCell>
                       <TableCell>{row.email || '-'}</TableCell>
-                      <TableCell className="font-mono text-xs text-muted-foreground">
-                        {row.passwordLength > 0
-                          ? `•••••• (${row.passwordLength} ตัว)`
-                          : '-'}
-                      </TableCell>
                       <TableCell>
                         {row.isValid ? (
                           <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600">

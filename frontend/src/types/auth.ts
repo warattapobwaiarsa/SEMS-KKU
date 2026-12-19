@@ -9,13 +9,12 @@ export interface SessionUser {
   idleTimeoutSeconds: number;
 }
 
-export interface LoginPayload {
-  email: string;
-  password: string;
+export interface SsoCallbackPayload {
+  code: string;
 }
 
-export interface SsoCallbackPayload {
-  email: string;
-  code?: string;
-  assertion?: string;
+export interface SsoConfig {
+  enabled: boolean;
+  loginUrl: string | null;
+  logoutUrl: string | null;
 }

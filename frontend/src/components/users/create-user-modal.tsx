@@ -34,7 +34,6 @@ export function CreateUserModal({
 }: CreateUserModalProps) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const [role, setRole] = useState<UserRole>('EVALUATOR');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +41,6 @@ export function CreateUserModal({
   const resetForm = () => {
     setName('');
     setEmail('');
-    setPassword('');
     setRole('EVALUATOR');
     setError(null);
   };
@@ -57,8 +55,8 @@ export function CreateUserModal({
     e.preventDefault();
     setError(null);
 
-    if (!name.trim() || !email.trim() || password.length < 8) {
-      setError('กรุณากรอกชื่อ-นามสกุล, อีเมล และรหัสผ่านอย่างน้อย 8 ตัวอักษร');
+    if (!name.trim() || !email.trim()) {
+      setError('กรุณากรอกชื่อ-นามสกุลและอีเมล');
       return;
     }
 
@@ -67,7 +65,6 @@ export function CreateUserModal({
       await createUser({
         name: name.trim(),
         email: email.trim(),
-        password,
         role,
       });
       resetForm();
@@ -118,20 +115,10 @@ export function CreateUserModal({
               placeholder="somchai@kku.ac.th"
               required
             />
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="block text-sm font-medium text-foreground">
-              รหัสผ่าน <span className="text-red-500">*</span>
-            </label>
-            <Input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="อย่างน้อย 8 ตัวอักษร"
-              minLength={8}
-              required
-            />
+            <p className="text-xs text-muted-foreground">
+              ต้องเป็นอีเมลบัญชี KKU ของผู้ใช้ (@kku.ac.th หรือ @kkumail.com)
+              ผู้ใช้จะเข้าสู่ระบบผ่าน KKU Single Sign-On โดยไม่ต้องตั้งรหัสผ่าน
+            </p>
           </div>
 
           <div className="space-y-1.5">

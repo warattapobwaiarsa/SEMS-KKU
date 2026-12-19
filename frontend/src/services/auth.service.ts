@@ -1,12 +1,9 @@
 import { apiClient } from '@/lib/api-client';
-import type { LoginPayload, SessionUser, SsoCallbackPayload } from '@/types/auth';
+import type { SessionUser, SsoCallbackPayload, SsoConfig } from '@/types/auth';
 
-export async function loginWithPassword(
-  payload: LoginPayload,
-): Promise<SessionUser> {
-  const res = await apiClient<{ data: SessionUser }>('/auth/login', {
-    method: 'POST',
-    body: JSON.stringify(payload),
+export async function getSsoConfig(): Promise<SsoConfig> {
+  const res = await apiClient<{ data: SsoConfig }>('/auth/sso/config', {
+    method: 'GET',
   });
   return res.data;
 }

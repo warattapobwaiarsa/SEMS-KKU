@@ -31,7 +31,7 @@ describe('UsersService account protection', () => {
     updatedAt: new Date('2026-01-01T00:00:00.000Z'),
   };
 
-  it('rejects duplicate email before hashing or creating a user', async () => {
+  it('rejects duplicate email before creating a user', async () => {
     const { prisma } = createPrismaMock();
     prisma.user.findUnique.mockResolvedValue({ id: 8 });
     const service = new UsersService(
@@ -43,7 +43,6 @@ describe('UsersService account protection', () => {
       service.create({
         name: 'Another Admin',
         email: ' ADMIN@KKU.AC.TH ',
-        password: 'password123',
         role: UserRole.EVALUATOR,
       }),
     ).rejects.toMatchObject({ errorCode: 'EMAIL_ALREADY_EXISTS' });

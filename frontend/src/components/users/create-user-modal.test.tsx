@@ -9,7 +9,7 @@ vi.mock("@/services/users.service", () => ({
 }));
 
 describe("CreateUserModal", () => {
-  it("submits the normalized form values and notifies the parent", async () => {
+  it("submits the normalized form values without a password", async () => {
     const onClose = vi.fn();
     const onSuccess = vi.fn();
     vi.mocked(createUser).mockResolvedValue({
@@ -29,16 +29,12 @@ describe("CreateUserModal", () => {
     fireEvent.change(screen.getByPlaceholderText("somchai@kku.ac.th"), {
       target: { value: "user@kku.ac.th" },
     });
-    fireEvent.change(screen.getByPlaceholderText("อย่างน้อย 8 ตัวอักษร"), {
-      target: { value: "password123" },
-    });
     fireEvent.click(screen.getByRole("button", { name: "บันทึกผู้ใช้งาน" }));
 
     await waitFor(() => {
       expect(createUser).toHaveBeenCalledWith({
         name: "Test User",
         email: "user@kku.ac.th",
-        password: "password123",
         role: "EVALUATOR",
       });
     });
@@ -46,10 +42,11 @@ describe("CreateUserModal", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it("does not expose account expiry fields", () => {
+  it("does not expose password or account expiry fields", () => {
     render(<CreateUserModal isOpen onClose={vi.fn()} onSuccess={vi.fn()} />);
 
     expect(screen.queryByText(/หมดอายุ/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/expires/i)).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(/รหัสผ่าน/i)).not.toBeInTheDocument();
   });
 });
