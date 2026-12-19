@@ -4,6 +4,7 @@ import React from 'react';
 import { Trash2, GripVertical, Award, FileText, MessageSquare, AlertCircle } from 'lucide-react';
 import { NestedSubCriteriaItem } from '@/types/scholarship-type';
 import { CriteriaOptionsEditor } from '@/components/admin/criteria-options-editor';
+import type { SubCriteriaOptionDraft } from '@/lib/criteria-options';
 
 interface CriteriaBuilderRowProps {
   index: number;
@@ -204,7 +205,7 @@ export function CriteriaBuilderRow({
           {/* Feature 1: ตัวเลือกคะแนน (dropdown) เฉพาะเกณฑ์ย่อยแบบมีคะแนน */}
           {isScored && (
             <CriteriaOptionsEditor
-              options={item.options ?? []}
+              options={(item.options ?? []) as SubCriteriaOptionDraft[]}
               maxScore={Number(item.maxScore) || 0}
               onChange={(next) => onChange({ ...item, options: next })}
             />

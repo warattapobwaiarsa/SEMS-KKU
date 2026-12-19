@@ -56,7 +56,7 @@ import {
   Badge,
 } from '@/components/ui';
 import { CriteriaBuilder } from '@/components/scholarship-types/criteria-builder';
-import { validateSubCriteriaOptions } from '@/components/admin/criteria-options-editor';
+import { validateSubCriteriaOptions } from '@/lib/criteria-options';
 import {
   AmountOptionsEditor,
   validateAmountOptions,
