@@ -135,11 +135,12 @@ describe('ExcelParserService.parseBuffer', () => {
     ];
 
     const result = await parser.parseBuffer(
-      await makeWorkbook([validRow, validRow]),
+      await makeWorkbook([validRow, validRow, validRow]),
     );
 
     expect(result.validRows).toBe(1);
-    expect(result.invalidRows).toBe(1);
+    expect(result.invalidRows).toBe(2);
+    expect(result.duplicateRows).toBe(2);
     expect(result.invalidRowsDetails[0].errors.join(' ')).toContain(
       'ซ้ำกันภายในไฟล์เดียวกัน',
     );
