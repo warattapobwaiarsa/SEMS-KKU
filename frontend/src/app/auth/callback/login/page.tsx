@@ -4,6 +4,7 @@ import React, { Suspense, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/components/auth/auth-provider';
 import { ApiError } from '@/lib/api-client';
+import { getSsoCallbackReason } from '@/lib/sso-callback-error';
 import { loginWithSsoCallback } from '@/services/auth.service';
 
 function SsoLoginCallbackContent() {
@@ -33,8 +34,8 @@ function SsoLoginCallbackContent() {
       })
       .catch((error: unknown) => {
         const reason =
-          error instanceof ApiError && error.errorCode === 'ACCOUNT_DEACTIVATED'
-            ? 'deactivated'
+          error instanceof ApiError
+            ? getSsoCallbackReason(error.errorCode)
             : 'sso_error';
         router.replace(`/login?reason=${reason}`);
       });

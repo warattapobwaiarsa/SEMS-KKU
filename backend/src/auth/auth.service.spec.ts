@@ -169,7 +169,7 @@ describe('AuthService KKU SSO login', () => {
     expect(prisma.user.findUnique).not.toHaveBeenCalled();
   });
 
-  it('rejects email outside KKU domains', async () => {
+  it('rejects email outside KKU domains with SSO_EMAIL_NOT_ALLOWED', async () => {
     const { prisma } = createPrismaMock();
     fetchSpy.mockResolvedValue(
       jsonResponse({ ok: true, email: 'user@example.com' }),
@@ -177,24 +177,36 @@ describe('AuthService KKU SSO login', () => {
     const service = new AuthService(prisma as unknown as PrismaService);
 
     await expect(service.loginWithSso({ code: 'code' })).rejects.toMatchObject({
-      errorCode: 'ACCOUNT_DEACTIVATED',
+      errorCode: 'SSO_EMAIL_NOT_ALLOWED',
     });
     expect(prisma.user.findUnique).not.toHaveBeenCalled();
   });
 
-  it('rejects accounts that are missing or inactive', async () => {
+  it('rejects accounts that do not exist in SEMS with ACCOUNT_NOT_FOUND', async () => {
+    const { prisma } = createPrismaMock();
+    fetchSpy.mockResolvedValue(
+      jsonResponse({ ok: true, email: 'user@kkumail.com' }),
+    );
+    prisma.user.findUnique.mockResolvedValue(null);
+    const service = new AuthService(prisma as unknown as PrismaService);
+
+    await expect(service.loginWithSso({ code: 'code' })).rejects.toMatchObject({
+      errorCode: 'ACCOUNT_NOT_FOUND',
+    });
+    expect(prisma.user.findUnique).toHaveBeenCalledWith({
+      where: { email: 'user@kkumail.com' },
+    });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('rejects inactive accounts with ACCOUNT_DEACTIVATED', async () => {
     const { prisma } = createPrismaMock();
     fetchSpy.mockResolvedValue(
       jsonResponse({ ok: true, email: 'user@kku.ac.th' }),
     );
+    prisma.user.findUnique.mockResolvedValue({ ...userBase, isActive: false });
     const service = new AuthService(prisma as unknown as PrismaService);
 
-    prisma.user.findUnique.mockResolvedValue(null);
-    await expect(service.loginWithSso({ code: 'code' })).rejects.toMatchObject({
-      errorCode: 'ACCOUNT_DEACTIVATED',
-    });
-
-    prisma.user.findUnique.mockResolvedValue({ ...userBase, isActive: false });
     await expect(service.loginWithSso({ code: 'code' })).rejects.toMatchObject({
       errorCode: 'ACCOUNT_DEACTIVATED',
     });

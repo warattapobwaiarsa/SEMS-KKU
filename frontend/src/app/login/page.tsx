@@ -29,6 +29,41 @@ function getReasonBanner(reason: string | null): BannerState | null {
       message: ERROR_MESSAGES.ACCOUNT_DEACTIVATED,
     };
   }
+  if (reason === 'not_found') {
+    return {
+      variant: 'error',
+      title: 'ไม่พบบัญชีผู้ใช้',
+      message: ERROR_MESSAGES.ACCOUNT_NOT_FOUND,
+    };
+  }
+  if (reason === 'domain_not_allowed') {
+    return {
+      variant: 'error',
+      title: 'เข้าสู่ระบบไม่สำเร็จ',
+      message: ERROR_MESSAGES.SSO_EMAIL_NOT_ALLOWED,
+    };
+  }
+  if (reason === 'not_configured') {
+    return {
+      variant: 'error',
+      title: 'ระบบ SSO ยังไม่พร้อมใช้งาน',
+      message: ERROR_MESSAGES.SSO_PROVIDER_NOT_CONFIGURED,
+    };
+  }
+  if (reason === 'unavailable') {
+    return {
+      variant: 'error',
+      title: 'เชื่อมต่อ KKU SSO ไม่ได้',
+      message: ERROR_MESSAGES.SSO_UNAVAILABLE,
+    };
+  }
+  if (reason === 'rate_limited') {
+    return {
+      variant: 'warning',
+      title: 'กรุณารอสักครู่',
+      message: ERROR_MESSAGES.RATE_LIMITED,
+    };
+  }
   if (reason === 'sso_error') {
     return {
       variant: 'error',

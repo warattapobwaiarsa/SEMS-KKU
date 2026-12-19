@@ -56,6 +56,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    // หน้า callback ยังไม่มี session ก่อนแลก code จึงต้องข้าม GET /auth/me
+    // เพื่อไม่ให้ผลลัพธ์ null ไปทับ user ที่ callback เพิ่งตั้งค่า
+    if (pathname.startsWith('/auth/callback/')) {
+      setIsLoading(false);
+      return;
+    }
+
     let cancelled = false;
     fetchCurrentUser()
       .then((current) => {
@@ -70,7 +77,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [pathname]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;

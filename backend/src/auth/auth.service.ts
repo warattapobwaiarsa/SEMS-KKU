@@ -71,14 +71,18 @@ export class AuthService {
 
     const normalizedEmail = email.trim().toLowerCase();
     if (!this.isAllowedKkuEmail(normalizedEmail)) {
-      throw new AppException('ACCOUNT_DEACTIVATED', HttpStatus.UNAUTHORIZED);
+      throw new AppException('SSO_EMAIL_NOT_ALLOWED', HttpStatus.FORBIDDEN);
     }
 
     const user = await this.prismaService.user.findUnique({
       where: { email: normalizedEmail },
     });
 
-    if (!user || !user.isActive) {
+    if (!user) {
+      throw new AppException('ACCOUNT_NOT_FOUND', HttpStatus.UNAUTHORIZED);
+    }
+
+    if (!user.isActive) {
       throw new AppException('ACCOUNT_DEACTIVATED', HttpStatus.UNAUTHORIZED);
     }
 
