@@ -1,7 +1,10 @@
 /**
  * แถวเดียวของเกณฑ์ย่อยในฟอร์มประเมิน (ฝั่งขวา)
- * - แบบ SCORED: เลือกคะแนนจาก Dropdown (Guide คะแนนที่ Admin กำหนด) + Badge "เต็ม {maxScore}" [FR-EVL-05] [BR-EVL-03]
- *   หากยังไม่มี Guide ตัวเลือกจะแสดง Alert แจ้งเตือนแทนช่องกรอกคะแนน
+ * - แบบ SCORED: เลือกคะแนนจาก Dropdown (Guide คะแนนที่ Admin กำหนด) หรือกรอกคะแนนเองในช่อง Input
+ *   สองช่องผูกกับค่า score เดียวกัน — พิมพ์คะแนนตรง Guide จะเลือก Dropdown ให้อัตโนมัติ
+ *   คะแนนที่ไม่ตรง Guide ใดถือเป็น "กำหนดเอง" (optionId = null) และส่ง score ตามที่กรอก
+ *   หากยังไม่มี Guide จะแสดงช่อง Input ให้กรอกคะแนนเอง
+ *   + Badge "เต็ม {maxScore}" [FR-EVL-05] [BR-EVL-03]
  * - แบบ TEXT: ช่องกรอกข้อความ
  * - ช่องคอมเมนต์ แสดงเฉพาะข้อที่ allowComment = true [FR-EVL-06] [BR-EVL-04]
  */
@@ -11,8 +14,8 @@ import React from 'react';
 import type { MyEvaluationItem } from '@/types/evaluation';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Alert } from '@/components/ui/alert';
 import { CustomSelect } from '@/components/ui/select';
+import { Input } from '@/components/ui/input';
 import { matchOptionId } from '@/lib/evaluator-score-form';
 import { cn } from '@/lib/utils';
 import { MessageSquare, Check } from 'lucide-react';
@@ -64,6 +67,9 @@ export function ScoreInputRow({
     : '';
   const optionSelectValue: number | '' =
     value.score.trim() !== '' && matchedOptionId !== '' ? Number(matchedOptionId) : '';
+  // กรอกคะแนนเองที่ไม่ตรงกับ Guide ใด
+  const isCustomScore =
+    hasOptions && value.score.trim() !== '' && matchedOptionId === '';
 
   return (
     <Card
@@ -98,49 +104,87 @@ export function ScoreInputRow({
         </div>
 
         {isScored ? (
-          hasOptions ? (
-            <div className="space-y-1.5">
-              <CustomSelect<number | ''>
-                id={`score-option-${item.subCriteriaId}`}
-                value={optionSelectValue}
-                error={Boolean(scoreError)}
-                onChange={(next) => {
-                  if (next === '') return;
-                  const option = options.find((row) => row.id === next);
-                  if (option) {
-                    onOptionChange?.(
-                      item.subCriteriaId,
-                      String(option.id),
-                      String(option.score),
-                    );
-                  }
-                }}
-                options={options.map((option) => ({
-                  value: option.id,
-                  label: option.label,
-                  badge: (
-                    <Badge variant="secondary" size="sm" className="font-mono shrink-0">
-                      {option.score} คะแนน
-                    </Badge>
-                  ),
-                }))}
-                wrapOptionLabel
-                placeholder="เลือกระดับคะแนนตาม Guide..."
-                disabled={readOnly}
-                className="w-full max-w-xl"
-              />
-
-              {scoreError && (
-                <p className="text-xs text-destructive mt-1 font-medium flex items-center gap-1.5">
-                  <span>•</span> {scoreError}
-                </p>
+          <div className="space-y-1.5">
+            <div className="flex flex-col sm:flex-row sm:items-start gap-2">
+              {hasOptions && (
+                <CustomSelect<number | ''>
+                  id={`score-option-${item.subCriteriaId}`}
+                  value={optionSelectValue}
+                  error={Boolean(scoreError)}
+                  onChange={(next) => {
+                    if (next === '') return;
+                    const option = options.find((row) => row.id === next);
+                    if (option) {
+                      onOptionChange?.(
+                        item.subCriteriaId,
+                        String(option.id),
+                        String(option.score),
+                      );
+                    }
+                  }}
+                  options={options.map((option) => ({
+                    value: option.id,
+                    label: option.label,
+                    badge: (
+                      <Badge variant="secondary" size="sm" className="font-mono shrink-0">
+                        {option.score} คะแนน
+                      </Badge>
+                    ),
+                  }))}
+                  wrapOptionLabel
+                  placeholder="เลือกระดับคะแนนตาม Guide..."
+                  disabled={readOnly}
+                  className="w-full sm:flex-1 sm:max-w-xl"
+                />
               )}
+
+              {/* ช่องกรอกคะแนนเอง: ใช้คู่กับ Dropdown เสมอ หรือใช้เดี่ยวเมื่อไม่มี Guide */}
+              <div className="flex items-center gap-2 shrink-0">
+                <div className="w-24">
+                  <Input
+                    id={`score-input-${item.subCriteriaId}`}
+                    type="number"
+                    min={0}
+                    max={sub.maxScore ?? undefined}
+                    step={1}
+                    inputMode="numeric"
+                    value={value.score}
+                    disabled={readOnly}
+                    onChange={(e) =>
+                      onChange(item.subCriteriaId, 'score', e.target.value)
+                    }
+                    placeholder="ระบุเอง"
+                    aria-label={`กรอกคะแนนเอง ${sub.title}`}
+                    aria-invalid={Boolean(scoreError)}
+                    className={cn(
+                      'text-right font-mono font-semibold',
+                      scoreError && 'border-destructive focus:border-destructive',
+                    )}
+                  />
+                </div>
+                {sub.maxScore !== null && (
+                  <span className="text-xs text-muted-foreground font-mono whitespace-nowrap">
+                    / {sub.maxScore}
+                  </span>
+                )}
+              </div>
             </div>
-          ) : (
-            <Alert variant="warning" className="py-2.5">
-              ยังไม่ได้กำหนดตัวเลือกคะแนน (Guide) สำหรับเกณฑ์นี้ กรุณาติดต่อผู้ดูแลระบบ
-            </Alert>
-          )
+
+            {isCustomScore && (
+              <p className="text-xs text-muted-foreground">
+                <Badge variant="secondary" size="sm" className="mr-1.5">
+                  กำหนดเอง
+                </Badge>
+                คะแนนนี้ไม่อยู่ใน Guide — ระบบจะบันทึกคะแนนตามที่กรอก
+              </p>
+            )}
+
+            {scoreError && (
+              <p className="text-xs text-destructive mt-1 font-medium flex items-center gap-1.5">
+                <span>•</span> {scoreError}
+              </p>
+            )}
+          </div>
         ) : (
           /* แบบ TEXT: ช่องกรอกข้อความ */
           <div className="space-y-1.5">
