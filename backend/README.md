@@ -7,7 +7,7 @@
 
 ## 🚀 ภาพรวมระบบ (Overview)
 
-**SEMS Backend API** รับผิดชอบตรรกะทางธุรกิจ, การเข้าสู่ระบบด้วยอีเมลและรหัสผ่าน, การควบคุมสิทธิ์ตามบทบาท (RBAC), การบันทึกและคำนวณคะแนนประเมิน, การควบคุมสถานะรอบทุนและการจัดสรรทุน, การนำเข้า/ส่งออก Excel และ Audit Logging สำหรับ SEMS-KKU โดย KKU SSO ยังรอการตั้งค่าและเชื่อมต่อ Identity Provider จริง
+**SEMS Backend API** รับผิดชอบตรรกะทางธุรกิจ, การยืนยันตัวตนผ่าน KKU Single Sign-On (ไม่เก็บรหัสผ่านในระบบ), การควบคุมสิทธิ์ตามบทบาท (RBAC), การบันทึกและคำนวณคะแนนประเมิน, การควบคุมสถานะรอบทุนและการจัดสรรทุน, การนำเข้า/ส่งออก Excel และ Audit Logging สำหรับ SEMS-KKU โดยอ่านค่าการเชื่อมต่อ KKU SSO จาก Environment Variables (`KKU_SSO_ENV`, `KKU_SSO_APP_ID`, `KKU_SSO_CLIENT_ID`, `KKU_SSO_CLIENT_SECRET`, `KKU_SSO_REDIRECT_URL`)
 
 ---
 

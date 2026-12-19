@@ -10,7 +10,7 @@
 06-data/
 ├── README.md                      # สารบัญและพจนานุกรมข้อมูล (เอกสารนี้)
 ├── new-import-data-sample.xlsx    # ไฟล์ Excel ตัวอย่าง (หัวตารางแถว 1, ข้อมูลเริ่มแถว 2)
-├── evaluators-import-sample.xlsx  # ไฟล์ Excel ตัวอย่างสำหรับนำเข้าผู้ประเมิน (ชื่อ-นามสกุล, Email, Password)
+├── evaluators-import-sample.xlsx  # ไฟล์ Excel ตัวอย่างสำหรับนำเข้าผู้ประเมิน (ชื่อ-นามสกุล, Email)
 ├── import-data-sample.csv         # ไฟล์ CSV ตัวอย่าง (UTF-8 with BOM)
 ├── import-data-sample.json        # ข้อมูลตัวอย่างรูปแบบ JSON สำหรับ Seed Data / ตัวอย่างการใช้งาน
 └── legacy/
@@ -24,10 +24,24 @@
 | ไฟล์ | รูปแบบ | วัตถุประสงค์การใช้งาน |
 |---|---|---|
 | [new-import-data-sample.xlsx](new-import-data-sample.xlsx) | Excel (.xlsx) | **ไฟล์หลักสำหรับระบบ Import:** มีหัวตารางที่แถว 1, ข้อมูลตัวอย่าง 5 รายการที่แถว 2-6, แถว 7 ว่าง, และแถว 8 มีเครื่องหมาย `*` ปิดท้ายตามข้อกำหนด `BR-IMP-18` (ระบบรองรับทั้งชีตแรกหรือชีต `Data` และหัวตารางแถว 1 หรือ 2) |
-| [evaluators-import-sample.xlsx](evaluators-import-sample.xlsx) | Excel (.xlsx) | **ไฟล์ตัวอย่างสำหรับนำเข้าผู้ประเมิน (`/admin/users`):** มี 3 คอลัมน์ (`ชื่อ-นามสกุล`, `Email`, `Password`) พร้อมรายชื่อผู้ประเมินตัวอย่าง 5 รายการ |
+| [evaluators-import-sample.xlsx](evaluators-import-sample.xlsx) | Excel (.xlsx) | **ไฟล์ตัวอย่างสำหรับนำเข้าผู้ประเมิน (`/admin/users`):** มี 2 คอลัมน์ (`ชื่อ-นามสกุล`, `Email`) พร้อมรายชื่อผู้ประเมินตัวอย่าง 5 รายการ (ผู้ประเมินเข้าสู่ระบบด้วย KKU SSO ไม่ต้องมีรหัสผ่าน) |
 | [import-data-sample.csv](import-data-sample.csv) | CSV (.csv) | ไฟล์ข้อความคั่นด้วยจุลภาค (เข้ารหัส UTF-8 with BOM ภาษาไทยไม่เพี้ยนใน Windows Excel) เหมาะสำหรับงาน Database Import ทั่วไป |
 | [import-data-sample.json](import-data-sample.json) | JSON (.json) | ข้อมูลผู้สมัครตัวอย่าง 5 รายการในรูปแบบ Key-Value Array เหมาะสำหรับใส่ใน Prisma Seed (`seed.ts`) หรือเป็นข้อมูลตัวอย่างสำหรับการพัฒนา |
 | `legacy/1.ผู้ช่วยศาสตราจารย์กฤษณรัช  นิติสิริ.xlsx` | Excel (.xlsx) | ไฟล์ต้นฉบับจากกระบวนการเดิม เก็บไว้เพื่ออ้างอิงเกณฑ์และรูปแบบดั้งเดิม |
+
+### สร้างไฟล์ `evaluators-import-sample.xlsx` ใหม่ (Rebuild)
+
+ไฟล์นี้สร้างด้วยสคริปต์ ExcelJS ที่ `backend/scripts/build-evaluator-import-sample.js` (ข้อมูลตัวอย่าง 5 รายการอยู่ในสคริปต์ ไม่มีรหัสผ่าน) เมื่อต้องการสร้างใหม่หรือแก้ข้อมูลตัวอย่าง ให้รันจาก root:
+
+```bash
+npm run build:evaluator-sample
+```
+
+จากนั้นตรวจว่าตัวแยกไฟล์ผู้ใช้งานยอมรับหัวตารางและข้อมูลทั้ง 5 แถว:
+
+```bash
+npm run test --workspace=backend -- src/users/user-excel-parser.service.spec.ts
+```
 
 ---
 

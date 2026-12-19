@@ -23,6 +23,7 @@
     "prisma:deploy": "npm run --workspace=backend prisma migrate deploy",
     "prisma:seed": "npm run --workspace=backend prisma db seed",
     "prisma:reset": "npm run --workspace=backend prisma migrate reset",
+    "build:evaluator-sample": "node backend/scripts/build-evaluator-import-sample.js",
     "prepare": "node -e \"if (!process.env.CI) { require('child_process').spawnSync('husky', { stdio: 'inherit', shell: true }) }\""
   },
   "lint-staged": {

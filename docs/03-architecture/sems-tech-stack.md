@@ -212,9 +212,9 @@ Important SEMS rule:
 
 ### Authentication
 
-The project direction specifies institutional authentication using **KKU SSO / KKU Account**. Email/password login is currently available. The SSO callback exists, but external identity-provider verification is not configured and the SSO login flow is not currently usable.
+Authentication uses institutional **KKU SSO / KKU Account** through KKU SSONext. Email/password login has been removed, and the system does not store user passwords. The frontend redirects to the KKU SSO login page, KKU returns an authorization code to `/auth/callback/login`, and the backend exchanges the code with KKU `/auth.token` for the user's email before creating the SEMS session. Configuration is read from backend environment variables (`KKU_SSO_ENV`, `KKU_SSO_APP_ID`, `KKU_SSO_CLIENT_ID`, `KKU_SSO_CLIENT_SECRET`, `KKU_SSO_REDIRECT_URL`). When these variables are incomplete, the backend returns `SSO_PROVIDER_NOT_CONFIGURED`.
 
-Before enabling KKU SSO, the exact integration method and provider configuration must be confirmed and kept consistent across:
+When KKU SSO is switched to production or moved to another server, keep the configuration consistent across:
 
 - Project documentation
 - Backend implementation
@@ -542,8 +542,8 @@ Database
 - Prisma
 
 Authentication
-- Email/password (available)
-- KKU SSO / KKU Account (integration pending)
+- KKU SSO / KKU Account via KKU SSONext (implemented; environment-based configuration, no stored passwords)
+- Session Cookie (HttpOnly, 1 session per account, idle timeout)
 - Backend-enforced Authorization / RBAC
 
 Excel
@@ -650,7 +650,7 @@ Unless explicitly requested otherwise:
 | Postman | **Core / Confirmed** |
 | Docker | **Core / Confirmed** |
 | File Storage | **Core / Planned** |
-| KKU SSO | **Integration Pending / Not Configured** |
+| KKU SSO | **Implemented (KKU SSONext); awaiting KKU credentials and UAT verification** |
 | shadcn/ui | **Recommended** |
 | Lucide React | **Recommended** |
 | React Hook Form | **Recommended** |
@@ -671,6 +671,6 @@ Unless explicitly requested otherwise:
 
 ## 18. Known Documentation Point to Resolve
 
-The project direction specifies **KKU SSO / KKU Account**, but the external identity-provider verification is not configured in the current implementation. The SSO callback currently returns `SSO_PROVIDER_NOT_CONFIGURED`; email/password login is available.
+KKU SSO / KKU Account is implemented with KKU SSONext, and email/password login has been removed. The flow is usable once the KKU SSO environment variables are set (`KKU_SSO_ENV`, `KKU_SSO_APP_ID`, `KKU_SSO_CLIENT_ID`, `KKU_SSO_CLIENT_SECRET`, `KKU_SSO_REDIRECT_URL`); without them the backend returns `SSO_PROVIDER_NOT_CONFIGURED`. The login and logout flow has not yet been verified against KKU UAT or Production because credentials are still pending.
 
-Do not describe KKU SSO as operational until the university's provider protocol and configuration have been supplied, implemented, and verified. Keep the SSO direction as a project requirement unless the project owner approves a change.
+Do not describe KKU SSO as verified for production use until the KKU UAT and Production credentials are configured and the login/logout flow is tested.

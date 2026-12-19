@@ -96,7 +96,7 @@ graph TD
 | **Styling & UI** | [Tailwind CSS v4](https://tailwindcss.com/), Lucide Icons | ระบบดีไซน์ Dual-View (Table บน Desktop และ Cards บน Mobile) ตาม Apple HIG |
 | **Backend Framework** | [NestJS 11](https://nestjs.org/), Express, TypeScript | สถาปัตยกรรม REST API แบบ Modular ออกแบบ Validation, Filter, Guard เป็นระบบ |
 | **Database & ORM** | [PostgreSQL 16](https://www.postgresql.org/), [Prisma ORM 6](https://www.prisma.io/) | การจัดเก็บข้อมูลที่มีโครงสร้างซับซ้อน รองรับ ACID Transactions และ Migration |
-| **Authentication** | Session Cookie, Email/Password; KKU SSO integration pending | ยืนยันตัวตนและรักษาเซสชันผู้ใช้งาน; SSO ยังไม่พร้อมใช้งาน |
+| **Authentication** | Session Cookie, KKU Single Sign-On (KKU SSO / SSONext) | ยืนยันตัวตนผ่านบัญชี KKU และรักษาเซสชันผู้ใช้งาน; ระบบไม่เก็บรหัสผ่าน |
 | **Spreadsheet Engine** | [ExcelJS](https://github.com/exceljs/exceljs) | ตรวจสอบ Data Type และนำเข้า/ส่งออกไฟล์ Excel ผู้สมัครและผลคะแนน |
 | **Container & CI/CD** | Docker Compose, GitHub Actions | สภาพแวดล้อมการพัฒนาที่เหมือนกันทั้งทีม และ Pipeline ตรวจสอบอัตโนมัติ |
 
@@ -185,6 +185,8 @@ copy .env.example .env
 ```
 
 *(ค่ามาตรฐานใน `.env.example` ถูกตั้งไว้ให้พร้อมใช้งานกับ Docker และ Localhost ได้ทันที)*
+
+> **KKU Single Sign-On:** ระบบเข้าสู่ระบบด้วย KKU SSO เท่านั้นและไม่เก็บรหัสผ่านของผู้ใช้งาน ต้องตั้งค่าตัวแปรฝั่ง Backend: `KKU_SSO_ENV` (`uat` หรือ `production`), `KKU_SSO_APP_ID`, `KKU_SSO_CLIENT_ID`, `KKU_SSO_CLIENT_SECRET` และ `KKU_SSO_REDIRECT_URL` (เช่น `https://sems-kku-phi.vercel.app/auth/callback/login`)
 
 ---
 
