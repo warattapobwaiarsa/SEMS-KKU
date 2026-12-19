@@ -66,10 +66,10 @@ export function ScoreInputRow({
     ? matchOptionId(value.score, options, value.optionId)
     : '';
   const optionSelectValue: number | '' =
-    value.score.trim() !== '' && matchedOptionId !== '' ? Number(matchedOptionId) : '';
+    hasOptions && matchedOptionId !== '' ? Number(matchedOptionId) : '';
   // กรอกคะแนนเองที่ไม่ตรงกับ Guide ใด
   const isCustomScore =
-    hasOptions && value.score.trim() !== '' && matchedOptionId === '';
+    hasOptions && value.score.trim() !== '' && optionSelectValue === '';
 
   return (
     <Card
@@ -170,12 +170,12 @@ export function ScoreInputRow({
               </div>
             </div>
 
-            {isCustomScore && (
+            {isCustomScore && !scoreError && (
               <p className="text-xs text-muted-foreground">
-                <Badge variant="secondary" size="sm" className="mr-1.5">
+                <Badge variant="secondary" size="sm" className={cn(!readOnly && 'mr-1.5')}>
                   กำหนดเอง
                 </Badge>
-                คะแนนนี้ไม่อยู่ใน Guide — ระบบจะบันทึกคะแนนตามที่กรอก
+                {!readOnly && 'คะแนนนี้ไม่อยู่ใน Guide — ระบบจะบันทึกคะแนนตามที่กรอก'}
               </p>
             )}
 
