@@ -117,13 +117,15 @@ export function RoundAllocationTab({
   }, [roundId, isClosedRound]);
 
   useEffect(() => {
-    void loadAllocationData();
+    void Promise.resolve().then(() => loadAllocationData());
   }, [loadAllocationData]);
 
   // ล้างการเลือกเมื่อค้นหาหรือเปลี่ยนตัวกรอง
   useEffect(() => {
-    setSelectedIds([]);
-    setPage(1);
+    void Promise.resolve().then(() => {
+      setSelectedIds([]);
+      setPage(1);
+    });
   }, [debouncedSearch, statusFilter]);
 
   const currentTotalBudget = summary?.totalBudget ?? 0;

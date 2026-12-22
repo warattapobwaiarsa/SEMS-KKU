@@ -12,7 +12,6 @@ import {
   AlertTriangle,
   Users,
   Coins,
-  ArrowUpRight,
 } from 'lucide-react';
 
 interface BudgetBarometerProps {

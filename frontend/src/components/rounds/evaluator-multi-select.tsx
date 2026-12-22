@@ -100,7 +100,7 @@ export function EvaluatorMultiSelect({
   );
 
   useEffect(() => {
-    void fetchPage('', 1, false);
+    void Promise.resolve().then(() => fetchPage('', 1, false));
   }, [fetchPage]);
 
   const handleSearchChange = useCallback(

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -17,7 +17,6 @@ import {
   X,
   RefreshCw,
   Sliders,
-  Layers,
   FileSpreadsheet,
 } from 'lucide-react';
 import { fetchRoundById } from '@/services/rounds.service';
@@ -120,7 +119,7 @@ export default function RoundEvaluationResultsDetailPage() {
   }, [roundId, page, debouncedSearch, statusFilter]);
 
   useEffect(() => {
-    void loadData();
+    void Promise.resolve().then(() => loadData());
   }, [loadData]);
 
   const handleClearFilters = () => {

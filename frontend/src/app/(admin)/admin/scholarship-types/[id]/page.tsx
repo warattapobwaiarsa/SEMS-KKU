@@ -59,7 +59,7 @@ export default function ScholarshipTypeDetailPage() {
   }, [id]);
 
   useEffect(() => {
-    void loadData();
+    void Promise.resolve().then(() => loadData());
   }, [loadData]);
 
   if (loading) {

@@ -2,9 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Award, Calendar, Layers, Power } from 'lucide-react';
-import { ScholarshipTypeStatusBadge } from './scholarship-type-status-badge';
-import { Button } from '@/components/ui/button';
+import { ArrowLeft, Award, Calendar, Layers } from 'lucide-react';
 
 interface ScholarshipTypeHeroHeaderProps {
   id: number;
@@ -18,7 +16,6 @@ interface ScholarshipTypeHeroHeaderProps {
 }
 
 export function ScholarshipTypeHeroHeader({
-  id,
   name,
   description,
   roundsCount = 0,

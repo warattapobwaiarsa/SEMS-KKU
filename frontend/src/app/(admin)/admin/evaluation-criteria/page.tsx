@@ -92,7 +92,7 @@ export default function EvaluationCriteriaPage() {
   }, [page, debouncedSearch, statusFilter]);
 
   useEffect(() => {
-    void loadCriteria();
+    void Promise.resolve().then(() => loadCriteria());
   }, [loadCriteria]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {

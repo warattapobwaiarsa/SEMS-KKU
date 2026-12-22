@@ -12,9 +12,6 @@ import {
   ChevronRight,
   ListFilter,
   Loader2,
-  CheckCircle2,
-  Clock,
-  User,
   X,
 } from 'lucide-react';
 import type { EvaluatorApplicant } from '@/types/evaluation';
@@ -44,7 +41,6 @@ export function SequentialNavigationBar({
   // หา index ของผู้สมัครคนปัจจุบัน
   const currentIndex = applicants.findIndex((a) => a.id === currentApplicantId);
   const total = applicants.length;
-  const currentApplicant = currentIndex >= 0 ? applicants[currentIndex] : null;
 
   const prevApplicant = currentIndex > 0 ? applicants[currentIndex - 1] : null;
   const nextApplicant =

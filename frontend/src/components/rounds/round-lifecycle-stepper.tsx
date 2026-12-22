@@ -14,9 +14,7 @@ import {
   CheckCircle2,
   ArrowRight,
   Banknote,
-  FileSpreadsheet,
   Layers,
-  ChevronRight,
 } from 'lucide-react';
 import type { RoundStatus } from '@/types/criteria';
 

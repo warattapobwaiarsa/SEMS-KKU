@@ -39,7 +39,8 @@ export function SetBudgetModal({
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (isOpen) {
+    if (!isOpen) return;
+    void Promise.resolve().then(() => {
       setBudgetStr(currentBudget >= 0 ? currentBudget.toLocaleString() : '');
       setMaxRecipientsStr(
         currentMaxRecipients !== null && currentMaxRecipients !== undefined
@@ -47,7 +48,7 @@ export function SetBudgetModal({
           : '',
       );
       setError(null);
-    }
+    });
   }, [isOpen, currentBudget, currentMaxRecipients]);
 
   if (!isOpen) return null;

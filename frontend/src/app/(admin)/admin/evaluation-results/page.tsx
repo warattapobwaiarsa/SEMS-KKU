@@ -1,20 +1,14 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import {
   Calendar,
   Search,
   Users,
   ArrowRight,
-  CheckCircle2,
-  Clock,
-  Archive,
   RefreshCw,
-  FileSpreadsheet,
-  AlertCircle,
   Layers,
-  Sparkles,
   X,
 } from 'lucide-react';
 import {
@@ -24,7 +18,6 @@ import {
   Input,
   Alert,
   EmptyState,
-  StatusBadge,
   Table,
   TableHeader,
   TableBody,
@@ -101,7 +94,7 @@ export default function EvaluationResultsRoundsPage() {
   }, [page, debouncedSearch, statusFilter]);
 
   useEffect(() => {
-    void loadRounds();
+    void Promise.resolve().then(() => loadRounds());
   }, [loadRounds]);
 
   const handleClearFilter = () => {
