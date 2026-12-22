@@ -125,11 +125,13 @@ export default function MyEvaluationsPage() {
 
   useEffect(() => {
     if (!activeRound) return;
-    void loadApplicants(
-      activeRound.id,
-      applicantPagination.page,
-      debouncedApplicantSearch,
-      applicantStatusFilter,
+    void Promise.resolve().then(() =>
+      loadApplicants(
+        activeRound.id,
+        applicantPagination.page,
+        debouncedApplicantSearch,
+        applicantStatusFilter,
+      ),
     );
   }, [
     activeRound,

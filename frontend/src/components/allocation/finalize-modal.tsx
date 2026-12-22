@@ -5,7 +5,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { CheckCircle2, RotateCcw, AlertTriangle, X } from 'lucide-react';
+import { CheckCircle2, RotateCcw, X } from 'lucide-react';
 
 interface FinalizeModalProps {
   isOpen: boolean;

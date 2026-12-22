@@ -60,7 +60,7 @@ export function EvaluatorMultiSelect({
   }, []);
 
   useEffect(() => {
-    void loadEvaluators(true);
+    void Promise.resolve().then(() => loadEvaluators(true));
   }, [loadEvaluators]);
 
   useEffect(() => {

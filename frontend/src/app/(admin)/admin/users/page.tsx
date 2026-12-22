@@ -76,7 +76,7 @@ export default function UsersPage() {
   }, [page, debouncedSearch, activeTab]);
 
   useEffect(() => {
-    void loadUsers();
+    void Promise.resolve().then(() => loadUsers());
   }, [loadUsers]);
 
   const handleSearchChange = (value: string) => {

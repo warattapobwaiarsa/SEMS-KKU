@@ -32,7 +32,6 @@ import {
 import type { PaginationMeta } from '@/types/evaluation';
 import {
   Search,
-  Play,
   Eye,
   Edit3,
   RefreshCw,

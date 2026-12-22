@@ -69,7 +69,7 @@ describe('ScoreInputRow', () => {
     const input = screen.getByLabelText('กรอกคะแนนเอง คุณภาพงาน');
     fireEvent.change(input, { target: { value: '10' } });
 
-    expect(screen.getByRole('button')).toHaveTextContent('ดีมาก');
+    expect(screen.getByRole('combobox')).toHaveTextContent('ดีมาก');
     expect(screen.queryByText('กำหนดเอง')).not.toBeInTheDocument();
   });
 
@@ -105,7 +105,7 @@ describe('ScoreInputRow', () => {
   it('shows only the score input when the sub-criterion has no guide', () => {
     render(<Harness item={makeItem({ options: [] })} />);
 
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(screen.getByLabelText('กรอกคะแนนเอง คุณภาพงาน')).toBeInTheDocument();
   });
 });

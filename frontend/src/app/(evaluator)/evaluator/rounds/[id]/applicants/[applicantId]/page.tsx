@@ -17,7 +17,6 @@
 
 import { use, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
 import { PageHeader } from '@/components/ui/page-header';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Alert } from '@/components/ui/alert';
@@ -109,7 +108,6 @@ export default function EvaluatorScoringPage({
   // สถานะส่งผล
   const [modalOpen, setModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
   const [missingItems, setMissingItems] = useState<string[]>([]);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [navigationWarning, setNavigationWarning] = useState(false);
@@ -134,20 +132,26 @@ export default function EvaluatorScoringPage({
   // ค่าที่โหลดมาเริ่มต้นของ applicant คนนี้
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    dirtyRef.current = false;
-    setIsDirty(false);
-    setEditMode(false);
-    setEditConfirmModalOpen(false);
-    setSaveStatus('idle');
-    setSubmitError(null);
-    setMissingItems([]);
-    setSuccessMessage(null);
-    setAttemptedSave(false);
-
-    Promise.all([fetchApplicantDetail(applicantId), fetchMyEvaluation(applicantId)])
-      .then(([applicantDetail, myEvaluation]) => {
+    Promise.resolve()
+      .then(() => {
         if (cancelled) return;
+        setLoading(true);
+        dirtyRef.current = false;
+        setIsDirty(false);
+        setEditMode(false);
+        setEditConfirmModalOpen(false);
+        setSaveStatus('idle');
+        setMissingItems([]);
+        setSuccessMessage(null);
+        setAttemptedSave(false);
+        return Promise.all([
+          fetchApplicantDetail(applicantId),
+          fetchMyEvaluation(applicantId),
+        ]);
+      })
+      .then((result) => {
+        if (cancelled || !result) return;
+        const [applicantDetail, myEvaluation] = result;
         setDetail(applicantDetail);
         setEvaluation(myEvaluation);
         const initialValues = buildInitialValues(myEvaluation.items);
@@ -179,7 +183,6 @@ export default function EvaluatorScoringPage({
     () => validateScores(values, items, attemptedSave),
     [values, items, attemptedSave],
   );
-  const hasErrors = Object.keys(scoreErrors).length > 0;
   const { total: totalScore, maxTotal } = calcTotal(values, items);
 
   // เลื่อนหน้าจอไปยังข้อที่มีข้อผิดพลาดหรือยังไม่ได้กรอกข้อแรก พร้อม focus
@@ -276,7 +279,6 @@ export default function EvaluatorScoringPage({
       setSaveError(null);
     }
     setEditError(null);
-    setSubmitError(null);
     setMissingItems([]);
     setSuccessMessage(null);
   };
@@ -344,9 +346,6 @@ export default function EvaluatorScoringPage({
       if (error instanceof ApiError && error.errorCode === 'SCORES_INCOMPLETE') {
         const rawItems = error.params?.items;
         setMissingItems(Array.isArray(rawItems) ? (rawItems as string[]) : []);
-        setSubmitError(error.message);
-      } else {
-        setSubmitError(toThaiError(error));
       }
     } finally {
       setSubmitting(false);

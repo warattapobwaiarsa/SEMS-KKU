@@ -86,7 +86,7 @@ export default function ScholarshipAllocationRoundsPage() {
   }, [page, debouncedSearch]);
 
   useEffect(() => {
-    void loadRounds();
+    void Promise.resolve().then(() => loadRounds());
   }, [loadRounds]);
 
   const handleClearSearch = () => {
