@@ -27,10 +27,6 @@ import {
 } from '../common/guards/role-dispatch.guard';
 import { EvaluationService } from '../evaluation/evaluation.service';
 import { EvaluationReadService } from '../evaluation/evaluation-read.service';
-import {
-  LocationRoutingService,
-  TravelDistanceResponse,
-} from './location-routing.service';
 import { User, UserRole } from '@prisma/client';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -41,7 +37,6 @@ export class ApplicantsController {
     private readonly applicantsService: ApplicantsService,
     private readonly evaluationService: EvaluationService,
     private readonly evaluationReadService: EvaluationReadService,
-    private readonly locationRoutingService: LocationRoutingService,
   ) {}
 
   @Post('scholarship-rounds/:roundId/applicants/preview-excel')
@@ -163,23 +158,6 @@ export class ApplicantsController {
     return this.evaluationReadService.getApplicantDetailForEvaluator(
       id,
       request?.user,
-    );
-  }
-
-  @Get('applicants/:id/travel-distance')
-  @UseGuards(RoleDispatchGuard)
-  async getTravelDistance(
-    @Param('id', ParseIntPipe) id: number,
-    @Headers('x-user-role') roleHeader?: string,
-    @Query('userRole') roleQuery?: string,
-    @Req() request?: RequestWithResolvedRole,
-  ): Promise<TravelDistanceResponse> {
-    const resolvedRole = request?.resolvedRole;
-    const role = resolvedRole || roleHeader || roleQuery || 'ADMIN';
-    return this.locationRoutingService.calculateTravelDistance(
-      id,
-      role,
-      request?.user?.id,
     );
   }
 

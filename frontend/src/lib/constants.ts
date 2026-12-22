@@ -13,3 +13,10 @@ export const SCORE_LEVEL_THRESHOLDS = {
 export function getCurrentAcademicYearBE(date: Date = new Date()): number {
   return date.getFullYear() + 543;
 }
+
+/** ข้อความ UI ส่วนข้อมูลที่พักอาศัย (หน้าประเมินผู้สมัคร) */
+export const ACCOMMODATION_UI_TEXT = {
+  cardTitle: 'ข้อมูลที่อยู่อาศัยและค่าใช้จ่าย',
+  accommodationLabel: 'ลักษณะที่พัก:',
+  mapButtonLabel: 'ดูแผนที่ที่พัก',
+} as const;
