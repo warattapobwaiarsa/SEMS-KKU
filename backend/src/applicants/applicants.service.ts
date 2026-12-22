@@ -401,19 +401,21 @@ export class ApplicantsService implements OnModuleDestroy {
       ];
     }
 
-    const orderBy: Prisma.ApplicantOrderByWithRelationInput = {};
     const sortField = query.sortBy || 'legacySeq';
     const sortDirection = query.sortOrder === 'desc' ? 'desc' : 'asc';
-
-    if (sortField === 'gpa') {
-      orderBy.gpa = sortDirection;
-    } else if (sortField === 'studentCode') {
-      orderBy.studentCode = sortDirection;
-    } else if (sortField === 'firstName') {
-      orderBy.firstName = sortDirection;
-    } else {
-      orderBy.legacySeq = sortDirection;
-    }
+    const primaryOrderBy: Prisma.ApplicantOrderByWithRelationInput =
+      sortField === 'gpa'
+        ? { gpa: sortDirection }
+        : sortField === 'studentCode'
+          ? { studentCode: sortDirection }
+          : sortField === 'firstName'
+            ? { firstName: sortDirection }
+            : { legacySeq: sortDirection };
+    // Tie-break ด้วย id เพื่อให้ลำดับคงที่เมื่อ legacySeq ซ้ำหรือเป็น null
+    const orderBy: Prisma.ApplicantOrderByWithRelationInput[] = [
+      primaryOrderBy,
+      { id: 'asc' },
+    ];
 
     const [total, items] = await Promise.all([
       this.prisma.applicant.count({ where }),
