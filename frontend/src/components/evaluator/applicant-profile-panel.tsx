@@ -16,7 +16,6 @@ import {
   Users,
   DollarSign,
   MapPin,
-  ShieldCheck,
   History,
   CheckCircle2,
   Clock,
@@ -247,13 +246,6 @@ export function ApplicantProfilePanel({ detail }: ApplicantProfilePanelProps) {
         )}
       </div>
 
-      {/* PDPA Privacy Note */}
-      <div className="flex items-start gap-2 p-3 bg-muted/30 border border-border/50 rounded-xl text-xs text-muted-foreground">
-        <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-        <span>
-          <strong>การคุ้มครองข้อมูลส่วนบุคคล (PDPA):</strong> ระบบแสดงเฉพาะข้อมูลที่จำเป็นต่อการประเมินความจำเป็นทางการเงิน ไม่เปิดเผยเลขบัตรประชาชน เบอร์โทรศัพท์ และอีเมลส่วนบุคคล
-        </span>
-      </div>
 
     </div>
   );

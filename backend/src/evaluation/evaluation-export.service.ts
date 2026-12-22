@@ -211,7 +211,7 @@ export class EvaluationExportService {
     workbook.created = new Date();
 
     this.buildRawScoresSheet(workbook, rankedRows, subCriteria, targetScore);
-    this.buildSummarySheet(workbook, rankedRows, evaluators);
+    this.buildSummarySheet(workbook, rankedRows, evaluators, subCriteria);
 
     const arrayBuffer = await workbook.xlsx.writeBuffer();
     const buffer = Buffer.from(arrayBuffer);
@@ -390,10 +390,19 @@ export class EvaluationExportService {
     workbook: ExcelJS.Workbook,
     rows: RankedApplicantRow[],
     evaluators: EvaluatorColumn[],
+    subCriteria: SubCriteriaColumn[],
   ): void {
     const sheet = workbook.addWorksheet('Summary', {
       views: [{ state: 'frozen', ySplit: 1 }],
     });
+
+    // คอลัมน์ข้อความ/ความคิดเห็น: เฉพาะข้อที่เปิดให้กรอกความเห็น (SCORED + allowComment)
+    // และข้อแบบ TEXT เพื่อแสดงข้อความที่ผู้ประเมินพิมพ์ไว้ในชีทสรุป
+    const textColumns = subCriteria.filter(
+      (sc) =>
+        sc.type === SubCriteriaType.TEXT ||
+        (sc.type === SubCriteriaType.SCORED && sc.allowComment),
+    );
 
     const headers: string[] = [
       'อันดับ',
@@ -405,6 +414,11 @@ export class EvaluationExportService {
       'GPAX',
       'จำนวนผู้ประเมิน',
       ...evaluators.map((e) => `คะแนน: ${e.name}`),
+      ...textColumns.map((sc) =>
+        sc.type === SubCriteriaType.SCORED
+          ? `ความเห็น: ${sc.title}`
+          : `${sc.title} (ข้อความ)`,
+      ),
       'คะแนนเฉลี่ยรวม',
     ];
 
@@ -420,6 +434,21 @@ export class EvaluationExportService {
         (e) => scoreByEvaluatorId.get(e.id) ?? null,
       );
 
+      const textCells = textColumns.map((sc) => {
+        const entries: string[] = [];
+        for (const ev of app.evaluations) {
+          const item = ev.items.find((it) => it.subCriteriaId === sc.id);
+          const value =
+            sc.type === SubCriteriaType.SCORED
+              ? item?.comment
+              : item?.textValue;
+          if (value && value.trim() !== '') {
+            entries.push(`${ev.evaluator.name}: ${sanitizeExcelCell(value)}`);
+          }
+        }
+        return entries.join('\n');
+      });
+
       const addedRow = sheet.addRow([
         app.rank,
         sanitizeExcelCell(app.studentCode),
@@ -430,11 +459,16 @@ export class EvaluationExportService {
         app.gpa,
         app.finalScore.count,
         ...evaluatorScores,
+        ...textCells,
         app.finalScore.average,
       ]);
 
       addedRow.getCell(7).numFmt = '0.00';
       addedRow.getCell(headers.length).numFmt = '0.00';
+      for (let i = 0; i < textCells.length; i++) {
+        const cell = addedRow.getCell(8 + evaluators.length + i + 1);
+        cell.alignment = { wrapText: true, vertical: 'top' };
+      }
     }
 
     sheet.columns.forEach((col) => {

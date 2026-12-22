@@ -287,12 +287,12 @@ export function RoundApplicantsTab({
           <>
             {/* Mobile View: Responsive Cards (< md) */}
             <div className="block md:hidden divide-y divide-border/60">
-              {applicants.map((app) => (
+              {applicants.map((app, idx) => (
                 <div key={app.id} className="p-4 space-y-3 hover:bg-muted/10 transition">
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <span className="text-xs font-mono font-bold text-muted-foreground bg-muted/60 px-2 py-0.5 rounded-md">
-                        #{app.legacySeq ?? app.id}
+                        #{(meta.page - 1) * meta.limit + idx + 1}
                       </span>
                       <h4 className="mt-1 font-bold text-foreground text-base leading-snug">
                         {app.titlePrefix}{app.firstName} {app.lastName}
@@ -367,10 +367,10 @@ export function RoundApplicantsTab({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {applicants.map((app) => (
+                  {applicants.map((app, idx) => (
                     <TableRow key={app.id} className="hover:bg-muted/30 transition-colors group">
                       <TableCell className="text-center font-mono text-xs text-muted-foreground">
-                        {app.legacySeq ?? '-'}
+                        {(meta.page - 1) * meta.limit + idx + 1}
                       </TableCell>
                       <TableCell className="font-mono font-bold text-foreground text-xs whitespace-nowrap">
                         {app.studentCode}
