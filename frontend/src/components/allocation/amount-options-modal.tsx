@@ -27,14 +27,15 @@ export function AmountOptionsModal({
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (isOpen) {
+    if (!isOpen) return;
+    void Promise.resolve().then(() => {
       setDrafts(
         initialOptions.length > 0
           ? initialOptions.map((o) => ({ amount: o.amount }))
           : [{ amount: '' }],
       );
       setError(null);
-    }
+    });
   }, [isOpen, initialOptions]);
 
   if (!isOpen) return null;

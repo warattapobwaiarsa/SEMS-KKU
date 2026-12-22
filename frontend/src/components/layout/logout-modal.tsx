@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { LogOut, AlertCircle, ShieldAlert } from 'lucide-react';
+import { LogOut, AlertCircle } from 'lucide-react';
 import { Modal, ModalHeader, ModalBody, ModalFooter, Button } from '@/components/ui';
 import type { UserProfile, UserRole } from '@/types/navigation';
 

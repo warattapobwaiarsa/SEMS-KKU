@@ -94,7 +94,7 @@ export function RoundApplicantsTab({
   }, [roundId, page, debouncedSearch, facultyFilter]);
 
   useEffect(() => {
-    void loadApplicants();
+    void Promise.resolve().then(() => loadApplicants());
   }, [loadApplicants, refreshTrigger]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {

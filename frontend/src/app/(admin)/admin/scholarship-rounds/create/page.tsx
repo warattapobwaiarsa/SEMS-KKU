@@ -330,7 +330,7 @@ export default function CreateScholarshipRoundPage() {
   }, []);
 
   useEffect(() => {
-    void loadInitialData();
+    void Promise.resolve().then(() => loadInitialData());
   }, [loadInitialData]);
 
   // Selected scholarship type detail from list

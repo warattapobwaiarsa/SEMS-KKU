@@ -66,12 +66,13 @@ export function ScholarshipTypeDetailModal({
   }, [typeId]);
 
   useEffect(() => {
-    if (isOpen && typeId) {
-      void loadDetail();
-    } else {
+    void Promise.resolve().then(() => {
+      if (isOpen && typeId) {
+        return loadDetail();
+      }
       setDetail(null);
       setError(null);
-    }
+    });
   }, [isOpen, typeId, loadDetail]);
 
   const subCriteria = detail?.defaultCriteria?.subCriteria || [];

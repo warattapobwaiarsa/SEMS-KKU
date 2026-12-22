@@ -1,10 +1,21 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { MultiSelect, type SelectOption } from '@/components/ui';
 import { fetchUsers } from '@/services/users.service';
-import type { UserItem } from '@/types/users';
+
+const PAGE_SIZE = 20;
+
+interface EvaluatorUser {
+  id: number;
+  name: string;
+  email: string;
+}
+
+function toOption(user: EvaluatorUser): SelectOption<number> {
+  return { value: user.id, label: user.name, sublabel: user.email };
+}
 
 export interface EvaluatorMultiSelectProps {
   id?: string;
@@ -23,76 +34,105 @@ export function EvaluatorMultiSelect({
   error = false,
   initialEvaluators = [],
 }: EvaluatorMultiSelectProps) {
-  const [evaluators, setEvaluators] = useState<UserItem[]>([]);
+  const [options, setOptions] = useState<SelectOption<number>[]>([]);
+  const [knownOptions, setKnownOptions] = useState<Map<number, SelectOption<number>>>(
+    () => new Map(initialEvaluators.map((ev) => [ev.id, toOption(ev)])),
+  );
+  const [query, setQuery] = useState('');
+  const [totalCount, setTotalCount] = useState<number | undefined>(undefined);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const loadEvaluators = useCallback(async (showSpinner = true) => {
-    if (showSpinner) {
-      setLoading(true);
-    }
-    setLoadError(null);
-    try {
-      const allEvaluators: UserItem[] = [];
-      let page = 1;
-      let totalPages = 1;
+  const requestSeq = useRef(0);
+  const queryRef = useRef('');
 
-      do {
+  const fetchPage = useCallback(
+    async (search: string, pageNum: number, append: boolean) => {
+      const seq = requestSeq.current + 1;
+      requestSeq.current = seq;
+      if (append) {
+        setLoadingMore(true);
+      } else {
+        setLoading(true);
+        setLoadingMore(false);
+      }
+      setLoadError(null);
+      try {
         const res = await fetchUsers({
           role: 'EVALUATOR',
           isActive: true,
-          page,
-          limit: 200,
+          search: search || undefined,
+          page: pageNum,
+          limit: PAGE_SIZE,
         });
-        allEvaluators.push(...res.data);
-        totalPages = res.meta?.totalPages ?? 1;
-        page += 1;
-      } while (page <= totalPages);
+        if (seq !== requestSeq.current) return;
 
-      setEvaluators(allEvaluators);
-    } catch {
-      setLoadError('ไม่สามารถโหลดรายชื่อผู้ประเมินได้');
-    } finally {
-      if (showSpinner) {
-        setLoading(false);
+        const nextOptions = res.data.map(toOption);
+        setKnownOptions((prev) => {
+          const next = new Map(prev);
+          for (const opt of nextOptions) {
+            next.set(opt.value, opt);
+          }
+          return next;
+        });
+        setOptions((prev) => {
+          if (!append) return nextOptions;
+          const seen = new Set(prev.map((opt) => opt.value));
+          return [...prev, ...nextOptions.filter((opt) => !seen.has(opt.value))];
+        });
+        setTotalCount(res.meta?.total ?? nextOptions.length);
+        setPage(pageNum);
+        setHasMore(pageNum < (res.meta?.totalPages ?? 1));
+      } catch {
+        if (seq !== requestSeq.current) return;
+        setLoadError('ไม่สามารถโหลดรายชื่อผู้ประเมินได้');
+      } finally {
+        if (seq === requestSeq.current) {
+          setLoading(false);
+          setLoadingMore(false);
+        }
       }
-    }
-  }, []);
+    },
+    [],
+  );
 
   useEffect(() => {
-    void loadEvaluators(true);
-  }, [loadEvaluators]);
+    void Promise.resolve().then(() => fetchPage('', 1, false));
+  }, [fetchPage]);
 
-  useEffect(() => {
-    const handleFocus = () => {
-      void loadEvaluators(false);
-    };
-    window.addEventListener('focus', handleFocus);
-    return () => {
-      window.removeEventListener('focus', handleFocus);
-    };
-  }, [loadEvaluators]);
+  const handleSearchChange = useCallback(
+    (next: string) => {
+      const q = next.trim();
+      if (q === queryRef.current) return;
+      queryRef.current = q;
+      setQuery(q);
+      void fetchPage(q, 1, false);
+    },
+    [fetchPage],
+  );
 
-  const options = useMemo<SelectOption<number>[]>(() => {
-    const map = new Map<number, SelectOption<number>>();
-    for (const ev of evaluators) {
-      map.set(ev.id, {
-        value: ev.id,
-        label: ev.name,
-        sublabel: ev.email,
-      });
-    }
-    for (const initEv of initialEvaluators) {
-      if (!map.has(initEv.id)) {
-        map.set(initEv.id, {
-          value: initEv.id,
-          label: initEv.name,
-          sublabel: initEv.email,
-        });
-      }
-    }
-    return Array.from(map.values());
-  }, [evaluators, initialEvaluators]);
+  const handleRefresh = useCallback(() => {
+    void fetchPage(queryRef.current, 1, false);
+  }, [fetchPage]);
+
+  const handleLoadMore = useCallback(() => {
+    if (loading || loadingMore || !hasMore) return;
+    void fetchPage(queryRef.current, page + 1, true);
+  }, [fetchPage, hasMore, loading, loadingMore, page]);
+
+  const selectedOptions = useMemo(() => {
+    // Fall back to the assigned evaluators so labels stay visible even when they
+    // are not in the current search results.
+    const initialMap = new Map(
+      initialEvaluators.map((ev) => [ev.id, toOption(ev)]),
+    );
+    return selectedIds
+      .map((sid) => knownOptions.get(sid) ?? initialMap.get(sid))
+      .filter((opt): opt is SelectOption<number> => Boolean(opt));
+  }, [selectedIds, knownOptions, initialEvaluators]);
 
   return (
     <div className="space-y-1.5">
@@ -103,21 +143,34 @@ export function EvaluatorMultiSelect({
             values={selectedIds}
             onChange={onChange}
             options={options}
-            disabled={disabled || loading}
+            selectedOptions={selectedOptions}
+            disabled={disabled}
             error={error}
+            loading={loading}
+            loadingText="กำลังค้นหารายชื่อผู้ประเมิน..."
             placeholder={
-              loading
+              loading && options.length === 0
                 ? 'กำลังโหลดรายชื่อผู้ประเมิน...'
                 : 'เลือกผู้ประเมินประจำรอบทุน...'
             }
             searchPlaceholder="ค้นหาด้วยชื่อ-นามสกุล หรืออีเมล..."
-            emptyText="ไม่พบผู้ประเมินที่เปิดใช้งานอยู่ในระบบ"
+            emptyText={
+              query
+                ? 'ไม่พบผู้ประเมินที่ตรงกับคำค้นหา'
+                : 'ไม่พบผู้ประเมินที่เปิดใช้งานอยู่ในระบบ'
+            }
+            onSearchChange={handleSearchChange}
+            totalCount={totalCount}
+            hasMore={hasMore}
+            loadingMore={loadingMore}
+            onLoadMore={handleLoadMore}
+            onClearAll={() => onChange([])}
           />
         </div>
         {!disabled && (
           <button
             type="button"
-            onClick={() => void loadEvaluators(true)}
+            onClick={handleRefresh}
             disabled={loading}
             title="รีเฟรชรายชื่อผู้ประเมิน"
             aria-label="รีเฟรชรายชื่อผู้ประเมิน"
@@ -132,7 +185,7 @@ export function EvaluatorMultiSelect({
           <span>{loadError}</span>
           <button
             type="button"
-            onClick={() => void loadEvaluators(true)}
+            onClick={handleRefresh}
             className="underline font-medium hover:text-red-700 cursor-pointer"
           >
             ลองใหม่

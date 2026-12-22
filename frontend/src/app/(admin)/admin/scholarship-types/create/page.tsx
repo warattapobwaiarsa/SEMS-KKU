@@ -71,7 +71,7 @@ export default function CreateScholarshipTypePage() {
   }, [selectedCriteriaId]);
 
   useEffect(() => {
-    void loadCriteria();
+    void Promise.resolve().then(() => loadCriteria());
   }, [loadCriteria]);
 
   // Selected Existing Criteria Detail

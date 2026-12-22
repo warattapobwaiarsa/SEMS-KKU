@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useEffect, useCallback, useSyncExternalStore, ReactNode, SelectHTMLAttributes } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useId, useSyncExternalStore, ReactNode, SelectHTMLAttributes } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Check, LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -48,6 +48,7 @@ export function CustomSelect<T extends string | number>({
   wrapOptionLabel = false,
 }: CustomSelectProps<T>) {
   const [isOpen, setIsOpen] = useState(false);
+  const listboxId = useId();
   const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
   const [coords, setCoords] = useState<{
     top: number;
@@ -150,10 +151,12 @@ export function CustomSelect<T extends string | number>({
         ref={triggerRef}
         id={id}
         type="button"
+        role="combobox"
         disabled={disabled}
         onClick={handleToggle}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
+        aria-controls={listboxId}
         aria-invalid={error}
         title={selectedOption ? selectedOption.label : placeholder}
         className={cn(
@@ -187,6 +190,7 @@ export function CustomSelect<T extends string | number>({
       {isOpen && mounted && typeof document !== 'undefined' && createPortal(
         <div
           ref={dropdownRef}
+          id={listboxId}
           role="listbox"
           style={{
             position: 'fixed',

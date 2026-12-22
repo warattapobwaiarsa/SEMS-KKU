@@ -110,13 +110,15 @@ export default function ScholarshipAllocationDetailPage() {
   }, [roundId]);
 
   useEffect(() => {
-    void loadAllocationData();
+    void Promise.resolve().then(() => loadAllocationData());
   }, [loadAllocationData]);
 
   // ล้างการเลือกเมื่อค้นหาหรือเปลี่ยนตัวกรอง เพื่อป้องกันการซิงค์ทับแถวที่ถูกซ่อน
   useEffect(() => {
-    setSelectedIds([]);
-    setPage(1);
+    void Promise.resolve().then(() => {
+      setSelectedIds([]);
+      setPage(1);
+    });
   }, [debouncedSearch, statusFilter]);
 
   const currentTotalBudget = summary?.totalBudget ?? 0;

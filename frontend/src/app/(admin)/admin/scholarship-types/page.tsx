@@ -11,7 +11,6 @@ import {
   Pagination,
   Button,
   Input,
-  Badge,
   EmptyState,
   Alert,
   Table,
@@ -77,7 +76,7 @@ export default function ScholarshipTypesPage() {
   }, [page, debouncedSearch]);
 
   useEffect(() => {
-    void loadData();
+    void Promise.resolve().then(() => loadData());
   }, [loadData]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {

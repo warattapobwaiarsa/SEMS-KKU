@@ -12,8 +12,6 @@ import {
   Eye,
   Phone,
   Mail,
-  Award,
-  GraduationCap,
   X,
   AlertTriangle,
   Copy,
@@ -41,11 +39,13 @@ export function ApplicantDetailModal({
 
   // รีเซ็ตข้อมูลที่เปิดเผยแล้วเมื่อเปลี่ยนผู้สมัครหรือปิด modal (PDPA: ห้ามค้างเลขบัตรของคนก่อนหน้า)
   useEffect(() => {
-    setRevealedId(null);
-    setRevealError(null);
-    setShowConfirmReveal(false);
-    setCopied(false);
-    setRevealing(false);
+    void Promise.resolve().then(() => {
+      setRevealedId(null);
+      setRevealError(null);
+      setShowConfirmReveal(false);
+      setCopied(false);
+      setRevealing(false);
+    });
   }, [applicant?.applicantId, isOpen]);
 
   if (!isOpen || !applicant) return null;
