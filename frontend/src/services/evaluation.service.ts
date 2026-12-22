@@ -13,7 +13,6 @@ import type {
   EvaluatorApplicantDetail,
   MyEvaluationView,
   SaveEvaluationItem,
-  TravelDistanceInfo,
 } from '@/types/evaluation';
 
 /**
@@ -196,24 +195,5 @@ export async function submitMyEvaluation(
     },
   );
   // apiClient ไม่ unwrap envelope -> คืนเฉพาะ data ตรงๆ
-  return res.data;
-}
-
-/**
- * คำนวณระยะทางและเวลาเดินทางจริงจากคณะวิศวะฯ มข. ไปยังที่พักผู้สมัคร
- * GET /applicants/:applicantId/travel-distance
- * ผ่าน External API (OSRM Open Source Machine)
- */
-export async function fetchApplicantTravelDistance(
-  applicantId: number,
-): Promise<TravelDistanceInfo> {
-  const res = await apiClient<ApiEnvelope<TravelDistanceInfo>>(
-    `/applicants/${applicantId}/travel-distance`,
-    {
-      method: 'GET',
-      headers: {
-      },
-    },
-  );
   return res.data;
 }

@@ -5,6 +5,11 @@ import { createPortal } from 'react-dom';
 import { ChevronDown, Check, LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
+const MAX_DROPDOWN_HEIGHT = 288; // 18rem (max-h-72)
+const MIN_DROPDOWN_HEIGHT = 96;
+const VIEWPORT_MARGIN = 12;
+const GAP = 6;
+
 export interface SelectOption<T = string | number> {
   value: T;
   label: string;
@@ -44,11 +49,18 @@ export function CustomSelect<T extends string | number>({
 }: CustomSelectProps<T>) {
   const [isOpen, setIsOpen] = useState(false);
   const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
-  const [coords, setCoords] = useState<{ top: number; left: number; width: number; placement: 'bottom' | 'top' }>({
+  const [coords, setCoords] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    placement: 'bottom' | 'top';
+    maxHeight: number;
+  }>({
     top: 0,
     left: 0,
     width: 200,
     placement: 'bottom',
+    maxHeight: MAX_DROPDOWN_HEIGHT,
   });
 
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -58,17 +70,27 @@ export function CustomSelect<T extends string | number>({
   const updatePosition = useCallback(() => {
     if (!triggerRef.current) return;
     const rect = triggerRef.current.getBoundingClientRect();
-    const dropdownHeight = Math.min(options.length * 48 + 20, 320);
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const placement = spaceBelow < dropdownHeight && rect.top > dropdownHeight ? 'top' : 'bottom';
+    const estimatedHeight = Math.min(options.length * 48 + 20, MAX_DROPDOWN_HEIGHT);
+    const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - GAP - VIEWPORT_MARGIN);
+    const spaceAbove = Math.max(0, rect.top - GAP - VIEWPORT_MARGIN);
+    // เลือกทิศทางที่เปิดได้พอดีกับข้อความ และถ้าไม่พอทั้งสองด้านให้เลือกด้านที่มีพื้นที่มากกว่า
+    const placement: 'bottom' | 'top' =
+      spaceBelow >= estimatedHeight || spaceBelow >= spaceAbove ? 'bottom' : 'top';
+    const availableHeight = placement === 'bottom' ? spaceBelow : spaceAbove;
+    const maxHeight = Math.max(
+      MIN_DROPDOWN_HEIGHT,
+      Math.min(MAX_DROPDOWN_HEIGHT, availableHeight),
+    );
 
-    const calculatedLeft = align === 'right' ? rect.right - (width ? parseInt(width) : rect.width) : rect.left;
+    const dropdownWidth = width ? parseInt(width) : Math.max(rect.width, 220);
+    const calculatedLeft = align === 'right' ? rect.right - dropdownWidth : rect.left;
 
     setCoords({
-      top: placement === 'bottom' ? rect.bottom + 6 : rect.top - 6,
-      left: Math.max(12, Math.min(calculatedLeft, window.innerWidth - rect.width - 12)),
-      width: width ? parseInt(width) : Math.max(rect.width, 220),
+      top: placement === 'bottom' ? rect.bottom + GAP : rect.top - GAP,
+      left: Math.max(12, Math.min(calculatedLeft, window.innerWidth - dropdownWidth - 12)),
+      width: dropdownWidth,
       placement,
+      maxHeight,
     });
   }, [align, options.length, width]);
 
@@ -133,6 +155,7 @@ export function CustomSelect<T extends string | number>({
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         aria-invalid={error}
+        title={selectedOption ? selectedOption.label : placeholder}
         className={cn(
           'w-full h-10 px-3.5 py-2 inline-flex items-center justify-between gap-2.5 rounded-xl border border-border/80 bg-background text-sm font-medium text-foreground transition-all select-none shadow-2xs cursor-pointer',
           'hover:border-primary/60 hover:bg-muted/30 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary',
@@ -171,10 +194,11 @@ export function CustomSelect<T extends string | number>({
             bottom: coords.placement === 'top' ? `${window.innerHeight - coords.top}px` : 'auto',
             left: `${coords.left}px`,
             width: `${coords.width}px`,
+            maxHeight: `${coords.maxHeight}px`,
             zIndex: 9999,
           }}
           className={cn(
-            'max-h-72 overflow-y-auto rounded-2xl border border-border/90 bg-card p-1.5 shadow-2xl backdrop-blur-md animate-spring-pop ring-1 ring-slate-900/10',
+            'overflow-y-auto overscroll-contain rounded-2xl border border-border/90 bg-card p-1.5 shadow-2xl backdrop-blur-md animate-spring-pop ring-1 ring-slate-900/10',
             coords.placement === 'top' ? 'origin-bottom' : 'origin-top',
           )}
         >

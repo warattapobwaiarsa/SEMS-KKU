@@ -21,11 +21,11 @@ import {
   linkRoundCriteria,
   updateRoundCriteriaOptions,
 } from '@/services/rounds.service';
+import { CriteriaOptionsEditor } from '@/components/admin/criteria-options-editor';
 import {
-  CriteriaOptionsEditor,
   validateSubCriteriaOptions,
   type SubCriteriaOptionDraft,
-} from '@/components/admin/criteria-options-editor';
+} from '@/lib/criteria-options';
 import { fetchAllCriteria } from '@/services/criteria.service';
 import { 
   Layers, 

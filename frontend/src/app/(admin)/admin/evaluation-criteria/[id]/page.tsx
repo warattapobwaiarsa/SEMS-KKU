@@ -20,11 +20,11 @@ import {
   Sliders,
 } from 'lucide-react';
 import { Button } from '@/components/ui';
+import { CriteriaOptionsEditor } from '@/components/admin/criteria-options-editor';
 import {
-  CriteriaOptionsEditor,
-  SubCriteriaOptionDraft,
+  type SubCriteriaOptionDraft,
   validateSubCriteriaOptions,
-} from '@/components/admin/criteria-options-editor';
+} from '@/lib/criteria-options';
 
 interface SubCriteriaRow {
   id?: number;
