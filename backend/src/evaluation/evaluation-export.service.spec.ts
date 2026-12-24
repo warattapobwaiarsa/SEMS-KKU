@@ -178,7 +178,6 @@ describe('EvaluationExportService.exportRoundRawScores', () => {
     expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual([
       'Overview',
       'Ranking',
-      'Evaluator Scores',
       'Raw Scores',
       'Summary',
       'Comments',
@@ -421,58 +420,7 @@ describe('EvaluationExportService.exportRoundRawScores', () => {
     expect(sheet.getColumn(6).width).toBe(22);
   });
 
-  it('compares evaluator scores and calculates the score difference', async () => {
-    const { workbook } = await exportWorkbook();
-    const sheet = workbook.getWorksheet('Evaluator Scores')!;
-
-    const headers: string[] = [];
-    for (let col = 1; col <= 9; col++) {
-      headers.push(cellText(sheet, 1, col));
-    }
-    expect(headers).toEqual([
-      'อันดับ',
-      'รหัสนักศึกษา',
-      'ชื่อ-สกุล',
-      'คณะ',
-      'คะแนน: อ.สมชาย',
-      'คะแนน: อ.สมหญิง',
-      'คะแนนสูงสุด',
-      'คะแนนต่ำสุด',
-      'ส่วนต่าง (สูงสุด-ต่ำสุด)',
-    ]);
-
-    // row 2 = A004 (evaluator2 = 100 only)
-    expect(cellText(sheet, 2, 2)).toBe('A004');
-    expect(cellText(sheet, 2, 5)).toBe('-');
-    expect(cellText(sheet, 2, 6)).toBe('100');
-    expect(cellText(sheet, 2, 7)).toBe('100');
-    expect(cellText(sheet, 2, 8)).toBe('100');
-    expect(cellText(sheet, 2, 9)).toBe('0');
-
-    // row 3 = A001 (80 and 90 -> diff 10)
-    expect(cellText(sheet, 3, 2)).toBe('A001');
-    expect(cellText(sheet, 3, 5)).toBe('80');
-    expect(cellText(sheet, 3, 6)).toBe('90');
-    expect(cellText(sheet, 3, 7)).toBe('90');
-    expect(cellText(sheet, 3, 8)).toBe('80');
-    expect(cellText(sheet, 3, 9)).toBe('10');
-
-    // row 4 = A002 (evaluator1 = 70 only)
-    expect(cellText(sheet, 4, 2)).toBe('A002');
-    expect(cellText(sheet, 4, 5)).toBe('70');
-    expect(cellText(sheet, 4, 6)).toBe('-');
-    expect(cellText(sheet, 4, 9)).toBe('0');
-
-    // row 5 = A003 (no evaluations -> all dashes)
-    expect(cellText(sheet, 5, 2)).toBe('A003');
-    expect(cellText(sheet, 5, 5)).toBe('-');
-    expect(cellText(sheet, 5, 6)).toBe('-');
-    expect(cellText(sheet, 5, 7)).toBe('-');
-    expect(cellText(sheet, 5, 8)).toBe('-');
-    expect(cellText(sheet, 5, 9)).toBe('-');
-  });
-
-  it('keeps Raw Scores and the compact Summary without long text columns', async () => {
+  it('merges evaluator scores and sub-criteria scores into Summary', async () => {
     const { workbook, result } = await exportWorkbook();
     const rawScores = workbook.getWorksheet('Raw Scores')!;
     const summary = workbook.getWorksheet('Summary')!;
@@ -480,40 +428,151 @@ describe('EvaluationExportService.exportRoundRawScores', () => {
     expect(cellText(rawScores, 1, 1)).toBe('อันดับ');
     expect(cellText(rawScores, 1, 2)).toBe('รหัสนักศึกษา');
 
-    expect(cellText(summary, 1, 1)).toBe('อันดับ');
-    expect(cellText(summary, 1, 8)).toBe('จำนวนผู้ประเมิน');
-    // Summary มี 11 คอลัมน์: ข้อมูลผู้สมัคร 8 คอลัมน์ + คะแนนผู้ประเมิน 2 คอลัมน์ + คะแนนเฉลี่ยรวม
-    expect(cellText(summary, 1, 9)).toBe('คะแนน: อ.สมชาย');
-    expect(cellText(summary, 1, 10)).toBe('คะแนน: อ.สมหญิง');
-    expect(cellText(summary, 1, 11)).toBe('คะแนนเฉลี่ยรวม');
-    expect(cellText(summary, 1, 12)).toBe('');
-
-    const summaryHeaders: string[] = [];
-    for (let col = 1; col <= 20; col++) {
-      summaryHeaders.push(cellText(summary, 1, col));
+    // หัวตาราง 2 แถว: แถวบนเป็นชื่อกลุ่ม แถวล่างเป็นชื่อคอลัมน์
+    const groupHeaders: string[] = [];
+    const columnHeaders: string[] = [];
+    for (let col = 1; col <= 18; col++) {
+      groupHeaders.push(cellText(summary, 1, col));
+      columnHeaders.push(cellText(summary, 2, col));
     }
-    expect(summaryHeaders.some((text) => text.includes('ผ่านเป้า'))).toBe(
-      false,
-    );
+    // ช่องที่ merge จะอ่านค่าเดียวกับช่องหัวกลุ่ม
+    expect(groupHeaders).toEqual([
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      'ผู้ประเมิน: อ.สมชาย',
+      'ผู้ประเมิน: อ.สมชาย',
+      'ผู้ประเมิน: อ.สมชาย',
+      'ผู้ประเมิน: อ.สมหญิง',
+      'ผู้ประเมิน: อ.สมหญิง',
+      'ผู้ประเมิน: อ.สมหญิง',
+      'สรุปคะแนน',
+      'สรุปคะแนน',
+      'สรุปคะแนน',
+      'สรุปคะแนน',
+    ]);
+    expect(columnHeaders).toEqual([
+      'อันดับ',
+      'รหัสนักศึกษา',
+      'ชื่อ-สกุล',
+      'คณะ',
+      'สาขา',
+      'ชั้นปี',
+      'GPAX',
+      'จำนวนผู้ประเมิน',
+      'คะแนนรวม',
+      'ความรู้',
+      'การนำเสนอ',
+      'คะแนนรวม',
+      'ความรู้',
+      'การนำเสนอ',
+      'คะแนนสูงสุด',
+      'คะแนนต่ำสุด',
+      'ส่วนต่าง (สูงสุด-ต่ำสุด)',
+      'คะแนนเฉลี่ยรวม',
+    ]);
+    expect(columnHeaders.some((text) => text.includes('ผ่านเป้า'))).toBe(false);
     expect(
-      summaryHeaders.some(
+      columnHeaders.some(
         (text) => text.startsWith('ความเห็น') || text.endsWith('(ข้อความ)'),
       ),
     ).toBe(false);
 
-    // ความกว้างคอลัมน์แคบลงตามที่กำหนด
+    // แถวข้อมูลเริ่มที่แถว 3: A004 -> A001 -> A002 -> A003
+    // A004: มีแค่ผู้ประเมิน 2 และไม่มีคะแนนรายข้อ
+    expect(cellText(summary, 3, 1)).toBe('1');
+    expect(cellText(summary, 3, 2)).toBe('A004');
+    expect(cellText(summary, 3, 8)).toBe('1');
+    expect(cellText(summary, 3, 9)).toBe('-');
+    expect(cellText(summary, 3, 10)).toBe('-');
+    expect(cellText(summary, 3, 11)).toBe('-');
+    expect(cellText(summary, 3, 12)).toBe('100');
+    expect(cellText(summary, 3, 13)).toBe('-');
+    expect(cellText(summary, 3, 14)).toBe('-');
+    expect(cellText(summary, 3, 15)).toBe('100');
+    expect(cellText(summary, 3, 16)).toBe('100');
+    expect(cellText(summary, 3, 17)).toBe('0');
+    expect(cellText(summary, 3, 18)).toBe('100');
+
+    // A001: ผู้ประเมิน 1 = 80 (ความรู้ 40), ผู้ประเมิน 2 = 90 -> ส่วนต่าง 10
+    expect(cellText(summary, 4, 2)).toBe('A001');
+    expect(cellText(summary, 4, 9)).toBe('80');
+    expect(cellText(summary, 4, 10)).toBe('40');
+    expect(cellText(summary, 4, 11)).toBe('-');
+    expect(cellText(summary, 4, 12)).toBe('90');
+    expect(cellText(summary, 4, 15)).toBe('90');
+    expect(cellText(summary, 4, 16)).toBe('80');
+    expect(cellText(summary, 4, 17)).toBe('10');
+    expect(Number(cellText(summary, 4, 18))).toBeCloseTo(85, 5);
+
+    // A002: ผู้ประเมิน 1 = 70 (ความรู้ 30) เท่านั้น
+    expect(cellText(summary, 5, 2)).toBe('A002');
+    expect(cellText(summary, 5, 9)).toBe('70');
+    expect(cellText(summary, 5, 10)).toBe('30');
+    expect(cellText(summary, 5, 12)).toBe('-');
+    expect(cellText(summary, 5, 15)).toBe('70');
+    expect(cellText(summary, 5, 17)).toBe('0');
+
+    // A003: ไม่มีผลประเมิน -> ทุกช่องคะแนนเป็น '-'
+    expect(cellText(summary, 6, 2)).toBe('A003');
+    expect(cellText(summary, 6, 8)).toBe('0');
+    for (let col = 9; col <= 17; col++) {
+      expect(cellText(summary, 6, col)).toBe('-');
+    }
+    expect(cellText(summary, 6, 18)).toBe('0');
+
+    // ความกว้างคอลัมน์แคบตามที่กำหนด
     expect(summary.getColumn(1).width).toBe(8);
     expect(summary.getColumn(2).width).toBe(14);
     expect(summary.getColumn(3).width).toBe(22);
-    expect(summary.getColumn(6).width).toBe(8);
-    expect(summary.getColumn(7).width).toBe(8);
-    expect(summary.getColumn(8).width).toBe(12);
-    expect(summary.getColumn(9).width).toBe(12);
-    expect(summary.getColumn(11).width).toBe(14);
+    expect(summary.getColumn(9).width).toBe(10);
+    expect(summary.getColumn(12).width).toBe(10);
+    expect(summary.getColumn(15).width).toBe(12);
+    expect(summary.getColumn(16).width).toBe(12);
+    expect(summary.getColumn(17).width).toBe(16);
+    expect(summary.getColumn(18).width).toBe(14);
 
     expect(result.filename).toMatch(
       /^raw-scores-round-1-\d{4}-\d{2}-\d{2}\.xlsx$/,
     );
+  });
+
+  it('uses a neutral header style without blue colors in every sheet', async () => {
+    const { workbook } = await exportWorkbook();
+
+    for (const sheet of workbook.worksheets) {
+      for (let row = 1; row <= sheet.rowCount; row++) {
+        for (let col = 1; col <= 20; col++) {
+          const fill = sheet.getCell(row, col).fill;
+          if (fill && fill.type === 'pattern' && fill.fgColor) {
+            expect(fill.fgColor.argb).not.toBe('FF1E40AF');
+            expect(fill.fgColor.argb).not.toBe('FF047857');
+          }
+        }
+      }
+    }
+
+    const ranking = workbook.getWorksheet('Ranking')!;
+    expect(ranking.getCell(1, 1).fill).toMatchObject({
+      pattern: 'solid',
+      fgColor: { argb: 'FFE5E7EB' },
+    });
+    expect(ranking.getCell(1, 1).font).toMatchObject({
+      bold: true,
+      color: { argb: 'FF000000' },
+    });
+
+    const overview = workbook.getWorksheet('Overview')!;
+    const sectionRow = findRowByFirstCell(overview, 'ข้อมูลรอบทุน');
+    expect(overview.getCell(sectionRow, 1).fill).toMatchObject({
+      pattern: 'solid',
+      fgColor: { argb: 'FFE5E7EB' },
+    });
   });
 
   it('lists comments in a separate Comments sheet, skipping empty text', async () => {

@@ -80,8 +80,8 @@ interface BuildOverviewParams {
 }
 
 const OVERVIEW_COLUMN_COUNT = 7;
-const OVERVIEW_SECTION_ARGB = 'FF1E40AF';
-const SUMMARY_HEADER_ARGB = 'FF047857';
+const HEADER_ARGB = 'FFE5E7EB';
+const HEADER_FONT_ARGB = 'FF000000';
 const NO_SCORE = '-';
 
 function summarizeScores(values: number[]): ScoreStats {
@@ -138,18 +138,25 @@ function formatDateTimeBangkok(date: Date | null): string {
   }).format(date);
 }
 
-function styleHeaderRow(row: ExcelJS.Row, bgArgb: string): void {
-  row.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-  row.fill = {
+function applyHeaderCellStyle(cell: ExcelJS.Cell): void {
+  cell.font = { bold: true, color: { argb: HEADER_FONT_ARGB } };
+  cell.fill = {
     type: 'pattern',
     pattern: 'solid',
-    fgColor: { argb: bgArgb },
+    fgColor: { argb: HEADER_ARGB },
   };
-  row.alignment = {
+  cell.alignment = {
     vertical: 'middle',
     horizontal: 'center',
     wrapText: true,
   };
+}
+
+function styleHeaderRow(row: ExcelJS.Row, columnCount?: number): void {
+  const count = columnCount ?? row.cellCount;
+  for (let col = 1; col <= count; col++) {
+    applyHeaderCellStyle(row.getCell(col));
+  }
   row.height = 28;
 }
 
@@ -279,9 +286,8 @@ export class EvaluationExportService {
       evaluators,
     });
     this.buildRankingSheet(workbook, rankedRows);
-    this.buildEvaluatorScoresSheet(workbook, rankedRows, evaluators);
     this.buildRawScoresSheet(workbook, rankedRows, subCriteria, targetScore);
-    this.buildSummarySheet(workbook, rankedRows, evaluators);
+    this.buildSummarySheet(workbook, rankedRows, evaluators, subCriteria);
     this.buildCommentsSheet(workbook, rankedRows, subCriteria);
 
     const arrayBuffer = await workbook.xlsx.writeBuffer();
@@ -395,13 +401,15 @@ export class EvaluationExportService {
     const row = sheet.addRow([title]);
     sheet.mergeCells(row.number, 1, row.number, OVERVIEW_COLUMN_COUNT);
     const cell = row.getCell(1);
-    cell.font = { bold: true, size: 12, color: { argb: 'FFFFFFFF' } };
-    cell.fill = {
-      type: 'pattern',
-      pattern: 'solid',
-      fgColor: { argb: OVERVIEW_SECTION_ARGB },
-    };
+    applyHeaderCellStyle(cell);
     cell.alignment = { vertical: 'middle', horizontal: 'left' };
+    for (let col = 2; col <= OVERVIEW_COLUMN_COUNT; col++) {
+      row.getCell(col).fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: HEADER_ARGB },
+      };
+    }
     row.height = 22;
   }
 
@@ -459,7 +467,7 @@ export class EvaluationExportService {
     );
 
     this.addOverviewSectionTitle(sheet, 'สรุปภาพรวม');
-    styleHeaderRow(sheet.addRow(['รายการ', 'ค่า']), OVERVIEW_SECTION_ARGB);
+    styleHeaderRow(sheet.addRow(['รายการ', 'ค่า']));
     const kpiRows: Array<[string, number, string | null]> = [
       ['จำนวนผู้สมัครทั้งหมด', params.rows.length, null],
       ['จำนวนผู้สมัครที่มีผลประเมิน', evaluatedRows.length, null],
@@ -488,7 +496,6 @@ export class EvaluationExportService {
         'คะแนนสูงสุด',
         'คะแนนต่ำสุด',
       ]),
-      OVERVIEW_SECTION_ARGB,
     );
     const facultyMap = new Map<string, RankedApplicantRow[]>();
     for (const row of params.rows) {
@@ -539,7 +546,6 @@ export class EvaluationExportService {
         'คะแนนต่ำสุด',
         'เวลาที่ส่งล่าสุด',
       ]),
-      OVERVIEW_SECTION_ARGB,
     );
     for (const evaluator of params.evaluators) {
       const evaluations = params.rows.flatMap((row) =>
@@ -582,7 +588,7 @@ export class EvaluationExportService {
       'จำนวนผู้ประเมิน',
       'คะแนนเฉลี่ย',
     ]);
-    styleHeaderRow(topHeaderRow, OVERVIEW_SECTION_ARGB);
+    styleHeaderRow(topHeaderRow);
     for (const app of params.rows.slice(0, 10)) {
       const row = sheet.addRow([
         app.rank,
@@ -622,7 +628,7 @@ export class EvaluationExportService {
       'จำนวนผู้ประเมิน',
       'คะแนนเฉลี่ย',
     ];
-    styleHeaderRow(sheet.addRow(headers), OVERVIEW_SECTION_ARGB);
+    styleHeaderRow(sheet.addRow(headers), headers.length);
 
     for (const app of rows) {
       const row = sheet.addRow([
@@ -643,89 +649,6 @@ export class EvaluationExportService {
     }
 
     applyColumnWidths(sheet, [8, 14, 10, 16, 16, 22, 22, 8, 8, 12, 14]);
-    applyAutoFilter(sheet, 1, headers.length);
-  }
-
-  /**
-   * ชีตเทียบคะแนนผู้ประเมินแต่ละคนรายผู้สมัคร พร้อมส่วนต่างสูงสุด-ต่ำสุด
-   */
-  private buildEvaluatorScoresSheet(
-    workbook: ExcelJS.Workbook,
-    rows: RankedApplicantRow[],
-    evaluators: EvaluatorColumn[],
-  ): void {
-    const sheet = workbook.addWorksheet('Evaluator Scores', {
-      views: [{ state: 'frozen', ySplit: 1 }],
-    });
-
-    const headers = [
-      'อันดับ',
-      'รหัสนักศึกษา',
-      'ชื่อ-สกุล',
-      'คณะ',
-      ...evaluators.map((e) => `คะแนน: ${e.name}`),
-      'คะแนนสูงสุด',
-      'คะแนนต่ำสุด',
-      'ส่วนต่าง (สูงสุด-ต่ำสุด)',
-    ];
-    styleHeaderRow(sheet.addRow(headers), OVERVIEW_SECTION_ARGB);
-
-    const evaluatorStartCol = 5;
-    const maxCol = evaluatorStartCol + evaluators.length;
-    const minCol = maxCol + 1;
-    const diffCol = maxCol + 2;
-
-    for (const app of rows) {
-      const scoreByEvaluatorId = new Map<number, number | null>();
-      for (const ev of app.evaluations) {
-        scoreByEvaluatorId.set(ev.evaluator.id, ev.totalScore);
-      }
-
-      const evaluatorCells: Array<number | string> = evaluators.map((e) => {
-        const score = scoreByEvaluatorId.get(e.id);
-        return score === undefined || score === null ? NO_SCORE : score;
-      });
-      const numericScores = app.evaluations
-        .map((ev) => ev.totalScore)
-        .filter((score): score is number => score !== null);
-      const hasScores = numericScores.length > 0;
-      const maxScore = hasScores ? Math.max(...numericScores) : null;
-      const minScore = hasScores ? Math.min(...numericScores) : null;
-      const diff =
-        maxScore !== null && minScore !== null ? maxScore - minScore : null;
-
-      const row = sheet.addRow([
-        app.rank,
-        sanitizeExcelCell(app.studentCode),
-        sanitizeExcelCell(app.fullName),
-        sanitizeExcelCell(app.faculty),
-        ...evaluatorCells,
-        maxScore ?? NO_SCORE,
-        minScore ?? NO_SCORE,
-        diff ?? NO_SCORE,
-      ]);
-
-      for (let i = 0; i < evaluators.length; i++) {
-        const cell = row.getCell(evaluatorStartCol + i);
-        if (typeof cell.value === 'number') {
-          cell.numFmt = '0.00';
-        }
-      }
-      if (maxScore !== null) row.getCell(maxCol).numFmt = '0.00';
-      if (minScore !== null) row.getCell(minCol).numFmt = '0.00';
-      if (diff !== null) row.getCell(diffCol).numFmt = '0.00';
-    }
-
-    applyColumnWidths(sheet, [
-      8,
-      14,
-      24,
-      22,
-      ...evaluators.map(() => 14),
-      12,
-      12,
-      18,
-    ]);
     applyAutoFilter(sheet, 1, headers.length);
   }
 
@@ -764,7 +687,7 @@ export class EvaluationExportService {
     }
     headers.push(`คะแนนรวม (เต็ม ${targetScore})`);
 
-    styleHeaderRow(sheet.addRow(headers), 'FF1E40AF');
+    styleHeaderRow(sheet.addRow(headers), headers.length);
 
     for (const app of rows) {
       for (const ev of app.evaluations) {
@@ -814,18 +737,26 @@ export class EvaluationExportService {
   }
 
   /**
-   * สรุปคะแนนรายผู้สมัคร (คอลัมน์สั้น) — ความคิดเห็น/ข้อความย้ายไปชีต Comments
+   * ชีตรวม Summary + Evaluator Scores:
+   * หนึ่งแถวต่อผู้สมัคร แสดงคะแนนรวมและคะแนนรายเกณฑ์ย่อยของผู้ประเมินแต่ละคน
+   * พร้อมคะแนนสูงสุด ต่ำสุด ส่วนต่าง และคะแนนเฉลี่ยรวม
+   * หัวตาราง 2 แถว: แถวบนเป็นชื่อกลุ่มผู้ประเมิน แถวล่างเป็นชื่อคอลัมน์
+   * (ความคิดเห็น/ข้อความอยู่ในชีต Comments)
    */
   private buildSummarySheet(
     workbook: ExcelJS.Workbook,
     rows: RankedApplicantRow[],
     evaluators: EvaluatorColumn[],
+    subCriteria: SubCriteriaColumn[],
   ): void {
     const sheet = workbook.addWorksheet('Summary', {
-      views: [{ state: 'frozen', ySplit: 1 }],
+      views: [{ state: 'frozen', ySplit: 2 }],
     });
 
-    const headers: string[] = [
+    const scoredCriteria = subCriteria.filter(
+      (sc) => sc.type === SubCriteriaType.SCORED,
+    );
+    const baseHeaders = [
       'อันดับ',
       'รหัสนักศึกษา',
       'ชื่อ-สกุล',
@@ -834,23 +765,77 @@ export class EvaluationExportService {
       'ชั้นปี',
       'GPAX',
       'จำนวนผู้ประเมิน',
-      ...evaluators.map((e) => `คะแนน: ${e.name}`),
+    ];
+    const summaryLabels = [
+      'คะแนนสูงสุด',
+      'คะแนนต่ำสุด',
+      'ส่วนต่าง (สูงสุด-ต่ำสุด)',
       'คะแนนเฉลี่ยรวม',
     ];
 
-    styleHeaderRow(sheet.addRow(headers), SUMMARY_HEADER_ARGB);
+    const groupCells: string[] = baseHeaders.map(() => '');
+    const subCells: string[] = [...baseHeaders];
+    const evaluatorBlocks: Array<{
+      id: number;
+      startCol: number;
+      endCol: number;
+    }> = [];
+
+    for (const evaluator of evaluators) {
+      const startCol = groupCells.length + 1;
+      groupCells.push(`ผู้ประเมิน: ${sanitizeExcelCell(evaluator.name)}`);
+      subCells.push('คะแนนรวม');
+      for (const sc of scoredCriteria) {
+        groupCells.push('');
+        subCells.push(sanitizeExcelCell(sc.title));
+      }
+      evaluatorBlocks.push({
+        id: evaluator.id,
+        startCol,
+        endCol: groupCells.length,
+      });
+    }
+
+    const summaryStartCol = groupCells.length + 1;
+    groupCells.push('สรุปคะแนน');
+    for (let i = 1; i < summaryLabels.length; i++) {
+      groupCells.push('');
+    }
+    subCells.push(...summaryLabels);
+
+    const totalColumns = groupCells.length;
+    const groupRow = sheet.addRow(groupCells);
+    const subHeaderRow = sheet.addRow(subCells);
+
+    for (const block of evaluatorBlocks) {
+      sheet.mergeCells(
+        groupRow.number,
+        block.startCol,
+        groupRow.number,
+        block.endCol,
+      );
+    }
+    sheet.mergeCells(
+      groupRow.number,
+      summaryStartCol,
+      groupRow.number,
+      totalColumns,
+    );
+    styleHeaderRow(groupRow, totalColumns);
+    styleHeaderRow(subHeaderRow, totalColumns);
+
+    const maxCol = summaryStartCol;
+    const minCol = summaryStartCol + 1;
+    const diffCol = summaryStartCol + 2;
+    const averageCol = summaryStartCol + 3;
 
     for (const app of rows) {
-      const scoreByEvaluatorId = new Map<number, number | null>();
+      const evaluationByEvaluatorId = new Map<number, ExportEvaluationRecord>();
       for (const ev of app.evaluations) {
-        scoreByEvaluatorId.set(ev.evaluator.id, ev.totalScore);
+        evaluationByEvaluatorId.set(ev.evaluator.id, ev);
       }
 
-      const evaluatorScores = evaluators.map(
-        (e) => scoreByEvaluatorId.get(e.id) ?? null,
-      );
-
-      const addedRow = sheet.addRow([
+      const rowValues: Array<string | number> = [
         app.rank,
         sanitizeExcelCell(app.studentCode),
         sanitizeExcelCell(app.fullName),
@@ -859,14 +844,50 @@ export class EvaluationExportService {
         app.studyYear,
         app.gpa,
         app.finalScore.count,
-        ...evaluatorScores,
-        app.finalScore.average,
-      ]);
+      ];
 
+      for (const evaluator of evaluators) {
+        const ev = evaluationByEvaluatorId.get(evaluator.id);
+        rowValues.push(ev?.totalScore ?? NO_SCORE);
+        for (const sc of scoredCriteria) {
+          const item = ev?.items.find((it) => it.subCriteriaId === sc.id);
+          rowValues.push(item?.score ?? NO_SCORE);
+        }
+      }
+
+      const numericScores = app.evaluations
+        .map((ev) => ev.totalScore)
+        .filter((score): score is number => score !== null);
+      const hasScores = numericScores.length > 0;
+      const maxScore = hasScores ? Math.max(...numericScores) : null;
+      const minScore = hasScores ? Math.min(...numericScores) : null;
+      const diff =
+        maxScore !== null && minScore !== null ? maxScore - minScore : null;
+
+      rowValues.push(
+        maxScore ?? NO_SCORE,
+        minScore ?? NO_SCORE,
+        diff ?? NO_SCORE,
+        app.finalScore.average,
+      );
+
+      const addedRow = sheet.addRow(rowValues);
       addedRow.getCell(7).numFmt = '0.00';
-      addedRow.getCell(headers.length).numFmt = '0.00';
+      addedRow.getCell(averageCol).numFmt = '0.00';
+      if (maxScore !== null) addedRow.getCell(maxCol).numFmt = '0.00';
+      if (minScore !== null) addedRow.getCell(minCol).numFmt = '0.00';
+      if (diff !== null) addedRow.getCell(diffCol).numFmt = '0.00';
+      for (const block of evaluatorBlocks) {
+        for (let col = block.startCol; col <= block.endCol; col++) {
+          const cell = addedRow.getCell(col);
+          if (typeof cell.value === 'number') {
+            cell.numFmt = '0.00';
+          }
+        }
+      }
     }
 
+    const evaluatorBlockWidth = 1 + scoredCriteria.length;
     applyColumnWidths(sheet, [
       8,
       14,
@@ -876,10 +897,13 @@ export class EvaluationExportService {
       8,
       8,
       12,
-      ...evaluators.map(() => 12),
+      ...evaluators.flatMap(() => Array<number>(evaluatorBlockWidth).fill(10)),
+      12,
+      12,
+      16,
       14,
     ]);
-    applyAutoFilter(sheet, 1, headers.length);
+    applyAutoFilter(sheet, subHeaderRow.number, totalColumns);
   }
 
   /**
@@ -908,7 +932,7 @@ export class EvaluationExportService {
       'ผู้ประเมิน',
       'ความคิดเห็น / ข้อความ',
     ];
-    styleHeaderRow(sheet.addRow(headers), OVERVIEW_SECTION_ARGB);
+    styleHeaderRow(sheet.addRow(headers), headers.length);
 
     for (const app of rows) {
       for (const sc of commentColumns) {
