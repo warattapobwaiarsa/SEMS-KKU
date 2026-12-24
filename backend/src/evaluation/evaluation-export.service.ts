@@ -58,6 +58,39 @@ export interface ExportRawScoresResult {
   filename: string;
 }
 
+interface ScoreStats {
+  average: number;
+  max: number;
+  min: number;
+}
+
+interface BuildOverviewParams {
+  roundName: string;
+  academicYear: number;
+  semester: number;
+  targetScore: number;
+  facultyFilter: string | null;
+  exportedAt: Date;
+  exportedBy: string | null;
+  rows: RankedApplicantRow[];
+  evaluators: EvaluatorColumn[];
+}
+
+const OVERVIEW_COLUMN_COUNT = 7;
+const OVERVIEW_SECTION_ARGB = 'FF1E40AF';
+
+function summarizeScores(values: number[]): ScoreStats {
+  if (values.length === 0) {
+    return { average: 0, max: 0, min: 0 };
+  }
+  const sum = values.reduce((total, value) => total + value, 0);
+  return {
+    average: sum / values.length,
+    max: values.reduce((acc, value) => Math.max(acc, value)),
+    min: values.reduce((acc, value) => Math.min(acc, value)),
+  };
+}
+
 const FORMULA_PREFIX_REGEX = /^[=+\-@\t\r]/;
 
 /**
@@ -205,11 +238,24 @@ export class EvaluationExportService {
     const subCriteria = round.criteria?.subCriteria ?? [];
     const targetScore = round.criteria?.targetScore ?? 100;
     const evaluators = this.collectUniqueEvaluators(rankedRows);
+    const exportedAt = new Date();
+    const exportedBy = await this.findActorName(actorId);
 
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'SEMS-KKU';
-    workbook.created = new Date();
+    workbook.created = exportedAt;
 
+    this.buildOverviewSheet(workbook, {
+      roundName: round.name,
+      academicYear: round.academicYear,
+      semester: round.semester,
+      targetScore,
+      facultyFilter: facultyFilter ?? null,
+      exportedAt,
+      exportedBy,
+      rows: rankedRows,
+      evaluators,
+    });
     this.buildRawScoresSheet(workbook, rankedRows, subCriteria, targetScore);
     this.buildSummarySheet(workbook, rankedRows, evaluators, subCriteria);
 
@@ -242,6 +288,17 @@ export class EvaluationExportService {
       buffer,
       filename: `raw-scores-round-${roundId}-${dateTag}.xlsx`,
     };
+  }
+
+  private async findActorName(actorId?: number): Promise<string | null> {
+    if (!actorId) {
+      return null;
+    }
+    const actor = await this.prismaService.user.findUnique({
+      where: { id: actorId },
+      select: { name: true },
+    });
+    return actor?.name ?? null;
   }
 
   private rankApplicants(
@@ -301,6 +358,222 @@ export class EvaluationExportService {
       }
     }
     return Array.from(map.values()).sort((a, b) => a.id - b.id);
+  }
+
+  private addOverviewSectionTitle(
+    sheet: ExcelJS.Worksheet,
+    title: string,
+  ): void {
+    const row = sheet.addRow([title]);
+    sheet.mergeCells(row.number, 1, row.number, OVERVIEW_COLUMN_COUNT);
+    const cell = row.getCell(1);
+    cell.font = { bold: true, size: 12, color: { argb: 'FFFFFFFF' } };
+    cell.fill = {
+      type: 'pattern',
+      pattern: 'solid',
+      fgColor: { argb: OVERVIEW_SECTION_ARGB },
+    };
+    cell.alignment = { vertical: 'middle', horizontal: 'left' };
+    row.height = 22;
+  }
+
+  private buildOverviewSheet(
+    workbook: ExcelJS.Workbook,
+    params: BuildOverviewParams,
+  ): void {
+    const sheet = workbook.addWorksheet('Overview');
+    const widths = [28, 28, 20, 20, 16, 16, 22];
+    widths.forEach((width, index) => {
+      sheet.getColumn(index + 1).width = width;
+    });
+
+    // 1) ส่วนหัวรายงาน
+    const titleRow = sheet.addRow(['รายงานสรุปผลการประเมินรอบทุน']);
+    sheet.mergeCells(1, 1, 1, OVERVIEW_COLUMN_COUNT);
+    titleRow.getCell(1).font = { bold: true, size: 14 };
+    titleRow.getCell(1).alignment = {
+      horizontal: 'center',
+      vertical: 'middle',
+    };
+    titleRow.height = 26;
+    sheet.addRow([]);
+
+    this.addOverviewSectionTitle(sheet, 'ข้อมูลรอบทุน');
+    const infoRows: Array<[string, string | number]> = [
+      ['ชื่อรอบทุน', sanitizeExcelCell(params.roundName)],
+      ['ปีการศึกษา / ภาคเรียน', `${params.academicYear} / ${params.semester}`],
+      ['คะแนนเต็มของรอบ', params.targetScore],
+      ['วันที่ส่งออก', formatDateTimeBangkok(params.exportedAt)],
+      [
+        'ตัวกรองคณะ',
+        params.facultyFilter
+          ? sanitizeExcelCell(params.facultyFilter)
+          : 'ทั้งหมด',
+      ],
+      [
+        'ผู้ส่งออก',
+        params.exportedBy ? sanitizeExcelCell(params.exportedBy) : 'ไม่ระบุ',
+      ],
+    ];
+    for (const [label, value] of infoRows) {
+      const row = sheet.addRow([label, value]);
+      row.getCell(1).font = { bold: true };
+    }
+    sheet.addRow([]);
+
+    // 2) การ์ดสรุป (KPI)
+    const evaluatedRows = params.rows.filter(
+      (row) => row.evaluations.length > 0,
+    );
+    const totalEvaluations = params.rows.reduce(
+      (sum, row) => sum + row.evaluations.length,
+      0,
+    );
+    const roundStats = summarizeScores(
+      evaluatedRows.map((row) => row.finalScore.average),
+    );
+
+    this.addOverviewSectionTitle(sheet, 'สรุปภาพรวม');
+    styleHeaderRow(sheet.addRow(['รายการ', 'ค่า']), OVERVIEW_SECTION_ARGB);
+    const kpiRows: Array<[string, number, string | null]> = [
+      ['จำนวนผู้สมัครทั้งหมด', params.rows.length, null],
+      ['จำนวนผู้สมัครที่มีผลประเมิน', evaluatedRows.length, null],
+      ['จำนวนผู้ประเมินที่ส่งผลแล้ว', params.evaluators.length, null],
+      ['จำนวนผลประเมินที่ Submitted', totalEvaluations, null],
+      ['คะแนนเฉลี่ยของรอบ', roundStats.average, '0.00'],
+      ['คะแนนสูงสุดของรอบ', roundStats.max, '0.00'],
+      ['คะแนนต่ำสุดของรอบ', roundStats.min, '0.00'],
+    ];
+    for (const [label, value, numFmt] of kpiRows) {
+      const row = sheet.addRow([label, value]);
+      row.getCell(1).font = { bold: true };
+      if (numFmt) {
+        row.getCell(2).numFmt = numFmt;
+      }
+    }
+    sheet.addRow([]);
+
+    // 3) ตารางสรุปตามคณะ
+    this.addOverviewSectionTitle(sheet, 'สรุปตามคณะ');
+    styleHeaderRow(
+      sheet.addRow([
+        'คณะ',
+        'จำนวนผู้สมัคร',
+        'คะแนนเฉลี่ย',
+        'คะแนนสูงสุด',
+        'คะแนนต่ำสุด',
+      ]),
+      OVERVIEW_SECTION_ARGB,
+    );
+    const facultyMap = new Map<string, RankedApplicantRow[]>();
+    for (const row of params.rows) {
+      const list = facultyMap.get(row.faculty) ?? [];
+      list.push(row);
+      facultyMap.set(row.faculty, list);
+    }
+    const facultyNames = Array.from(facultyMap.keys()).sort((a, b) =>
+      a.localeCompare(b, 'th'),
+    );
+    for (const faculty of facultyNames) {
+      const list = facultyMap.get(faculty) ?? [];
+      const stats = summarizeScores(
+        list
+          .filter((row) => row.evaluations.length > 0)
+          .map((row) => row.finalScore.average),
+      );
+      const row = sheet.addRow([
+        sanitizeExcelCell(faculty),
+        list.length,
+        stats.average,
+        stats.max,
+        stats.min,
+      ]);
+      row.getCell(3).numFmt = '0.00';
+      row.getCell(4).numFmt = '0.00';
+      row.getCell(5).numFmt = '0.00';
+    }
+    const facultyNote = sheet.addRow([
+      'หมายเหตุ: คะแนนเฉลี่ย/สูงสุด/ต่ำสุด คำนวณจากผู้สมัครที่มีผลประเมิน Submitted เท่านั้น',
+    ]);
+    facultyNote.getCell(1).font = {
+      italic: true,
+      size: 10,
+      color: { argb: 'FF6B7280' },
+    };
+    sheet.addRow([]);
+
+    // 4) ตารางสรุปตามผู้ประเมิน
+    this.addOverviewSectionTitle(sheet, 'สรุปตามผู้ประเมิน');
+    styleHeaderRow(
+      sheet.addRow([
+        'ผู้ประเมิน',
+        'อีเมล',
+        'จำนวนที่ประเมิน',
+        'คะแนนเฉลี่ยที่ให้',
+        'คะแนนสูงสุด',
+        'คะแนนต่ำสุด',
+        'เวลาที่ส่งล่าสุด',
+      ]),
+      OVERVIEW_SECTION_ARGB,
+    );
+    for (const evaluator of params.evaluators) {
+      const evaluations = params.rows.flatMap((row) =>
+        row.evaluations.filter((ev) => ev.evaluator.id === evaluator.id),
+      );
+      const scores = evaluations
+        .map((ev) => ev.totalScore)
+        .filter((score): score is number => score !== null);
+      const stats = summarizeScores(scores);
+      const latestSubmittedAt = evaluations.reduce<Date | null>(
+        (latest, ev) => {
+          if (!ev.submittedAt) return latest;
+          if (!latest || ev.submittedAt > latest) return ev.submittedAt;
+          return latest;
+        },
+        null,
+      );
+      const row = sheet.addRow([
+        sanitizeExcelCell(evaluator.name),
+        sanitizeExcelCell(evaluator.email),
+        evaluations.length,
+        stats.average,
+        stats.max,
+        stats.min,
+        formatDateTimeBangkok(latestSubmittedAt),
+      ]);
+      row.getCell(4).numFmt = '0.00';
+      row.getCell(5).numFmt = '0.00';
+      row.getCell(6).numFmt = '0.00';
+    }
+    sheet.addRow([]);
+
+    // 5) ตาราง 10 อันดับแรก
+    this.addOverviewSectionTitle(sheet, 'ผู้สมัคร 10 อันดับแรก');
+    const topHeaderRow = sheet.addRow([
+      'อันดับ',
+      'รหัสนักศึกษา',
+      'ชื่อ-สกุล',
+      'คณะ',
+      'จำนวนผู้ประเมิน',
+      'คะแนนเฉลี่ย',
+    ]);
+    styleHeaderRow(topHeaderRow, OVERVIEW_SECTION_ARGB);
+    for (const app of params.rows.slice(0, 10)) {
+      const row = sheet.addRow([
+        app.rank,
+        sanitizeExcelCell(app.studentCode),
+        sanitizeExcelCell(app.fullName),
+        sanitizeExcelCell(app.faculty),
+        app.finalScore.count,
+        app.finalScore.average,
+      ]);
+      row.getCell(6).numFmt = '0.00';
+    }
+    // Excel เปิด AutoFilter ได้ 1 จุดต่อชีต จึงวางที่ตาราง 10 อันดับแรก
+    sheet.autoFilter = {
+      from: { row: topHeaderRow.number, column: 1 },
+      to: { row: topHeaderRow.number, column: 6 },
+    };
   }
 
   private buildRawScoresSheet(
@@ -384,6 +657,10 @@ export class EvaluationExportService {
     sheet.getColumn(1).width = 10;
     sheet.getColumn(6).width = 10;
     sheet.getColumn(7).width = 10;
+    sheet.autoFilter = {
+      from: { row: 1, column: 1 },
+      to: { row: 1, column: headers.length },
+    };
   }
 
   private buildSummarySheet(
@@ -477,5 +754,9 @@ export class EvaluationExportService {
     sheet.getColumn(1).width = 10;
     sheet.getColumn(6).width = 10;
     sheet.getColumn(7).width = 10;
+    sheet.autoFilter = {
+      from: { row: 1, column: 1 },
+      to: { row: 1, column: headers.length },
+    };
   }
 }
