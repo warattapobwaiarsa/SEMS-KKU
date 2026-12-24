@@ -39,6 +39,12 @@ function makeApplicant(
     evaluator: { id: number; name: string; email: string };
     totalScore: number | null;
     submittedAt: Date | null;
+    items?: Array<{
+      subCriteriaId: number;
+      score: number | null;
+      comment: string | null;
+      textValue: string | null;
+    }>;
   }>,
 ) {
   return {
@@ -55,7 +61,7 @@ function makeApplicant(
       totalScore: ev.totalScore,
       submittedAt: ev.submittedAt,
       evaluator: ev.evaluator,
-      items: [],
+      items: ev.items ?? [],
     })),
   };
 }
@@ -69,6 +75,14 @@ const applicantsFixture = [
       evaluator: evaluator1,
       totalScore: 80,
       submittedAt: new Date('2026-12-01T03:00:00Z'),
+      items: [
+        {
+          subCriteriaId: 101,
+          score: 40,
+          comment: 'ดีมาก',
+          textValue: null,
+        },
+      ],
     },
     {
       evaluator: evaluator2,
@@ -81,6 +95,14 @@ const applicantsFixture = [
       evaluator: evaluator1,
       totalScore: 70,
       submittedAt: new Date('2026-12-01T04:00:00Z'),
+      items: [
+        {
+          subCriteriaId: 101,
+          score: 30,
+          comment: 'ควรปรับปรุง',
+          textValue: null,
+        },
+      ],
     },
   ]),
   makeApplicant('A003', 'คณะวิศวกรรมศาสตร์', []),
@@ -155,8 +177,11 @@ describe('EvaluationExportService.exportRoundRawScores', () => {
 
     expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual([
       'Overview',
+      'Ranking',
+      'Evaluator Scores',
       'Raw Scores',
       'Summary',
+      'Comments',
     ]);
   });
 
@@ -348,7 +373,106 @@ describe('EvaluationExportService.exportRoundRawScores', () => {
     expect(cellText(sheet, headerRow + 4, 5)).toBe('0');
   });
 
-  it('keeps the existing Raw Scores and Summary sheets unchanged', async () => {
+  it('lists applicants with score and info in rank order in Ranking', async () => {
+    const { workbook } = await exportWorkbook();
+    const sheet = workbook.getWorksheet('Ranking')!;
+
+    const headers: string[] = [];
+    for (let col = 1; col <= 11; col++) {
+      headers.push(cellText(sheet, 1, col));
+    }
+    expect(headers).toEqual([
+      'อันดับ',
+      'รหัสนักศึกษา',
+      'คำนำหน้า',
+      'ชื่อ',
+      'นามสกุล',
+      'คณะ',
+      'สาขา',
+      'ชั้นปี',
+      'GPAX',
+      'จำนวนผู้ประเมิน',
+      'คะแนนเฉลี่ย',
+    ]);
+
+    // A004 (100) -> A001 (85) -> A002 (70) -> A003 (0)
+    expect(cellText(sheet, 2, 1)).toBe('1');
+    expect(cellText(sheet, 2, 2)).toBe('A004');
+    expect(cellText(sheet, 2, 3)).toBe('นาย');
+    expect(cellText(sheet, 2, 4)).toBe('ทดสอบ');
+    expect(cellText(sheet, 2, 5)).toBe('A004');
+    expect(cellText(sheet, 2, 6)).toBe('คณะวิศวกรรมศาสตร์');
+    expect(cellText(sheet, 2, 7)).toBe('สาขาทดสอบ');
+    expect(cellText(sheet, 2, 8)).toBe('3');
+    expect(cellText(sheet, 2, 9)).toBe('3.5');
+    expect(cellText(sheet, 2, 10)).toBe('1');
+    expect(Number(cellText(sheet, 2, 11))).toBe(100);
+
+    expect(cellText(sheet, 3, 1)).toBe('2');
+    expect(cellText(sheet, 3, 2)).toBe('A001');
+    expect(Number(cellText(sheet, 3, 11))).toBeCloseTo(85, 5);
+
+    expect(cellText(sheet, 4, 2)).toBe('A002');
+    expect(cellText(sheet, 5, 2)).toBe('A003');
+    expect(cellText(sheet, 5, 10)).toBe('0');
+
+    expect(sheet.getColumn(1).width).toBe(8);
+    expect(sheet.getColumn(2).width).toBe(14);
+    expect(sheet.getColumn(6).width).toBe(22);
+  });
+
+  it('compares evaluator scores and calculates the score difference', async () => {
+    const { workbook } = await exportWorkbook();
+    const sheet = workbook.getWorksheet('Evaluator Scores')!;
+
+    const headers: string[] = [];
+    for (let col = 1; col <= 9; col++) {
+      headers.push(cellText(sheet, 1, col));
+    }
+    expect(headers).toEqual([
+      'อันดับ',
+      'รหัสนักศึกษา',
+      'ชื่อ-สกุล',
+      'คณะ',
+      'คะแนน: อ.สมชาย',
+      'คะแนน: อ.สมหญิง',
+      'คะแนนสูงสุด',
+      'คะแนนต่ำสุด',
+      'ส่วนต่าง (สูงสุด-ต่ำสุด)',
+    ]);
+
+    // row 2 = A004 (evaluator2 = 100 only)
+    expect(cellText(sheet, 2, 2)).toBe('A004');
+    expect(cellText(sheet, 2, 5)).toBe('-');
+    expect(cellText(sheet, 2, 6)).toBe('100');
+    expect(cellText(sheet, 2, 7)).toBe('100');
+    expect(cellText(sheet, 2, 8)).toBe('100');
+    expect(cellText(sheet, 2, 9)).toBe('0');
+
+    // row 3 = A001 (80 and 90 -> diff 10)
+    expect(cellText(sheet, 3, 2)).toBe('A001');
+    expect(cellText(sheet, 3, 5)).toBe('80');
+    expect(cellText(sheet, 3, 6)).toBe('90');
+    expect(cellText(sheet, 3, 7)).toBe('90');
+    expect(cellText(sheet, 3, 8)).toBe('80');
+    expect(cellText(sheet, 3, 9)).toBe('10');
+
+    // row 4 = A002 (evaluator1 = 70 only)
+    expect(cellText(sheet, 4, 2)).toBe('A002');
+    expect(cellText(sheet, 4, 5)).toBe('70');
+    expect(cellText(sheet, 4, 6)).toBe('-');
+    expect(cellText(sheet, 4, 9)).toBe('0');
+
+    // row 5 = A003 (no evaluations -> all dashes)
+    expect(cellText(sheet, 5, 2)).toBe('A003');
+    expect(cellText(sheet, 5, 5)).toBe('-');
+    expect(cellText(sheet, 5, 6)).toBe('-');
+    expect(cellText(sheet, 5, 7)).toBe('-');
+    expect(cellText(sheet, 5, 8)).toBe('-');
+    expect(cellText(sheet, 5, 9)).toBe('-');
+  });
+
+  it('keeps Raw Scores and the compact Summary without long text columns', async () => {
     const { workbook, result } = await exportWorkbook();
     const rawScores = workbook.getWorksheet('Raw Scores')!;
     const summary = workbook.getWorksheet('Summary')!;
@@ -358,7 +482,12 @@ describe('EvaluationExportService.exportRoundRawScores', () => {
 
     expect(cellText(summary, 1, 1)).toBe('อันดับ');
     expect(cellText(summary, 1, 8)).toBe('จำนวนผู้ประเมิน');
-    // ไม่มีคอลัมน์ "ผ่านเป้า" ในชีต Summary
+    // Summary มี 11 คอลัมน์: ข้อมูลผู้สมัคร 8 คอลัมน์ + คะแนนผู้ประเมิน 2 คอลัมน์ + คะแนนเฉลี่ยรวม
+    expect(cellText(summary, 1, 9)).toBe('คะแนน: อ.สมชาย');
+    expect(cellText(summary, 1, 10)).toBe('คะแนน: อ.สมหญิง');
+    expect(cellText(summary, 1, 11)).toBe('คะแนนเฉลี่ยรวม');
+    expect(cellText(summary, 1, 12)).toBe('');
+
     const summaryHeaders: string[] = [];
     for (let col = 1; col <= 20; col++) {
       summaryHeaders.push(cellText(summary, 1, col));
@@ -366,10 +495,58 @@ describe('EvaluationExportService.exportRoundRawScores', () => {
     expect(summaryHeaders.some((text) => text.includes('ผ่านเป้า'))).toBe(
       false,
     );
+    expect(
+      summaryHeaders.some(
+        (text) => text.startsWith('ความเห็น') || text.endsWith('(ข้อความ)'),
+      ),
+    ).toBe(false);
+
+    // ความกว้างคอลัมน์แคบลงตามที่กำหนด
+    expect(summary.getColumn(1).width).toBe(8);
+    expect(summary.getColumn(2).width).toBe(14);
+    expect(summary.getColumn(3).width).toBe(22);
+    expect(summary.getColumn(6).width).toBe(8);
+    expect(summary.getColumn(7).width).toBe(8);
+    expect(summary.getColumn(8).width).toBe(12);
+    expect(summary.getColumn(9).width).toBe(12);
+    expect(summary.getColumn(11).width).toBe(14);
 
     expect(result.filename).toMatch(
       /^raw-scores-round-1-\d{4}-\d{2}-\d{2}\.xlsx$/,
     );
+  });
+
+  it('lists comments in a separate Comments sheet, skipping empty text', async () => {
+    const { workbook } = await exportWorkbook();
+    const sheet = workbook.getWorksheet('Comments')!;
+
+    const headers: string[] = [];
+    for (let col = 1; col <= 6; col++) {
+      headers.push(cellText(sheet, 1, col));
+    }
+    expect(headers).toEqual([
+      'อันดับ',
+      'รหัสนักศึกษา',
+      'ชื่อ-สกุล',
+      'เกณฑ์ย่อย',
+      'ผู้ประเมิน',
+      'ความคิดเห็น / ข้อความ',
+    ]);
+
+    // เฉพาะ 2 ความเห็นที่มีข้อความ: A001 (อันดับ 2) และ A002 (อันดับ 3)
+    expect(sheet.rowCount).toBe(3);
+
+    expect(cellText(sheet, 2, 1)).toBe('2');
+    expect(cellText(sheet, 2, 2)).toBe('A001');
+    expect(cellText(sheet, 2, 4)).toBe('ความรู้');
+    expect(cellText(sheet, 2, 5)).toBe('อ.สมชาย');
+    expect(cellText(sheet, 2, 6)).toBe('ดีมาก');
+
+    expect(cellText(sheet, 3, 1)).toBe('3');
+    expect(cellText(sheet, 3, 2)).toBe('A002');
+    expect(cellText(sheet, 3, 6)).toBe('ควรปรับปรุง');
+
+    expect(sheet.getColumn(6).width).toBe(60);
   });
 
   it('records an audit log after export', async () => {

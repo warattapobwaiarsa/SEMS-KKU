@@ -44,6 +44,9 @@ interface ExportEvaluationRecord {
 interface RankedApplicantRow {
   rank: number;
   studentCode: string;
+  titlePrefix: string;
+  firstName: string;
+  lastName: string;
   fullName: string;
   faculty: string;
   major: string;
@@ -78,6 +81,8 @@ interface BuildOverviewParams {
 
 const OVERVIEW_COLUMN_COUNT = 7;
 const OVERVIEW_SECTION_ARGB = 'FF1E40AF';
+const SUMMARY_HEADER_ARGB = 'FF047857';
+const NO_SCORE = '-';
 
 function summarizeScores(values: number[]): ScoreStats {
   if (values.length === 0) {
@@ -88,6 +93,23 @@ function summarizeScores(values: number[]): ScoreStats {
     average: sum / values.length,
     max: values.reduce((acc, value) => Math.max(acc, value)),
     min: values.reduce((acc, value) => Math.min(acc, value)),
+  };
+}
+
+function applyColumnWidths(sheet: ExcelJS.Worksheet, widths: number[]): void {
+  widths.forEach((width, index) => {
+    sheet.getColumn(index + 1).width = width;
+  });
+}
+
+function applyAutoFilter(
+  sheet: ExcelJS.Worksheet,
+  headerRowNumber: number,
+  columnCount: number,
+): void {
+  sheet.autoFilter = {
+    from: { row: headerRowNumber, column: 1 },
+    to: { row: headerRowNumber, column: columnCount },
   };
 }
 
@@ -256,8 +278,11 @@ export class EvaluationExportService {
       rows: rankedRows,
       evaluators,
     });
+    this.buildRankingSheet(workbook, rankedRows);
+    this.buildEvaluatorScoresSheet(workbook, rankedRows, evaluators);
     this.buildRawScoresSheet(workbook, rankedRows, subCriteria, targetScore);
-    this.buildSummarySheet(workbook, rankedRows, evaluators, subCriteria);
+    this.buildSummarySheet(workbook, rankedRows, evaluators);
+    this.buildCommentsSheet(workbook, rankedRows, subCriteria);
 
     const arrayBuffer = await workbook.xlsx.writeBuffer();
     const buffer = Buffer.from(arrayBuffer);
@@ -323,6 +348,9 @@ export class EvaluationExportService {
       );
       return {
         studentCode: applicant.studentCode,
+        titlePrefix: applicant.titlePrefix,
+        firstName: applicant.firstName,
+        lastName: applicant.lastName,
         fullName: `${applicant.titlePrefix}${applicant.firstName} ${applicant.lastName}`,
         faculty: applicant.faculty,
         major: applicant.major,
@@ -382,10 +410,7 @@ export class EvaluationExportService {
     params: BuildOverviewParams,
   ): void {
     const sheet = workbook.addWorksheet('Overview');
-    const widths = [28, 28, 20, 20, 16, 16, 22];
-    widths.forEach((width, index) => {
-      sheet.getColumn(index + 1).width = width;
-    });
+    applyColumnWidths(sheet, [28, 28, 20, 20, 16, 16, 22]);
 
     // 1) ส่วนหัวรายงาน
     const titleRow = sheet.addRow(['รายงานสรุปผลการประเมินรอบทุน']);
@@ -570,10 +595,138 @@ export class EvaluationExportService {
       row.getCell(6).numFmt = '0.00';
     }
     // Excel เปิด AutoFilter ได้ 1 จุดต่อชีต จึงวางที่ตาราง 10 อันดับแรก
-    sheet.autoFilter = {
-      from: { row: topHeaderRow.number, column: 1 },
-      to: { row: topHeaderRow.number, column: 6 },
-    };
+    applyAutoFilter(sheet, topHeaderRow.number, 6);
+  }
+
+  /**
+   * ชีตรายชื่อผู้สมัครพร้อมคะแนน เรียงตามอันดับ (อันดับเดียวกับระบบ)
+   */
+  private buildRankingSheet(
+    workbook: ExcelJS.Workbook,
+    rows: RankedApplicantRow[],
+  ): void {
+    const sheet = workbook.addWorksheet('Ranking', {
+      views: [{ state: 'frozen', ySplit: 1 }],
+    });
+
+    const headers = [
+      'อันดับ',
+      'รหัสนักศึกษา',
+      'คำนำหน้า',
+      'ชื่อ',
+      'นามสกุล',
+      'คณะ',
+      'สาขา',
+      'ชั้นปี',
+      'GPAX',
+      'จำนวนผู้ประเมิน',
+      'คะแนนเฉลี่ย',
+    ];
+    styleHeaderRow(sheet.addRow(headers), OVERVIEW_SECTION_ARGB);
+
+    for (const app of rows) {
+      const row = sheet.addRow([
+        app.rank,
+        sanitizeExcelCell(app.studentCode),
+        sanitizeExcelCell(app.titlePrefix),
+        sanitizeExcelCell(app.firstName),
+        sanitizeExcelCell(app.lastName),
+        sanitizeExcelCell(app.faculty),
+        sanitizeExcelCell(app.major),
+        app.studyYear,
+        app.gpa,
+        app.finalScore.count,
+        app.finalScore.average,
+      ]);
+      row.getCell(9).numFmt = '0.00';
+      row.getCell(11).numFmt = '0.00';
+    }
+
+    applyColumnWidths(sheet, [8, 14, 10, 16, 16, 22, 22, 8, 8, 12, 14]);
+    applyAutoFilter(sheet, 1, headers.length);
+  }
+
+  /**
+   * ชีตเทียบคะแนนผู้ประเมินแต่ละคนรายผู้สมัคร พร้อมส่วนต่างสูงสุด-ต่ำสุด
+   */
+  private buildEvaluatorScoresSheet(
+    workbook: ExcelJS.Workbook,
+    rows: RankedApplicantRow[],
+    evaluators: EvaluatorColumn[],
+  ): void {
+    const sheet = workbook.addWorksheet('Evaluator Scores', {
+      views: [{ state: 'frozen', ySplit: 1 }],
+    });
+
+    const headers = [
+      'อันดับ',
+      'รหัสนักศึกษา',
+      'ชื่อ-สกุล',
+      'คณะ',
+      ...evaluators.map((e) => `คะแนน: ${e.name}`),
+      'คะแนนสูงสุด',
+      'คะแนนต่ำสุด',
+      'ส่วนต่าง (สูงสุด-ต่ำสุด)',
+    ];
+    styleHeaderRow(sheet.addRow(headers), OVERVIEW_SECTION_ARGB);
+
+    const evaluatorStartCol = 5;
+    const maxCol = evaluatorStartCol + evaluators.length;
+    const minCol = maxCol + 1;
+    const diffCol = maxCol + 2;
+
+    for (const app of rows) {
+      const scoreByEvaluatorId = new Map<number, number | null>();
+      for (const ev of app.evaluations) {
+        scoreByEvaluatorId.set(ev.evaluator.id, ev.totalScore);
+      }
+
+      const evaluatorCells: Array<number | string> = evaluators.map((e) => {
+        const score = scoreByEvaluatorId.get(e.id);
+        return score === undefined || score === null ? NO_SCORE : score;
+      });
+      const numericScores = app.evaluations
+        .map((ev) => ev.totalScore)
+        .filter((score): score is number => score !== null);
+      const hasScores = numericScores.length > 0;
+      const maxScore = hasScores ? Math.max(...numericScores) : null;
+      const minScore = hasScores ? Math.min(...numericScores) : null;
+      const diff =
+        maxScore !== null && minScore !== null ? maxScore - minScore : null;
+
+      const row = sheet.addRow([
+        app.rank,
+        sanitizeExcelCell(app.studentCode),
+        sanitizeExcelCell(app.fullName),
+        sanitizeExcelCell(app.faculty),
+        ...evaluatorCells,
+        maxScore ?? NO_SCORE,
+        minScore ?? NO_SCORE,
+        diff ?? NO_SCORE,
+      ]);
+
+      for (let i = 0; i < evaluators.length; i++) {
+        const cell = row.getCell(evaluatorStartCol + i);
+        if (typeof cell.value === 'number') {
+          cell.numFmt = '0.00';
+        }
+      }
+      if (maxScore !== null) row.getCell(maxCol).numFmt = '0.00';
+      if (minScore !== null) row.getCell(minCol).numFmt = '0.00';
+      if (diff !== null) row.getCell(diffCol).numFmt = '0.00';
+    }
+
+    applyColumnWidths(sheet, [
+      8,
+      14,
+      24,
+      22,
+      ...evaluators.map(() => 14),
+      12,
+      12,
+      18,
+    ]);
+    applyAutoFilter(sheet, 1, headers.length);
   }
 
   private buildRawScoresSheet(
@@ -657,29 +810,20 @@ export class EvaluationExportService {
     sheet.getColumn(1).width = 10;
     sheet.getColumn(6).width = 10;
     sheet.getColumn(7).width = 10;
-    sheet.autoFilter = {
-      from: { row: 1, column: 1 },
-      to: { row: 1, column: headers.length },
-    };
+    applyAutoFilter(sheet, 1, headers.length);
   }
 
+  /**
+   * สรุปคะแนนรายผู้สมัคร (คอลัมน์สั้น) — ความคิดเห็น/ข้อความย้ายไปชีต Comments
+   */
   private buildSummarySheet(
     workbook: ExcelJS.Workbook,
     rows: RankedApplicantRow[],
     evaluators: EvaluatorColumn[],
-    subCriteria: SubCriteriaColumn[],
   ): void {
     const sheet = workbook.addWorksheet('Summary', {
       views: [{ state: 'frozen', ySplit: 1 }],
     });
-
-    // คอลัมน์ข้อความ/ความคิดเห็น: เฉพาะข้อที่เปิดให้กรอกความเห็น (SCORED + allowComment)
-    // และข้อแบบ TEXT เพื่อแสดงข้อความที่ผู้ประเมินพิมพ์ไว้ในชีทสรุป
-    const textColumns = subCriteria.filter(
-      (sc) =>
-        sc.type === SubCriteriaType.TEXT ||
-        (sc.type === SubCriteriaType.SCORED && sc.allowComment),
-    );
 
     const headers: string[] = [
       'อันดับ',
@@ -691,15 +835,10 @@ export class EvaluationExportService {
       'GPAX',
       'จำนวนผู้ประเมิน',
       ...evaluators.map((e) => `คะแนน: ${e.name}`),
-      ...textColumns.map((sc) =>
-        sc.type === SubCriteriaType.SCORED
-          ? `ความเห็น: ${sc.title}`
-          : `${sc.title} (ข้อความ)`,
-      ),
       'คะแนนเฉลี่ยรวม',
     ];
 
-    styleHeaderRow(sheet.addRow(headers), 'FF047857');
+    styleHeaderRow(sheet.addRow(headers), SUMMARY_HEADER_ARGB);
 
     for (const app of rows) {
       const scoreByEvaluatorId = new Map<number, number | null>();
@@ -711,21 +850,6 @@ export class EvaluationExportService {
         (e) => scoreByEvaluatorId.get(e.id) ?? null,
       );
 
-      const textCells = textColumns.map((sc) => {
-        const entries: string[] = [];
-        for (const ev of app.evaluations) {
-          const item = ev.items.find((it) => it.subCriteriaId === sc.id);
-          const value =
-            sc.type === SubCriteriaType.SCORED
-              ? item?.comment
-              : item?.textValue;
-          if (value && value.trim() !== '') {
-            entries.push(`${ev.evaluator.name}: ${sanitizeExcelCell(value)}`);
-          }
-        }
-        return entries.join('\n');
-      });
-
       const addedRow = sheet.addRow([
         app.rank,
         sanitizeExcelCell(app.studentCode),
@@ -736,27 +860,86 @@ export class EvaluationExportService {
         app.gpa,
         app.finalScore.count,
         ...evaluatorScores,
-        ...textCells,
         app.finalScore.average,
       ]);
 
       addedRow.getCell(7).numFmt = '0.00';
       addedRow.getCell(headers.length).numFmt = '0.00';
-      for (let i = 0; i < textCells.length; i++) {
-        const cell = addedRow.getCell(8 + evaluators.length + i + 1);
-        cell.alignment = { wrapText: true, vertical: 'top' };
+    }
+
+    applyColumnWidths(sheet, [
+      8,
+      14,
+      22,
+      22,
+      22,
+      8,
+      8,
+      12,
+      ...evaluators.map(() => 12),
+      14,
+    ]);
+    applyAutoFilter(sheet, 1, headers.length);
+  }
+
+  /**
+   * รวมความคิดเห็น/ข้อความแบบหนึ่งแถวต่อหนึ่งความเห็น เพื่อไม่ให้ชีตกว้าง
+   */
+  private buildCommentsSheet(
+    workbook: ExcelJS.Workbook,
+    rows: RankedApplicantRow[],
+    subCriteria: SubCriteriaColumn[],
+  ): void {
+    const sheet = workbook.addWorksheet('Comments', {
+      views: [{ state: 'frozen', ySplit: 1 }],
+    });
+
+    const commentColumns = subCriteria.filter(
+      (sc) =>
+        sc.type === SubCriteriaType.TEXT ||
+        (sc.type === SubCriteriaType.SCORED && sc.allowComment),
+    );
+
+    const headers = [
+      'อันดับ',
+      'รหัสนักศึกษา',
+      'ชื่อ-สกุล',
+      'เกณฑ์ย่อย',
+      'ผู้ประเมิน',
+      'ความคิดเห็น / ข้อความ',
+    ];
+    styleHeaderRow(sheet.addRow(headers), OVERVIEW_SECTION_ARGB);
+
+    for (const app of rows) {
+      for (const sc of commentColumns) {
+        const criteriaLabel =
+          sc.type === SubCriteriaType.SCORED
+            ? sc.title
+            : `${sc.title} (ข้อความ)`;
+        for (const ev of app.evaluations) {
+          const item = ev.items.find((it) => it.subCriteriaId === sc.id);
+          const value =
+            sc.type === SubCriteriaType.SCORED
+              ? item?.comment
+              : item?.textValue;
+          if (!value || value.trim() === '') {
+            continue;
+          }
+          const row = sheet.addRow([
+            app.rank,
+            sanitizeExcelCell(app.studentCode),
+            sanitizeExcelCell(app.fullName),
+            sanitizeExcelCell(criteriaLabel),
+            sanitizeExcelCell(ev.evaluator.name),
+            sanitizeExcelCell(value),
+          ]);
+          const commentCell = row.getCell(6);
+          commentCell.alignment = { wrapText: true, vertical: 'top' };
+        }
       }
     }
 
-    sheet.columns.forEach((col) => {
-      col.width = 20;
-    });
-    sheet.getColumn(1).width = 10;
-    sheet.getColumn(6).width = 10;
-    sheet.getColumn(7).width = 10;
-    sheet.autoFilter = {
-      from: { row: 1, column: 1 },
-      to: { row: 1, column: headers.length },
-    };
+    applyColumnWidths(sheet, [8, 14, 22, 20, 18, 60]);
+    applyAutoFilter(sheet, 1, headers.length);
   }
 }
