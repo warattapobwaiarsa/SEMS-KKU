@@ -153,14 +153,19 @@ function applyHeaderCellStyle(cell: ExcelJS.Cell): void {
 }
 
 const HEADER_MIN_HEIGHT = 28;
-const HEADER_MAX_HEIGHT = 120;
+const HEADER_MAX_HEIGHT = 180;
 const HEADER_LINE_HEIGHT = 16;
+// ตัวอักษรไทยกว้างกว่าตัวเลขในฟอนต์มาตรฐาน จึงเผื่อที่ประมาณ 0.7 ตัวอักษรต่อหนึ่งหน่วยความกว้าง
+const THAI_CHARS_PER_WIDTH_UNIT = 0.7;
 const EVALUATOR_TOTAL_COL_WIDTH = 12;
 const SCORED_CRITERIA_COL_WIDTH = 14;
 
 function estimateLineCount(text: string, width: number): number {
   if (text === '') return 1;
-  const charsPerLine = Math.max(4, Math.floor(width * 1.1));
+  const charsPerLine = Math.max(
+    4,
+    Math.floor(width * THAI_CHARS_PER_WIDTH_UNIT),
+  );
   return Math.max(1, Math.ceil(text.length / charsPerLine));
 }
 
