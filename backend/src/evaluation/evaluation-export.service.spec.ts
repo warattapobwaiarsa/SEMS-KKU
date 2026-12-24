@@ -530,16 +530,44 @@ describe('EvaluationExportService.exportRoundRawScores', () => {
     expect(summary.getColumn(1).width).toBe(8);
     expect(summary.getColumn(2).width).toBe(14);
     expect(summary.getColumn(3).width).toBe(22);
-    expect(summary.getColumn(9).width).toBe(10);
-    expect(summary.getColumn(12).width).toBe(10);
+    expect(summary.getColumn(9).width).toBe(12);
+    expect(summary.getColumn(10).width).toBe(14);
+    expect(summary.getColumn(12).width).toBe(12);
     expect(summary.getColumn(15).width).toBe(12);
     expect(summary.getColumn(16).width).toBe(12);
-    expect(summary.getColumn(17).width).toBe(16);
+    expect(summary.getColumn(17).width).toBe(18);
     expect(summary.getColumn(18).width).toBe(14);
 
     expect(result.filename).toMatch(
       /^raw-scores-round-1-\d{4}-\d{2}-\d{2}\.xlsx$/,
     );
+  });
+
+  it('expands Summary header row height for long criteria titles', async () => {
+    const prisma = createPrismaMock();
+    const longTitle = 'คุณภาพและความเหมาะสมของโครงงานวิจัยเชิงประยุกต์';
+    prisma.scholarshipRound.findUnique.mockResolvedValue({
+      ...roundFixture,
+      criteria: {
+        ...roundFixture.criteria,
+        subCriteria: [
+          { ...roundFixture.criteria.subCriteria[0], title: longTitle },
+          roundFixture.criteria.subCriteria[1],
+        ],
+      },
+    });
+    const service = new EvaluationExportService(
+      prisma as unknown as PrismaService,
+    );
+    const result = await service.exportRoundRawScores(1, {}, 99);
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(result.buffer as unknown as ExcelJS.Buffer);
+    const summary = workbook.getWorksheet('Summary')!;
+
+    expect(summary.getRow(2).height).toBeGreaterThan(28);
+    expect(cellText(summary, 2, 10)).toBe(longTitle);
+    // หัวข้อสั้นยังเห็นครบและไม่ถูกตัด
+    expect(cellText(summary, 2, 15)).toBe('คะแนนสูงสุด');
   });
 
   it('uses a neutral header style without blue colors in every sheet', async () => {

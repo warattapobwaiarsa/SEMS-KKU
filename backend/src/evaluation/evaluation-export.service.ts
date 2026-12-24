@@ -152,12 +152,48 @@ function applyHeaderCellStyle(cell: ExcelJS.Cell): void {
   };
 }
 
-function styleHeaderRow(row: ExcelJS.Row, columnCount?: number): void {
-  const count = columnCount ?? row.cellCount;
-  for (let col = 1; col <= count; col++) {
+const HEADER_MIN_HEIGHT = 28;
+const HEADER_MAX_HEIGHT = 120;
+const HEADER_LINE_HEIGHT = 16;
+const EVALUATOR_TOTAL_COL_WIDTH = 12;
+const SCORED_CRITERIA_COL_WIDTH = 14;
+
+function estimateLineCount(text: string, width: number): number {
+  if (text === '') return 1;
+  const charsPerLine = Math.max(4, Math.floor(width * 1.1));
+  return Math.max(1, Math.ceil(text.length / charsPerLine));
+}
+
+function calcHeaderHeight(
+  entries: Array<{ text: string; width: number }>,
+): number {
+  const lines = entries.reduce(
+    (max, entry) => Math.max(max, estimateLineCount(entry.text, entry.width)),
+    1,
+  );
+  return Math.min(
+    HEADER_MAX_HEIGHT,
+    Math.max(HEADER_MIN_HEIGHT, lines * HEADER_LINE_HEIGHT + 10),
+  );
+}
+
+function styleHeaderCells(row: ExcelJS.Row, columnCount: number): void {
+  for (let col = 1; col <= columnCount; col++) {
     applyHeaderCellStyle(row.getCell(col));
   }
-  row.height = 28;
+}
+
+/**
+ * ตั้งสไตล์หัวตารางและคำนวณความสูงแถวให้พอสำหรับข้อความที่ตัดบรรทัด
+ */
+function styleHeaderRow(row: ExcelJS.Row, widths: number[]): void {
+  styleHeaderCells(row, widths.length);
+  row.height = calcHeaderHeight(
+    widths.map((width, index) => {
+      const value = row.getCell(index + 1).value;
+      return { text: typeof value === 'string' ? value : '', width };
+    }),
+  );
 }
 
 @Injectable()
@@ -418,7 +454,8 @@ export class EvaluationExportService {
     params: BuildOverviewParams,
   ): void {
     const sheet = workbook.addWorksheet('Overview');
-    applyColumnWidths(sheet, [28, 28, 20, 20, 16, 16, 22]);
+    const overviewWidths = [28, 28, 20, 20, 16, 16, 22];
+    applyColumnWidths(sheet, overviewWidths);
 
     // 1) ส่วนหัวรายงาน
     const titleRow = sheet.addRow(['รายงานสรุปผลการประเมินรอบทุน']);
@@ -467,7 +504,7 @@ export class EvaluationExportService {
     );
 
     this.addOverviewSectionTitle(sheet, 'สรุปภาพรวม');
-    styleHeaderRow(sheet.addRow(['รายการ', 'ค่า']));
+    styleHeaderRow(sheet.addRow(['รายการ', 'ค่า']), [28, 28]);
     const kpiRows: Array<[string, number, string | null]> = [
       ['จำนวนผู้สมัครทั้งหมด', params.rows.length, null],
       ['จำนวนผู้สมัครที่มีผลประเมิน', evaluatedRows.length, null],
@@ -496,6 +533,7 @@ export class EvaluationExportService {
         'คะแนนสูงสุด',
         'คะแนนต่ำสุด',
       ]),
+      [28, 28, 20, 20, 16],
     );
     const facultyMap = new Map<string, RankedApplicantRow[]>();
     for (const row of params.rows) {
@@ -546,6 +584,7 @@ export class EvaluationExportService {
         'คะแนนต่ำสุด',
         'เวลาที่ส่งล่าสุด',
       ]),
+      [28, 28, 20, 20, 16, 16, 22],
     );
     for (const evaluator of params.evaluators) {
       const evaluations = params.rows.flatMap((row) =>
@@ -588,7 +627,7 @@ export class EvaluationExportService {
       'จำนวนผู้ประเมิน',
       'คะแนนเฉลี่ย',
     ]);
-    styleHeaderRow(topHeaderRow);
+    styleHeaderRow(topHeaderRow, [28, 28, 20, 20, 16, 16]);
     for (const app of params.rows.slice(0, 10)) {
       const row = sheet.addRow([
         app.rank,
@@ -628,7 +667,8 @@ export class EvaluationExportService {
       'จำนวนผู้ประเมิน',
       'คะแนนเฉลี่ย',
     ];
-    styleHeaderRow(sheet.addRow(headers), headers.length);
+    const rankingWidths = [8, 14, 10, 16, 16, 22, 22, 8, 8, 12, 14];
+    styleHeaderRow(sheet.addRow(headers), rankingWidths);
 
     for (const app of rows) {
       const row = sheet.addRow([
@@ -648,7 +688,7 @@ export class EvaluationExportService {
       row.getCell(11).numFmt = '0.00';
     }
 
-    applyColumnWidths(sheet, [8, 14, 10, 16, 16, 22, 22, 8, 8, 12, 14]);
+    applyColumnWidths(sheet, rankingWidths);
     applyAutoFilter(sheet, 1, headers.length);
   }
 
@@ -687,7 +727,20 @@ export class EvaluationExportService {
     }
     headers.push(`คะแนนรวม (เต็ม ${targetScore})`);
 
-    styleHeaderRow(sheet.addRow(headers), headers.length);
+    const rawWidths = [
+      10,
+      20,
+      20,
+      20,
+      20,
+      10,
+      10,
+      20,
+      20,
+      20,
+      ...headers.slice(10).map(() => 20),
+    ];
+    styleHeaderRow(sheet.addRow(headers), rawWidths);
 
     for (const app of rows) {
       for (const ev of app.evaluations) {
@@ -727,12 +780,7 @@ export class EvaluationExportService {
       }
     }
 
-    sheet.columns.forEach((col) => {
-      col.width = 20;
-    });
-    sheet.getColumn(1).width = 10;
-    sheet.getColumn(6).width = 10;
-    sheet.getColumn(7).width = 10;
+    applyColumnWidths(sheet, rawWidths);
     applyAutoFilter(sheet, 1, headers.length);
   }
 
@@ -777,6 +825,7 @@ export class EvaluationExportService {
     const subCells: string[] = [...baseHeaders];
     const evaluatorBlocks: Array<{
       id: number;
+      name: string;
       startCol: number;
       endCol: number;
     }> = [];
@@ -791,6 +840,7 @@ export class EvaluationExportService {
       }
       evaluatorBlocks.push({
         id: evaluator.id,
+        name: evaluator.name,
         startCol,
         endCol: groupCells.length,
       });
@@ -821,8 +871,40 @@ export class EvaluationExportService {
       groupRow.number,
       totalColumns,
     );
-    styleHeaderRow(groupRow, totalColumns);
-    styleHeaderRow(subHeaderRow, totalColumns);
+    const evaluatorBlockWidths = [
+      EVALUATOR_TOTAL_COL_WIDTH,
+      ...scoredCriteria.map(() => SCORED_CRITERIA_COL_WIDTH),
+    ];
+    const summaryWidths = [12, 12, 18, 14];
+    const widths = [
+      8,
+      14,
+      22,
+      22,
+      22,
+      8,
+      8,
+      12,
+      ...evaluators.flatMap(() => evaluatorBlockWidths),
+      ...summaryWidths,
+    ];
+    const sumWidths = (list: number[]): number =>
+      list.reduce((sum, width) => sum + width, 0);
+    styleHeaderCells(groupRow, totalColumns);
+    styleHeaderCells(subHeaderRow, totalColumns);
+    groupRow.height = calcHeaderHeight([
+      ...evaluatorBlocks.map((block) => ({
+        text: `ผู้ประเมิน: ${sanitizeExcelCell(block.name)}`,
+        width: sumWidths(evaluatorBlockWidths),
+      })),
+      { text: 'สรุปคะแนน', width: sumWidths(summaryWidths) },
+    ]);
+    subHeaderRow.height = calcHeaderHeight(
+      widths.map((width, index) => {
+        const value = subHeaderRow.getCell(index + 1).value;
+        return { text: typeof value === 'string' ? value : '', width };
+      }),
+    );
 
     const maxCol = summaryStartCol;
     const minCol = summaryStartCol + 1;
@@ -887,22 +969,7 @@ export class EvaluationExportService {
       }
     }
 
-    const evaluatorBlockWidth = 1 + scoredCriteria.length;
-    applyColumnWidths(sheet, [
-      8,
-      14,
-      22,
-      22,
-      22,
-      8,
-      8,
-      12,
-      ...evaluators.flatMap(() => Array<number>(evaluatorBlockWidth).fill(10)),
-      12,
-      12,
-      16,
-      14,
-    ]);
+    applyColumnWidths(sheet, widths);
     applyAutoFilter(sheet, subHeaderRow.number, totalColumns);
   }
 
@@ -932,7 +999,8 @@ export class EvaluationExportService {
       'ผู้ประเมิน',
       'ความคิดเห็น / ข้อความ',
     ];
-    styleHeaderRow(sheet.addRow(headers), headers.length);
+    const commentWidths = [8, 14, 22, 20, 18, 60];
+    styleHeaderRow(sheet.addRow(headers), commentWidths);
 
     for (const app of rows) {
       for (const sc of commentColumns) {
@@ -963,7 +1031,7 @@ export class EvaluationExportService {
       }
     }
 
-    applyColumnWidths(sheet, [8, 14, 22, 20, 18, 60]);
+    applyColumnWidths(sheet, commentWidths);
     applyAutoFilter(sheet, 1, headers.length);
   }
 }
