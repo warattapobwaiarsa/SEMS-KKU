@@ -34,6 +34,8 @@ USER node
 # Copy compiled backend output & runtime files from builder
 COPY --chown=node:node --from=builder /app/package.json /app/package-lock.json ./
 COPY --chown=node:node --from=builder /app/node_modules ./node_modules
+# Workspace-local deps (@prisma/client, prisma CLI) are installed under backend/node_modules
+COPY --chown=node:node --from=builder /app/backend/node_modules ./backend/node_modules
 COPY --chown=node:node --from=builder /app/backend/package.json ./backend/
 COPY --chown=node:node --from=builder /app/backend/dist ./backend/dist
 COPY --chown=node:node --from=builder /app/backend/prisma ./backend/prisma
