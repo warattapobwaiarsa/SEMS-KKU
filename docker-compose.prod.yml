@@ -33,9 +33,13 @@ services:
       TZ: Asia/Bangkok
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-sems_db}?schema=public
       AES_CITIZEN_ID_KEY: ${AES_CITIZEN_ID_KEY:?AES_CITIZEN_ID_KEY is required}
-      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
-    ports:
-      - "4000:4000"
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost}
+      # nginx is the only proxy in front of the backend (1 hop).
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+    # Not published to the host. Only the proxy can reach it.
+    expose:
+      - "4000"
     healthcheck:
       test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:4000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
       interval: 10s
@@ -61,8 +65,31 @@ services:
       PORT: 3000
       TZ: Asia/Bangkok
       BACKEND_INTERNAL_URL: ${BACKEND_INTERNAL_URL:-http://backend:4000}
+    # Not published to the host. Only the proxy can reach it.
+    expose:
+      - "3000"
+    networks:
+      - sems-network
+
+  proxy:
+    image: nginx:1.27-alpine
+    container_name: sems-proxy-prod
+    restart: always
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_started
     ports:
-      - "3000:3000"
+      - "${PROXY_PORT:-80}:80"
+    volumes:
+      - ./proxy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/login || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     networks:
       - sems-network
 
