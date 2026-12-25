@@ -16,7 +16,12 @@ COPY frontend/ ./frontend/
 
 WORKDIR /app/frontend
 
+# Ensure Linux musl native binding for Tailwind v4 oxide (npm optional dep workaround)
+RUN npm install --no-save "@tailwindcss/oxide-linux-x64-musl@$(node -p "require('./node_modules/@tailwindcss/oxide/package.json').version")"
+
 # Build Next.js app in standalone mode
+ARG BACKEND_INTERNAL_URL=http://backend:4000
+ENV BACKEND_INTERNAL_URL=${BACKEND_INTERNAL_URL}
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 

@@ -1,0 +1,30 @@
+# Dependencies & build artifacts
+node_modules
+**/node_modules
+.next
+**/.next
+dist
+**/dist
+coverage
+**/coverage
+
+# Version control, IDE & local tooling
+.git
+.github
+.husky
+.vscode
+.obsidian
+.freebuff
+.cloud-attachments
+
+# Environment files & secrets (never send to Docker build context)
+.env
+.env.*
+!.env.example
+!.env.prod.example
+
+# Documentation & logs
+docs
+*.md
+*.log
+npm-debug.log*
