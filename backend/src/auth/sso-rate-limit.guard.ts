@@ -13,7 +13,6 @@ interface RateBucket {
 
 interface HttpRequestLike {
   ip?: string;
-  headers?: Record<string, string | string[] | undefined>;
 }
 
 const WINDOW_MS = 60_000;
@@ -21,6 +20,7 @@ const MAX_REQUESTS_PER_WINDOW = 30;
 
 /**
  * Rate limiter สำหรับ POST /api/v1/auth/sso/callback (30 คำขอ/นาที/IP ตาม API Spec)
+ * ใช้ request.ip ที่ Express คำนวณตามค่า trust proxy เพื่อกันการปลอม X-Forwarded-For
  */
 @Injectable()
 export class SsoRateLimitGuard implements CanActivate {
@@ -28,13 +28,7 @@ export class SsoRateLimitGuard implements CanActivate {
 
   canActivate(context: ExecutionContext): boolean {
     const request = context.switchToHttp().getRequest<HttpRequestLike>();
-    const forwardedFor = request.headers?.['x-forwarded-for'];
-    const clientIp =
-      (Array.isArray(forwardedFor)
-        ? forwardedFor[0]
-        : forwardedFor?.split(',')[0]?.trim()) ||
-      request.ip ||
-      'unknown';
+    const clientIp = request.ip || 'unknown';
 
     const now = Date.now();
     const existing = this.buckets.get(clientIp);
