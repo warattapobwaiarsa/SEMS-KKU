@@ -33,6 +33,13 @@
       "node -e \"const{execFileSync}=require('child_process'),path=require('path');execFileSync('npx',['eslint',...process.argv.slice(1).map(p=>path.relative('frontend',p))],{cwd:'frontend',stdio:'inherit',shell:true})\""
     ]
   },
+  "overrides": {
+    "body-parser": "^2.4.0",
+    "multer": "^2.5.0",
+    "sharp": {
+      "semver": "^7.8.6"
+    }
+  },
   "devDependencies": {
     "concurrently": "^9.1.2",
     "husky": "^9.1.7",
