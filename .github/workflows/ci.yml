@@ -28,7 +28,7 @@ jobs:
         run: |
           echo "Scanning for sensitive files and credentials..."
           # ตรวจสอบว่าไม่มีการ commit ไฟล์ .env เข้ามา
-          if git ls-files | grep -E "(^|/)\.env(\.[^/]+)?$|\.(key|pem)$" | grep -vE "(^|/)\.env\.example$" ; then
+          if git ls-files | grep -E "(^|/)\.env(\.[^/]+)?$|\.(key|pem)$" | grep -vE "(^|/)\.env\.(example|prod\.example)$" ; then
             echo "::error::Direct secret file (.env or key) detected in git repository!"
             exit 1
           fi
