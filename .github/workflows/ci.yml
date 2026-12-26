@@ -75,6 +75,9 @@ jobs:
       - name: Run Backend Unit Tests
         run: npm run test --workspace=backend
 
+      - name: Audit Production Dependencies
+        run: npm audit --omit=dev --audit-level=high
+
   frontend-ci:
     name: Frontend (Lint, Typecheck, Build)
     runs-on: ubuntu-latest

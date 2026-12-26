@@ -8,7 +8,7 @@ Architecture:
 - npm workspaces
 - Next.js 16 / React 19
 - NestJS 11 / Express
-- Prisma 6
+- Prisma 7
 - PostgreSQL 16
 
 ## 2. Development Philosophy

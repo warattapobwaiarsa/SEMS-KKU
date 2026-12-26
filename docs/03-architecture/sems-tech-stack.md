@@ -191,7 +191,7 @@ The database should enforce important integrity constraints where appropriate.
 
 ### 5.2 Prisma
 
-Prisma is the ORM used to communicate with PostgreSQL.
+Prisma ORM 7 (with the `@prisma/adapter-pg` driver adapter) is the ORM used to communicate with PostgreSQL. The generated client lives in `backend/src/generated/prisma` and is not committed; run `npm run prisma:generate` after clone or schema changes.
 
 Use Prisma for:
 
