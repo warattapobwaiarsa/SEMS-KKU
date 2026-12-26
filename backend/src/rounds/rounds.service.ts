@@ -19,7 +19,7 @@ import {
   AuditAction,
   Prisma,
   UserRole,
-} from '@prisma/client';
+} from '../generated/prisma/client';
 import {
   SetBudgetDto,
   SaveAllocationsDto,

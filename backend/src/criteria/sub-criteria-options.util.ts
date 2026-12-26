@@ -1,5 +1,5 @@
 import { HttpStatus } from '@nestjs/common';
-import { SubCriteriaType } from '@prisma/client';
+import { SubCriteriaType } from '../generated/prisma/client';
 import { BusinessException } from '../common/http-exception.filter';
 
 /** ตัวเลือกคะแนน 1 รายการจาก DTO (feature 1) */

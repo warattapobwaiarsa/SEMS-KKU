@@ -27,12 +27,18 @@ import { SsoRateLimitGuard } from './sso-rate-limit.guard';
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
+  private isSecureCookie(): boolean {
+    const override = process.env.COOKIE_SECURE?.trim().toLowerCase();
+    if (override === 'true') return true;
+    if (override === 'false') return false;
+    return process.env.NODE_ENV === 'production';
+  }
+
   private setSessionCookie(response: Response, sessionId: string): void {
-    const isProduction = process.env.NODE_ENV === 'production';
     response.cookie(SESSION_COOKIE_NAME, sessionId, {
       httpOnly: true,
       sameSite: 'lax',
-      secure: isProduction,
+      secure: this.isSecureCookie(),
       path: '/',
       maxAge: getIdleTimeoutSeconds() * 1000,
     });
@@ -87,11 +93,10 @@ export class AuthController {
 
     await this.authService.logout(request.user.id, request.sessionId);
 
-    const isProduction = process.env.NODE_ENV === 'production';
     response.clearCookie(SESSION_COOKIE_NAME, {
       httpOnly: true,
       sameSite: 'lax',
-      secure: isProduction,
+      secure: this.isSecureCookie(),
       path: '/',
     });
 

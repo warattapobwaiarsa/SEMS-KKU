@@ -191,7 +191,7 @@ The database should enforce important integrity constraints where appropriate.
 
 ### 5.2 Prisma
 
-Prisma is the ORM used to communicate with PostgreSQL.
+Prisma ORM 7 (with the `@prisma/adapter-pg` driver adapter) is the ORM used to communicate with PostgreSQL. The generated client lives in `backend/src/generated/prisma` and is not committed; run `npm run prisma:generate` after clone or schema changes.
 
 Use Prisma for:
 
@@ -407,7 +407,7 @@ These are supporting recommendations rather than core project technologies.
 
 - `class-validator`
 - `class-transformer`
-- Helmet
+- Helmet (implemented in backend)
 - `@nestjs/throttler`
 
 Potential purposes:
@@ -416,7 +416,7 @@ Potential purposes:
 |---|---|
 | `class-validator` | Validate incoming DTO data |
 | `class-transformer` | Transform/prepare request data |
-| Helmet | Add common HTTP security headers |
+| Helmet | Add common HTTP security headers (implemented in backend `main.ts`) |
 | `@nestjs/throttler` | Rate limiting / request throttling |
 
 Security controls should also include:
@@ -569,8 +569,7 @@ Development / Operations
 - Sonner
 - Recharts
 - Zustand
-- Helmet
-- @nestjs/throttler
+- `@nestjs/throttler`
 - Husky
 - lint-staged
 ```
@@ -662,7 +661,8 @@ Unless explicitly requested otherwise:
 | Sonner | **Optional** |
 | Recharts | **Optional** |
 | Zustand | **Optional** |
-| Helmet | **Security Recommendation** |
+| Helmet | **Implemented** |
+| Nginx (reverse proxy) | **Implemented** (Docker Compose production) |
 | `@nestjs/throttler` | **Security Recommendation** |
 | Husky | **Optional** |
 | lint-staged | **Optional** |

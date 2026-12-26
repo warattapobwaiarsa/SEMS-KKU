@@ -1,4 +1,4 @@
-import { AllocationStatus } from '@prisma/client';
+import { AllocationStatus } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { RoundsService } from './rounds.service';
 

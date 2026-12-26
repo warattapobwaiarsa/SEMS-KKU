@@ -1,4 +1,4 @@
-import { SubCriteriaType } from '@prisma/client';
+import { SubCriteriaType } from '../generated/prisma/client';
 import { AppException } from '../common/exceptions/app.exception';
 import { EvaluationItemScoreDto } from './dto/save-my-evaluation.dto';
 import {

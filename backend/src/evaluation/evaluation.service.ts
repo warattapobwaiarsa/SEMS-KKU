@@ -1,5 +1,10 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { EvaluationStatus, Prisma, RoundStatus, User } from '@prisma/client';
+import {
+  EvaluationStatus,
+  Prisma,
+  RoundStatus,
+  User,
+} from '../generated/prisma/client';
 import { AppException } from '../common/exceptions/app.exception';
 import { PrismaService } from '../prisma/prisma.service';
 import { ListApplicantsQueryDto } from './dto/list-applicants-query.dto';

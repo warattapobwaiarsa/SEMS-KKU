@@ -1,5 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { AuditAction, Prisma, UserRole } from '@prisma/client';
+import { AuditAction, Prisma, UserRole } from '../generated/prisma/client';
 import * as crypto from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { BusinessException } from '../common/http-exception.filter';

@@ -9,7 +9,7 @@ import {
   Prisma,
   RoundStatus,
   SubCriteriaType,
-} from '@prisma/client';
+} from '../generated/prisma/client';
 
 @Injectable()
 export class ScholarshipTypesService {

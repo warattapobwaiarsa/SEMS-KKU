@@ -1,5 +1,5 @@
 import { SetMetadata } from '@nestjs/common';
-import { UserRole } from '@prisma/client';
+import { UserRole } from '../../generated/prisma/client';
 
 /** ชื่อ key ที่ใช้เก็บรายการ role ที่อนุญาต บน metadata ของ route (RolesGuard อ่านค่านี้) */
 export const ROLES_KEY = 'roles';

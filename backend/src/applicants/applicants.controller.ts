@@ -27,7 +27,7 @@ import {
 } from '../common/guards/role-dispatch.guard';
 import { EvaluationService } from '../evaluation/evaluation.service';
 import { EvaluationReadService } from '../evaluation/evaluation-read.service';
-import { User, UserRole } from '@prisma/client';
+import { User, UserRole } from '../generated/prisma/client';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 

@@ -5,7 +5,7 @@ import {
   RoundStatus,
   SubCriteriaType,
   User,
-} from '@prisma/client';
+} from '../generated/prisma/client';
 import { AppException } from '../common/exceptions/app.exception';
 import { PrismaService } from '../prisma/prisma.service';
 import {

@@ -8,7 +8,7 @@ import {
   RoundStatus,
   AuditAction,
   Prisma,
-} from '@prisma/client';
+} from '../generated/prisma/client';
 import {
   validateSubCriteriaOptions,
   validateCriteriaTotals,

@@ -1,4 +1,4 @@
-import { EvaluationStatus } from '@prisma/client';
+import { EvaluationStatus } from '../generated/prisma/client';
 
 /**
  * ข้อมูลผลประเมิน 1 แถวที่ใช้คำนวณคะแนนสุดท้ายของผู้สมัคร

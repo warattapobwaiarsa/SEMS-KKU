@@ -1,5 +1,5 @@
 # Stage 1: Build stage
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 
 WORKDIR /app
 
@@ -21,7 +21,7 @@ RUN npx prisma generate --schema=prisma/schema.prisma
 RUN npm run build
 
 # Stage 2: Production runner stage
-FROM node:20-alpine AS runner
+FROM node:22-alpine AS runner
 
 WORKDIR /app
 
@@ -34,9 +34,12 @@ USER node
 # Copy compiled backend output & runtime files from builder
 COPY --chown=node:node --from=builder /app/package.json /app/package-lock.json ./
 COPY --chown=node:node --from=builder /app/node_modules ./node_modules
+# Workspace-local deps (@prisma/client, prisma CLI) are installed under backend/node_modules
+COPY --chown=node:node --from=builder /app/backend/node_modules ./backend/node_modules
 COPY --chown=node:node --from=builder /app/backend/package.json ./backend/
 COPY --chown=node:node --from=builder /app/backend/dist ./backend/dist
 COPY --chown=node:node --from=builder /app/backend/prisma ./backend/prisma
+COPY --chown=node:node --from=builder /app/backend/prisma7.config.ts ./backend/prisma7.config.ts
 
 WORKDIR /app/backend
 

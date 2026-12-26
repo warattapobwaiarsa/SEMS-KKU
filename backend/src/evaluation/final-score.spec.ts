@@ -1,4 +1,4 @@
-import { EvaluationStatus } from '@prisma/client';
+import { EvaluationStatus } from '../generated/prisma/client';
 import { calculateFinalScore, formatScoreDisplay } from './final-score';
 
 describe('calculateFinalScore', () => {

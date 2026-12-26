@@ -1,4 +1,4 @@
-import { User, UserRole } from '@prisma/client';
+import { User, UserRole } from '../generated/prisma/client';
 import { hashPassword } from '../common/crypto.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthService } from './auth.service';

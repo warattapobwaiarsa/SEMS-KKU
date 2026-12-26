@@ -5,7 +5,7 @@
 [![Next.js](https://img.shields.io/badge/Frontend-Next.js%2016-black?style=flat-square&logo=next.js)](https://nextjs.org/)
 [![NestJS](https://img.shields.io/badge/Backend-NestJS%2011-ea2845?style=flat-square&logo=nestjs)](https://nestjs.org/)
 [![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL%2016-336791?style=flat-square&logo=postgresql)](https://www.postgresql.org/)
-[![Prisma](https://img.shields.io/badge/ORM-Prisma%206-2D3748?style=flat-square&logo=prisma)](https://www.prisma.io/)
+[![Prisma](https://img.shields.io/badge/ORM-Prisma%207-2D3748?style=flat-square&logo=prisma)](https://www.prisma.io/)
 [![Tailwind CSS](https://img.shields.io/badge/UI-Tailwind%20v4-38B2AC?style=flat-square&logo=tailwind-css)](https://tailwindcss.com/)
 [![Standard](https://img.shields.io/badge/Compliance-ISO%2FIEC%2029110%20%7C%20PDPA-blue?style=flat-square)](#pdpa-and-security)
 
@@ -71,7 +71,7 @@ graph TD
     end
 
     subgraph Data ["Data & Storage Tier"]
-        PRISMA["Prisma ORM 6"]
+        PRISMA["Prisma ORM 7"]
         PG[("PostgreSQL 16 DB")]
         ADMINER["Adminer DB Viewer\n(:8080)"]
     end
@@ -95,7 +95,7 @@ graph TD
 | **Frontend Framework** | [Next.js 16](https://nextjs.org/) (App Router), React 19, TypeScript | โครงสร้างสถาปัตยกรรมหน้าเว็บแบบ Component-driven และ Responsive Design |
 | **Styling & UI** | [Tailwind CSS v4](https://tailwindcss.com/), Lucide Icons | ระบบดีไซน์ Dual-View (Table บน Desktop และ Cards บน Mobile) ตาม Apple HIG |
 | **Backend Framework** | [NestJS 11](https://nestjs.org/), Express, TypeScript | สถาปัตยกรรม REST API แบบ Modular ออกแบบ Validation, Filter, Guard เป็นระบบ |
-| **Database & ORM** | [PostgreSQL 16](https://www.postgresql.org/), [Prisma ORM 6](https://www.prisma.io/) | การจัดเก็บข้อมูลที่มีโครงสร้างซับซ้อน รองรับ ACID Transactions และ Migration |
+| **Database & ORM** | [PostgreSQL 16](https://www.postgresql.org/), [Prisma ORM 7](https://www.prisma.io/) | การจัดเก็บข้อมูลที่มีโครงสร้างซับซ้อน รองรับ ACID Transactions และ Migration |
 | **Authentication** | Session Cookie, Email/Password; KKU SSO integration pending | ยืนยันตัวตนและรักษาเซสชันผู้ใช้งาน; SSO ยังไม่พร้อมใช้งาน |
 | **Spreadsheet Engine** | [ExcelJS](https://github.com/exceljs/exceljs) | ตรวจสอบ Data Type และนำเข้า/ส่งออกไฟล์ Excel ผู้สมัครและผลคะแนน |
 | **Container & CI/CD** | Docker Compose, GitHub Actions | สภาพแวดล้อมการพัฒนาที่เหมือนกันทั้งทีม และ Pipeline ตรวจสอบอัตโนมัติ |
@@ -204,6 +204,8 @@ npm run prisma:migrate
 # 4.4 นำเข้าข้อมูลเริ่มต้นสำหรับทดสอบ (Seed Initial Users)
 npm run prisma:seed
 ```
+
+> **หมายเหตุ (Prisma 7):** โค้ด Prisma Client ถูก generate ไว้ที่ `backend/src/generated/prisma` และไม่ถูก commit ขึ้น Git หลัง clone หรือแก้ `schema.prisma` ต้องรัน `npm run prisma:generate` ก่อน `npm run build` หรือ `npm test` (CI และ Dockerfile รันขั้นตอนนี้ให้อยู่แล้ว)
 
 ---
 
