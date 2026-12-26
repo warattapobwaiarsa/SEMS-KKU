@@ -15,7 +15,7 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { UserRole } from '@prisma/client';
+import { UserRole } from '../../generated/prisma/client';
 import { ROLES_KEY } from '../decorators/roles.decorator';
 import { AppException } from '../exceptions/app.exception';
 import { RequestWithSession } from './session-auth.guard';

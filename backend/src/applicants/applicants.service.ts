@@ -18,7 +18,7 @@ import {
   UserRole,
   EvaluationStatus,
   AllocationStatus,
-} from '@prisma/client';
+} from '../generated/prisma/client';
 import { randomUUID } from 'crypto';
 
 interface StoredPreviewData extends ParseExcelResult {

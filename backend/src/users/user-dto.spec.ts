@@ -1,6 +1,6 @@
 import { validate } from 'class-validator';
 import { CreateUserDto, UpdateUserDto } from './dto/user.dto';
-import { UserRole } from '@prisma/client';
+import { UserRole } from '../generated/prisma/client';
 
 describe('user DTO validation', () => {
   it('accepts a valid admin or evaluator account', async () => {

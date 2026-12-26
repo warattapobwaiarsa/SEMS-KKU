@@ -1,4 +1,4 @@
-import { UserRole } from '@prisma/client';
+import { UserRole } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { UserExcelParserService } from './user-excel-parser.service';
 import { UsersService } from './users.service';

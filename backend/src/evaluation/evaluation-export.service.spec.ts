@@ -1,4 +1,4 @@
-import { RoundStatus, SubCriteriaType } from '@prisma/client';
+import { RoundStatus, SubCriteriaType } from '../generated/prisma/client';
 import * as ExcelJS from 'exceljs';
 import { PrismaService } from '../prisma/prisma.service';
 import { EvaluationExportService } from './evaluation-export.service';

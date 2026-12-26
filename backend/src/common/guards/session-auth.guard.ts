@@ -4,7 +4,7 @@ import {
   HttpStatus,
   Injectable,
 } from '@nestjs/common';
-import { User } from '@prisma/client';
+import { User } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { extractSessionId } from '../cookie.util';
 import { AppException } from '../exceptions/app.exception';

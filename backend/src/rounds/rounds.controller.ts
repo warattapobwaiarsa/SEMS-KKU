@@ -33,7 +33,7 @@ import {
   UpdateAllocationOptionsDto,
   UpdateRoundQuotaDto,
 } from './dto/allocation.dto';
-import { RoundStatus, UserRole } from '@prisma/client';
+import { RoundStatus, UserRole } from '../generated/prisma/client';
 import {
   RoleDispatchGuard,
   type RequestWithResolvedRole,
