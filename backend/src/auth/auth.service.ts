@@ -1,5 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { User } from '@prisma/client';
+import { User } from '../generated/prisma/client';
 import { randomBytes } from 'crypto';
 import { verifyPassword } from '../common/crypto.util';
 import { AppException } from '../common/exceptions/app.exception';

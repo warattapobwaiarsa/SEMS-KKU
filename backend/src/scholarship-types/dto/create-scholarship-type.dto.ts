@@ -9,7 +9,7 @@ import {
   IsBoolean,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { SubCriteriaType } from '@prisma/client';
+import { SubCriteriaType } from '../../generated/prisma/client';
 import { SubCriteriaOptionDto } from '../../criteria/dto/sub-criteria-option.dto';
 
 export class NestedSubCriteriaDto {

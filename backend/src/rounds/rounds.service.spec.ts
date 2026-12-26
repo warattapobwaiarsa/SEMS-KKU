@@ -1,4 +1,8 @@
-import { AllocationStatus, RoundStatus, SubCriteriaType } from '@prisma/client';
+import {
+  AllocationStatus,
+  RoundStatus,
+  SubCriteriaType,
+} from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { RoundsService } from './rounds.service';
 

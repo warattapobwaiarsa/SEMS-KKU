@@ -12,7 +12,7 @@ import {
   HttpStatus,
   Injectable,
 } from '@nestjs/common';
-import { UserRole } from '@prisma/client';
+import { UserRole } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { extractSessionId } from '../cookie.util';
 import { AppException } from '../exceptions/app.exception';

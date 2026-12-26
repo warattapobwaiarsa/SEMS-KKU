@@ -1,7 +1,12 @@
-import { PrismaClient, UserRole } from '@prisma/client';
+import 'dotenv/config';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient, UserRole } from '../src/generated/prisma/client';
 import { hashPassword } from '../src/common/crypto.util';
 
-const prisma = new PrismaClient();
+const adapter = new PrismaPg({
+  connectionString: process.env.DATABASE_URL,
+});
+const prisma = new PrismaClient({ adapter });
 
 async function main() {
   if (process.env.NODE_ENV === 'production') {

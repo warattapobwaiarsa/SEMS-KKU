@@ -8,10 +8,15 @@ const config: Config = {
   transform: {
     '^.+\\.(t|j)s$': ['ts-jest', { tsconfig: 'tsconfig.json' }],
   },
+  // Let ts-jest resolve .js specifiers inside Prisma 7 generated TypeScript.
+  moduleNameMapper: {
+    '^(\\.{1,2}/.*)\\.js$': '$1',
+  },
   collectCoverageFrom: [
     'src/**/*.ts',
     '!src/**/*.dto.ts',
     '!src/**/*.module.ts',
+    '!src/generated/**',
   ],
 };
 

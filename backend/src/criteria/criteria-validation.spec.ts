@@ -1,4 +1,4 @@
-import { SubCriteriaType } from '@prisma/client';
+import { SubCriteriaType } from '../generated/prisma/client';
 import {
   validateCriteriaTotals,
   validateSubCriteriaOptions,

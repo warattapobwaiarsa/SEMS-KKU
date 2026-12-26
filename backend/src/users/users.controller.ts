@@ -17,7 +17,7 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { UserRole } from '@prisma/client';
+import { UserRole } from '../generated/prisma/client';
 import type { Response } from 'express';
 import { Roles } from '../common/decorators/roles.decorator';
 import {

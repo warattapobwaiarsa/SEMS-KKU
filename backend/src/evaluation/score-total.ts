@@ -1,4 +1,4 @@
-import { SubCriteriaType } from '@prisma/client';
+import { SubCriteriaType } from '../generated/prisma/client';
 
 /**
  * ข้อมูล 1 ข้อของแบบประเมิน สำหรับใช้คำนวณผลรวมคะแนน

@@ -39,6 +39,7 @@ COPY --chown=node:node --from=builder /app/backend/node_modules ./backend/node_m
 COPY --chown=node:node --from=builder /app/backend/package.json ./backend/
 COPY --chown=node:node --from=builder /app/backend/dist ./backend/dist
 COPY --chown=node:node --from=builder /app/backend/prisma ./backend/prisma
+COPY --chown=node:node --from=builder /app/backend/prisma7.config.ts ./backend/prisma7.config.ts
 
 WORKDIR /app/backend
 

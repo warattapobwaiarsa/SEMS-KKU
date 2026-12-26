@@ -4,7 +4,7 @@ import {
   EvaluationStatus,
   RoundStatus,
   SubCriteriaType,
-} from '@prisma/client';
+} from '../generated/prisma/client';
 import * as ExcelJS from 'exceljs';
 import { AppException } from '../common/exceptions/app.exception';
 import { BusinessException } from '../common/http-exception.filter';

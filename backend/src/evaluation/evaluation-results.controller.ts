@@ -11,7 +11,7 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import type { Response } from 'express';
-import { UserRole } from '@prisma/client';
+import { UserRole } from '../generated/prisma/client';
 import {
   RoleDispatchGuard,
   type RequestWithResolvedRole,

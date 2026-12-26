@@ -15,7 +15,7 @@ import {
   UseGuards,
   Req,
 } from '@nestjs/common';
-import { UserRole } from '@prisma/client';
+import { UserRole } from '../generated/prisma/client';
 import { ScholarshipTypesService } from './scholarship-types.service';
 import { CreateScholarshipTypeDto } from './dto/create-scholarship-type.dto';
 import { UpdateScholarshipTypeDto } from './dto/update-scholarship-type.dto';
