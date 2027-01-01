@@ -116,9 +116,11 @@ export class RoundsService {
           },
         },
       }),
+      // Tab counts are global totals per status. They ignore search and
+      // academicYear/semester so the numbers stay stable while the user types.
       this.prisma.scholarshipRound.groupBy({
         by: ['status'],
-        where: query?.userRole === 'EVALUATOR' ? where : baseWhere,
+        where: query?.userRole === 'EVALUATOR' ? where : {},
         _count: { _all: true },
       }),
     ]);

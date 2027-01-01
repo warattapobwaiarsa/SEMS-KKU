@@ -138,12 +138,12 @@ export default function ScholarshipTypeDetailPage() {
             <span className="text-xs text-muted-foreground font-medium block">สถานะประเภททุน</span>
             <div className="mt-1">
               {typeDetail.isActive ? (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 min-h-6 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                   เปิดใช้งาน
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-muted text-muted-foreground border border-border">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 min-h-6 rounded-full text-xs font-semibold bg-muted text-muted-foreground border border-border">
                   <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground/60" />
                   ปิดใช้งาน
                 </span>

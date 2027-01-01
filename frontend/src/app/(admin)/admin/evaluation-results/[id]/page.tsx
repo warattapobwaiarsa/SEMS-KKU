@@ -577,12 +577,12 @@ export default function RoundEvaluationResultsDetailPage() {
                       {/* Committee Status */}
                       <TableCell className="text-center">
                         {item.submittedCount > 0 ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 min-h-6 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
                             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                             <span>{item.submittedCount} ท่าน</span>
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-muted text-muted-foreground border border-border/60">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 min-h-6 rounded-full text-xs font-medium bg-muted text-muted-foreground border border-border/60">
                             ยังไม่มี
                           </span>
                         )}

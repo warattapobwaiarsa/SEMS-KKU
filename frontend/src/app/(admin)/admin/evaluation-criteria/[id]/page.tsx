@@ -307,7 +307,7 @@ export default function EditOrViewCriteriaPage() {
   }
 
   return (
-    <div className="flex flex-col gap-6 w-full max-w-6xl mx-auto pb-24 md:pb-16">
+    <div className="flex flex-col gap-6 w-full max-w-7xl mx-auto pb-12">
       {/* Top Breadcrumb & Status */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200 pb-4">
         <Link
@@ -319,17 +319,17 @@ export default function EditOrViewCriteriaPage() {
         </Link>
         <div className="flex items-center gap-2">
           {isLocked ? (
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full bg-slate-100 text-slate-800 border border-slate-300 shadow-2xs">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-0.5 min-h-6 rounded-full bg-slate-100 text-slate-800 border border-slate-300 shadow-2xs">
               <Lock className="h-3.5 w-3.5 text-slate-600" />
               เกณฑ์ถูกล็อก (ใช้งานในรอบทุน Open/Closed แล้ว)
             </span>
           ) : isScoreValid ? (
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-300 shadow-2xs">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-0.5 min-h-6 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-300 shadow-2xs">
               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
               สถานะ: พร้อมบันทึก ({targetScore} คะแนน)
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300 shadow-2xs">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-0.5 min-h-6 rounded-full bg-amber-50 text-amber-800 border border-amber-300 shadow-2xs">
               <AlertCircle className="h-3.5 w-3.5 text-amber-600" />
               สถานะ: {totalScore > targetScore ? `เกิน ${totalScore - targetScore}` : `ขาด ${targetScore - totalScore}`} คะแนน
             </span>
@@ -500,7 +500,7 @@ export default function EditOrViewCriteriaPage() {
                           #{row.sortOrder}
                         </span>
                         <span
-                          className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${
+                          className={`inline-flex items-center text-xs font-semibold px-2.5 py-0.5 min-h-6 rounded-full border ${
                             row.type === 'SCORED'
                               ? 'bg-blue-50 text-blue-700 border-blue-200'
                               : 'bg-zinc-100 text-zinc-700 border-zinc-300'
@@ -680,7 +680,7 @@ export default function EditOrViewCriteriaPage() {
                           </span>
                         </div>
                         <span
-                          className={`text-xs px-2 py-0.5 rounded-full border shrink-0 font-medium ${statusConfig.border} ${statusConfig.bg} ${statusConfig.text}`}
+                          className={`inline-flex items-center text-xs px-2.5 py-0.5 min-h-6 rounded-full border shrink-0 font-semibold ${statusConfig.border} ${statusConfig.bg} ${statusConfig.text}`}
                         >
                           {statusConfig.label}
                         </span>
