@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { Layers, PlayCircle, FileEdit, Archive } from 'lucide-react';
+import { AnimatedCount } from '@/components/ui/animated-count';
 
 interface RoundStatusFilterTabsProps {
   currentStatus: string;
@@ -12,12 +13,15 @@ interface RoundStatusFilterTabsProps {
     open: number;
     closed: number;
   };
+  /** True while the list is loading. */
+  loading?: boolean;
 }
 
 export function RoundStatusFilterTabs({
   currentStatus,
   onSelectStatus,
   counts,
+  loading = false,
 }: RoundStatusFilterTabsProps) {
   const tabs = [
     {
@@ -73,13 +77,13 @@ export function RoundStatusFilterTabs({
           >
             <Icon className="h-3.5 w-3.5 shrink-0" />
             <span>{tab.label}</span>
-            <span
-              className={`px-1.5 py-0.5 rounded-md font-mono text-xs font-bold ${
+            <AnimatedCount
+              value={tab.count}
+              loading={loading}
+              className={`px-1.5 py-0.5 min-h-5 rounded-md font-mono text-xs font-bold transition-colors ${
                 isActive ? 'bg-white/20 text-white' : tab.badgeColor
               }`}
-            >
-              {tab.count}
-            </span>
+            />
           </button>
         );
       })}

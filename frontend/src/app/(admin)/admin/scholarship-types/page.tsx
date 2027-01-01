@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { ScholarshipTypeListItem } from '@/types/scholarship-type';
 import {
@@ -8,6 +8,7 @@ import {
 } from '@/services/scholarship-types.service';
 import {
   ADMIN_PAGE_CONTAINER_CLASS,
+  AnimatedCount,
   FilterBar,
   PageHeader,
   Pagination,
@@ -54,7 +55,11 @@ export default function ScholarshipTypesPage() {
 
   const [deletingType, setDeletingType] = useState<ScholarshipTypeListItem | null>(null);
 
+  // Latest request id: drop responses that are older than the newest request.
+  const requestIdRef = useRef(0);
+
   const loadData = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     try {
       setLoading(true);
       setError(null);
@@ -63,17 +68,19 @@ export default function ScholarshipTypesPage() {
         limit: 10,
         search: debouncedSearch.trim() || undefined,
       });
+      if (requestId !== requestIdRef.current) return;
 
       setTypes(res.data);
       if (res.meta) {
         setMeta(res.meta);
       }
     } catch (err: unknown) {
+      if (requestId !== requestIdRef.current) return;
       const msg = err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการโหลดประเภททุน';
       setError(msg);
       setTypes([]);
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) setLoading(false);
     }
   }, [page, debouncedSearch]);
 
@@ -83,8 +90,8 @@ export default function ScholarshipTypesPage() {
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    // Reload is driven by the debounced search + useEffect, so no extra fetch here.
     setPage(1);
-    void loadData();
   };
 
   const handleClearSearch = () => {
@@ -112,9 +119,11 @@ export default function ScholarshipTypesPage() {
           <div className="flex items-center gap-2 px-2 text-xs font-semibold text-muted-foreground">
             <Layers className="h-4 w-4 text-primary" />
             <span>ประเภททุนทั้งหมด</span>
-            <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary font-mono font-bold">
-              {meta.total}
-            </span>
+            <AnimatedCount
+              value={meta.total}
+              loading={loading}
+              className="px-2 py-0.5 rounded-full bg-primary/10 text-primary font-mono font-bold"
+            />
           </div>
         }
         search={

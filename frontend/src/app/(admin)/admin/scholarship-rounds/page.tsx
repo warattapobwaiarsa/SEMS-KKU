@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { ScholarshipRoundListItem } from '@/types/rounds';
 import { fetchRoundsList } from '@/services/rounds.service';
@@ -62,7 +62,11 @@ export default function ScholarshipRoundsPage() {
     closed: 0,
   });
 
+  // Latest request id: drop responses that are older than the newest request.
+  const requestIdRef = useRef(0);
+
   const loadRounds = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     try {
       setLoading(true);
       setError(null);
@@ -72,6 +76,7 @@ export default function ScholarshipRoundsPage() {
         search: debouncedSearch.trim() || undefined,
         status: statusFilter || undefined,
       });
+      if (requestId !== requestIdRef.current) return;
       setRounds(res.data);
       if (res.meta) {
         setMeta(res.meta);
@@ -80,12 +85,13 @@ export default function ScholarshipRoundsPage() {
         }
       }
     } catch (err: unknown) {
+      if (requestId !== requestIdRef.current) return;
       const msg = err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการโหลดรอบทุน';
       setError(msg);
       setRounds([]);
       console.warn('API connection:', msg);
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) setLoading(false);
     }
   }, [page, debouncedSearch, statusFilter]);
 
@@ -95,8 +101,8 @@ export default function ScholarshipRoundsPage() {
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    // Reload is driven by the debounced search + useEffect, so no extra fetch here.
     setPage(1);
-    void Promise.resolve().then(() => loadRounds());
   };
 
   const handleClearFilter = () => {
@@ -129,6 +135,7 @@ export default function ScholarshipRoundsPage() {
               setPage(1);
             }}
             counts={statusCounts}
+            loading={loading}
           />
         }
         search={

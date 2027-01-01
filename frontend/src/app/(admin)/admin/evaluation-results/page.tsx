@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import {
   Calendar,
@@ -59,8 +59,12 @@ export default function EvaluationResultsRoundsPage() {
     closed: 0,
   });
 
+  // Latest request id: drop responses that are older than the newest request.
+  const requestIdRef = useRef(0);
+
   // Load Rounds List
   const loadRounds = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     try {
       setLoading(true);
       setError(null);
@@ -70,6 +74,7 @@ export default function EvaluationResultsRoundsPage() {
         search: debouncedSearch.trim() || undefined,
         status: statusFilter || undefined,
       });
+      if (requestId !== requestIdRef.current) return;
 
       const list = res.data || [];
       setRounds(list);
@@ -77,21 +82,15 @@ export default function EvaluationResultsRoundsPage() {
         setMeta(res.meta);
         if (res.meta.statusCounts) {
           setStatusCounts(res.meta.statusCounts);
-        } else if (!statusFilter && !debouncedSearch.trim()) {
-          setStatusCounts({
-            total: res.meta.total ?? list.length,
-            draft: list.filter((r) => r.status === 'DRAFT').length,
-            open: list.filter((r) => r.status === 'OPEN').length,
-            closed: list.filter((r) => r.status === 'CLOSED').length,
-          });
         }
       }
     } catch (err: unknown) {
+      if (requestId !== requestIdRef.current) return;
       const msg = err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการโหลดรอบทุนการศึกษา';
       setError(msg);
       setRounds([]);
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) setLoading(false);
     }
   }, [page, debouncedSearch, statusFilter]);
 
@@ -122,6 +121,7 @@ export default function EvaluationResultsRoundsPage() {
               setPage(1);
             }}
             counts={statusCounts}
+            loading={loading}
           />
         }
         search={

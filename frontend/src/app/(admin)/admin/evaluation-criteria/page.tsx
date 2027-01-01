@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { CriteriaDetail } from '@/types/criteria';
 import { fetchCriteriaList } from '@/services/criteria.service';
@@ -60,7 +60,11 @@ export default function EvaluationCriteriaPage() {
     locked: 0,
   });
 
+  // Latest request id: drop responses that are older than the newest request.
+  const requestIdRef = useRef(0);
+
   const loadCriteria = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     try {
       setLoading(true);
       setError(null);
@@ -70,6 +74,7 @@ export default function EvaluationCriteriaPage() {
         search: debouncedSearch.trim() || undefined,
         status: statusFilter || undefined,
       });
+      if (requestId !== requestIdRef.current) return;
 
       setCriteriaList(res.data);
       if (res.meta) {
@@ -84,12 +89,13 @@ export default function EvaluationCriteriaPage() {
         }
       }
     } catch (err: unknown) {
+      if (requestId !== requestIdRef.current) return;
       const msg = err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการโหลดข้อมูลชุดเกณฑ์';
       setError(msg);
       setCriteriaList([]);
       console.warn('API connection:', msg);
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) setLoading(false);
     }
   }, [page, debouncedSearch, statusFilter]);
 
@@ -99,8 +105,8 @@ export default function EvaluationCriteriaPage() {
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    // Reload is driven by the debounced search + useEffect, so no extra fetch here.
     setPage(1);
-    void loadCriteria();
   };
 
   const handleClearFilter = () => {
@@ -133,6 +139,7 @@ export default function EvaluationCriteriaPage() {
               setPage(1);
             }}
             counts={statusCounts}
+            loading={loading}
           />
         }
         search={

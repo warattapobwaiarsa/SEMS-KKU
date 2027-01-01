@@ -9,7 +9,7 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
-import { FilterBar, Input } from '@/components/ui';
+import { AnimatedCount, FilterBar, Input } from '@/components/ui';
 import type { UsersCounts } from '@/types/users';
 
 export type UserFilterTab = 'ALL' | 'EVALUATOR' | 'ADMIN' | 'INACTIVE';
@@ -20,6 +20,8 @@ export interface UsersFilterBarProps {
   activeTab: UserFilterTab;
   onTabChange: (tab: UserFilterTab) => void;
   counts: UsersCounts;
+  /** True while the list is loading. */
+  loading?: boolean;
 }
 
 export function UsersFilterBar({
@@ -28,6 +30,7 @@ export function UsersFilterBar({
   activeTab,
   onTabChange,
   counts,
+  loading = false,
 }: UsersFilterBarProps) {
   const tabs: Array<{
     id: UserFilterTab;
@@ -97,13 +100,13 @@ export function UsersFilterBar({
               >
                 <Icon className="h-3.5 w-3.5 shrink-0" />
                 <span>{tab.label}</span>
-                <span
-                  className={`px-1.5 py-0.5 rounded-md font-mono text-xs font-bold ${
+                <AnimatedCount
+                  value={tab.count}
+                  loading={loading}
+                  className={`px-1.5 py-0.5 min-h-5 rounded-md font-mono text-xs font-bold transition-colors ${
                     isActive ? 'bg-white/20 text-white' : tab.badgeColor
                   }`}
-                >
-                  {tab.count}
-                </span>
+                />
               </button>
             );
           })}
