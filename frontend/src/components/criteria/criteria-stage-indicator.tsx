@@ -29,7 +29,7 @@ export function CriteriaStageIndicator({ isLocked }: CriteriaStageIndicatorProps
 
         {/* Connector Line 1-2 */}
         <span
-          className={`w-4 h-0.5 rounded-full transition-colors ${
+          className={`w-3.5 h-0.5 rounded-full transition-colors ${
             isLocked ? 'bg-slate-500' : 'bg-slate-200 dark:bg-slate-700'
           }`}
         />
@@ -49,7 +49,7 @@ export function CriteriaStageIndicator({ isLocked }: CriteriaStageIndicatorProps
 
       {/* Status Label Pill */}
       <span
-        className={`text-xs font-semibold px-2.5 py-0.5 rounded-md min-w-[96px] text-center border transition-colors ${
+        className={`inline-flex items-center justify-center text-xs font-semibold px-2.5 py-0.5 min-h-6 rounded-full min-w-[96px] text-center border transition-colors ${
           isLocked
             ? 'text-slate-700 bg-slate-100 border-slate-200 dark:text-slate-300 dark:bg-slate-800/80 dark:border-slate-700'
             : 'text-emerald-700 bg-emerald-50 border-emerald-200 dark:text-emerald-300 dark:bg-emerald-950/40 dark:border-emerald-800/60'

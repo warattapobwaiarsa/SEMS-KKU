@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FileSpreadsheet, UserPlus } from 'lucide-react';
-import { Alert, Button, PageHeader } from '@/components/ui';
+import { ADMIN_PAGE_CONTAINER_CLASS, Alert, Button, PageHeader } from '@/components/ui';
 import {
   UsersFilterBar,
   type UserFilterTab,
@@ -43,8 +43,11 @@ export default function UsersPage() {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
 
   const debouncedSearch = useDebounce(search, 350);
+  // Latest request id: drop responses that are older than the newest request.
+  const requestIdRef = useRef(0);
 
   const loadUsers = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -58,12 +61,14 @@ export default function UsersPage() {
             : undefined,
         isActive: activeTab === 'INACTIVE' ? false : undefined,
       });
+      if (requestId !== requestIdRef.current) return;
       setUsers(res.data);
       setTotalPages(res.meta.totalPages);
       if (res.meta.counts) {
         setCounts(res.meta.counts);
       }
     } catch (err) {
+      if (requestId !== requestIdRef.current) return;
       setError(
         err instanceof ApiError
           ? err.message
@@ -71,7 +76,7 @@ export default function UsersPage() {
       );
       setUsers([]);
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) setLoading(false);
     }
   }, [page, debouncedSearch, activeTab]);
 
@@ -111,7 +116,7 @@ export default function UsersPage() {
   };
 
   return (
-    <div className="flex flex-col gap-6 w-full max-w-7xl mx-auto pb-12">
+    <div className={ADMIN_PAGE_CONTAINER_CLASS}>
       <PageHeader
         title="ผู้ใช้งาน"
         action={
@@ -143,6 +148,7 @@ export default function UsersPage() {
         activeTab={activeTab}
         onTabChange={handleTabChange}
         counts={counts}
+        loading={loading}
       />
 
       <UsersTable

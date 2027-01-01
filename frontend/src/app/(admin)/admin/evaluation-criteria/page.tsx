@@ -1,10 +1,12 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { CriteriaDetail } from '@/types/criteria';
 import { fetchCriteriaList } from '@/services/criteria.service';
 import {
+  ADMIN_PAGE_CONTAINER_CLASS,
+  FilterBar,
   PageHeader,
   Pagination,
   Button,
@@ -58,7 +60,11 @@ export default function EvaluationCriteriaPage() {
     locked: 0,
   });
 
+  // Latest request id: drop responses that are older than the newest request.
+  const requestIdRef = useRef(0);
+
   const loadCriteria = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     try {
       setLoading(true);
       setError(null);
@@ -68,6 +74,7 @@ export default function EvaluationCriteriaPage() {
         search: debouncedSearch.trim() || undefined,
         status: statusFilter || undefined,
       });
+      if (requestId !== requestIdRef.current) return;
 
       setCriteriaList(res.data);
       if (res.meta) {
@@ -82,12 +89,13 @@ export default function EvaluationCriteriaPage() {
         }
       }
     } catch (err: unknown) {
+      if (requestId !== requestIdRef.current) return;
       const msg = err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการโหลดข้อมูลชุดเกณฑ์';
       setError(msg);
       setCriteriaList([]);
       console.warn('API connection:', msg);
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) setLoading(false);
     }
   }, [page, debouncedSearch, statusFilter]);
 
@@ -97,8 +105,8 @@ export default function EvaluationCriteriaPage() {
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    // Reload is driven by the debounced search + useEffect, so no extra fetch here.
     setPage(1);
-    void loadCriteria();
   };
 
   const handleClearFilter = () => {
@@ -108,7 +116,7 @@ export default function EvaluationCriteriaPage() {
   };
 
   return (
-    <div className="flex flex-col gap-6 w-full max-w-7xl mx-auto pb-12">
+    <div className={ADMIN_PAGE_CONTAINER_CLASS}>
       {/* Standard Page Header */}
       <PageHeader
         title="เกณฑ์การประเมินทุน"
@@ -122,43 +130,45 @@ export default function EvaluationCriteriaPage() {
       />
 
       {/* Filter and Search Bar with Segmented Tabs */}
-      <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 bg-card border border-border/80 rounded-2xl p-3 shadow-xs">
-        {/* Segmented Status Tabs */}
-        <CriteriaStatusFilterTabs
-          currentStatus={statusFilter}
-          onSelectStatus={(status) => {
-            setStatusFilter(status);
-            setPage(1);
-          }}
-          counts={statusCounts}
-        />
-
-        {/* Search Input with Clear Button */}
-        <form onSubmit={handleSearchSubmit} className="relative flex-1 max-w-md w-full">
-          <Input
-            leftIcon={<Search className="h-4 w-4" />}
-            value={searchTerm}
-            onChange={(e) => {
-              setSearchTerm(e.target.value);
+      <FilterBar
+        left={
+          <CriteriaStatusFilterTabs
+            currentStatus={statusFilter}
+            onSelectStatus={(status) => {
+              setStatusFilter(status);
               setPage(1);
             }}
-            placeholder="ค้นหาชื่อชุดเกณฑ์ หรือหัวข้อเกณฑ์ย่อย..."
+            counts={statusCounts}
+            loading={loading}
           />
-          {searchTerm && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearchTerm('');
+        }
+        search={
+          <form onSubmit={handleSearchSubmit} className="w-full">
+            <Input
+              leftIcon={<Search className="h-4 w-4" />}
+              value={searchTerm}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
                 setPage(1);
               }}
-              className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground rounded-md cursor-pointer"
-              title="ล้างข้อความค้นหา"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </form>
-      </div>
+              placeholder="ค้นหาชื่อชุดเกณฑ์ หรือหัวข้อเกณฑ์ย่อย..."
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchTerm('');
+                  setPage(1);
+                }}
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground rounded-md cursor-pointer"
+                title="ล้างข้อความค้นหา"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </form>
+        }
+      />
 
       {/* Error Alert with Retry */}
       {error && (
@@ -283,7 +293,7 @@ export default function EvaluationCriteriaPage() {
                         variant="ghost"
                         size="sm"
                         onClick={() => setDeletingCriteria(criteria)}
-                        className="h-9 w-9 p-0 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-xl border border-rose-200/60 dark:border-rose-900/40 shrink-0"
+                        className="h-8 w-8 p-0 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-xl border border-rose-200/60 dark:border-rose-900/40 shrink-0"
                         title="ลบชุดเกณฑ์นี้"
                       >
                         <Trash2 className="h-4 w-4" />
@@ -294,7 +304,7 @@ export default function EvaluationCriteriaPage() {
                         variant="ghost"
                         size="sm"
                         disabled
-                        className="h-9 w-9 p-0 text-muted-foreground/35 bg-muted/20 border border-border/40 rounded-xl shrink-0 cursor-not-allowed"
+                        className="h-8 w-8 p-0 text-muted-foreground/35 bg-muted/20 border border-border/40 rounded-xl shrink-0 cursor-not-allowed"
                         title="ไม่สามารถลบชุดเกณฑ์ที่นำไปใช้ในรอบทุนที่เปิดรับประเมินหรือปิดรอบแล้วได้"
                       >
                         <Trash2 className="h-4 w-4" />
@@ -408,7 +418,7 @@ export default function EvaluationCriteriaPage() {
                           <Button
                             variant="outline"
                             size="sm"
-                            className="min-w-[105px] justify-center whitespace-nowrap bg-primary/5 text-primary border-primary/20 hover:bg-primary hover:text-white hover:border-transparent font-medium shrink-0 text-xs px-2.5"
+                            className="min-w-[120px] justify-center whitespace-nowrap bg-primary/5 text-primary border-primary/20 hover:bg-primary hover:text-white hover:border-transparent font-medium shrink-0 text-xs px-2.5"
                             leftIcon={
                               criteria.isLocked ? (
                                 <Eye className="h-3.5 w-3.5 shrink-0" />

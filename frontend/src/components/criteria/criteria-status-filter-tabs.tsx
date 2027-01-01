@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { Layers, FileEdit, Lock } from 'lucide-react';
+import { AnimatedCount } from '@/components/ui/animated-count';
 
 interface CriteriaStatusFilterTabsProps {
   currentStatus: string;
@@ -11,12 +12,15 @@ interface CriteriaStatusFilterTabsProps {
     unlocked: number;
     locked: number;
   };
+  /** True while the list is loading. */
+  loading?: boolean;
 }
 
 export function CriteriaStatusFilterTabs({
   currentStatus,
   onSelectStatus,
   counts,
+  loading = false,
 }: CriteriaStatusFilterTabsProps) {
   const tabs = [
     {
@@ -56,7 +60,7 @@ export function CriteriaStatusFilterTabs({
             key={tab.id}
             type="button"
             onClick={() => onSelectStatus(tab.id)}
-            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all shrink-0 cursor-pointer ${
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all shrink-0 whitespace-nowrap cursor-pointer ${
               isActive
                 ? tab.activeColor
                 : 'text-muted-foreground hover:text-foreground hover:bg-muted/70'
@@ -64,13 +68,13 @@ export function CriteriaStatusFilterTabs({
           >
             <Icon className="h-3.5 w-3.5 shrink-0" />
             <span>{tab.label}</span>
-            <span
-              className={`px-1.5 py-0.5 rounded-md font-mono text-xs font-bold ${
+            <AnimatedCount
+              value={tab.count}
+              loading={loading}
+              className={`px-1.5 py-0.5 min-h-5 rounded-md font-mono text-xs font-bold transition-colors ${
                 isActive ? 'bg-white/20 text-white' : tab.badgeColor
               }`}
-            >
-              {tab.count}
-            </span>
+            />
           </button>
         );
       })}
