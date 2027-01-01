@@ -16,6 +16,8 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ADMIN_PAGE_CONTAINER_CLASS,
+  FilterBar,
   PageHeader,
   Pagination,
   Button,
@@ -95,37 +97,40 @@ export default function ScholarshipAllocationRoundsPage() {
   };
 
   return (
-    <div className="flex flex-col gap-6 w-full max-w-7xl mx-auto pb-12">
+    <div className={ADMIN_PAGE_CONTAINER_CLASS}>
       <PageHeader title="การจัดสรรทุนการศึกษา" />
 
       {/* Search Bar Card */}
-      <Card className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-3 shadow-xs">
-        <div className="text-xs font-medium text-muted-foreground px-2">
-          แสดงเฉพาะรอบทุนที่ปิดรับการประเมินแล้ว (พร้อมสำหรับจัดสรรทุน)
-        </div>
-
-        <div className="relative flex-1 max-w-md w-full">
-          <Input
-            leftIcon={<Search className="h-4 w-4" />}
-            value={searchTerm}
-            onChange={(e) => {
-              setSearchTerm(e.target.value);
-              setPage(1);
-            }}
-            placeholder="ค้นหาชื่อรอบทุน หรือปีการศึกษา..."
-          />
-          {searchTerm && (
-            <button
-              type="button"
-              onClick={handleClearSearch}
-              className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground rounded-md"
-              title="ล้างข้อความค้นหา"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-      </Card>
+      <FilterBar
+        left={
+          <div className="text-xs font-medium text-muted-foreground px-2">
+            แสดงเฉพาะรอบทุนที่ปิดรับการประเมินแล้ว (พร้อมสำหรับจัดสรรทุน)
+          </div>
+        }
+        search={
+          <>
+            <Input
+              leftIcon={<Search className="h-4 w-4" />}
+              value={searchTerm}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setPage(1);
+              }}
+              placeholder="ค้นหาชื่อรอบทุน หรือปีการศึกษา..."
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={handleClearSearch}
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground rounded-md"
+                title="ล้างข้อความค้นหา"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </>
+        }
+      />
 
       {error && (
         <Alert variant="destructive" title="ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้">
@@ -306,7 +311,7 @@ export default function ScholarshipAllocationRoundsPage() {
                         <Button
                           variant="outline"
                           size="sm"
-                          className="min-w-[140px] justify-center whitespace-nowrap bg-primary/5 text-primary border-primary/20 hover:bg-primary hover:text-white hover:border-transparent font-medium shrink-0 text-xs px-2.5"
+                          className="min-w-[120px] justify-center whitespace-nowrap bg-primary/5 text-primary border-primary/20 hover:bg-primary hover:text-white hover:border-transparent font-medium shrink-0 text-xs px-2.5"
                           rightIcon={<ArrowRight className="h-3 w-3 shrink-0" />}
                         >
                           จัดสรรทุนการศึกษา

@@ -240,7 +240,7 @@ export default function CreateCriteriaPage() {
   };
 
   return (
-    <div className="flex flex-col gap-6 w-full max-w-6xl mx-auto pb-24 md:pb-16">
+    <div className="flex flex-col gap-6 w-full max-w-7xl mx-auto pb-12">
       {/* Top Breadcrumb & Status */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-border/70 pb-4">
         <Link

@@ -147,7 +147,7 @@ export default function CreateScholarshipTypePage() {
   // Success View
   if (isSuccess) {
     return (
-      <div className="flex flex-col gap-6 w-full max-w-7xl mx-auto pb-16">
+      <div className="flex flex-col gap-6 w-full max-w-7xl mx-auto pb-12">
         <PageHeader
           title="สร้างประเภททุนการศึกษาสำเร็จ"
           backHref="/admin/scholarship-types"
@@ -207,7 +207,7 @@ export default function CreateScholarshipTypePage() {
   }
 
   return (
-    <div className="flex flex-col gap-6 w-full max-w-7xl mx-auto pb-16">
+    <div className="flex flex-col gap-6 w-full max-w-7xl mx-auto pb-12">
       {/* Standard Header */}
       <PageHeader
         title="สร้างประเภททุนการศึกษาใหม่"

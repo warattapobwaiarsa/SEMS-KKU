@@ -1,4 +1,6 @@
 export * from './status-badge';
+export * from './page-container';
+export * from './filter-bar';
 export * from './page-header';
 export * from './pagination';
 export * from './round-badges';

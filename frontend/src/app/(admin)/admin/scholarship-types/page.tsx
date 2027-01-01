@@ -7,6 +7,8 @@ import {
   fetchScholarshipTypes,
 } from '@/services/scholarship-types.service';
 import {
+  ADMIN_PAGE_CONTAINER_CLASS,
+  FilterBar,
   PageHeader,
   Pagination,
   Button,
@@ -91,7 +93,7 @@ export default function ScholarshipTypesPage() {
   };
 
   return (
-    <div className="flex flex-col gap-6 w-full max-w-7xl mx-auto pb-12">
+    <div className={ADMIN_PAGE_CONTAINER_CLASS}>
       {/* Standard Page Header */}
       <PageHeader
         title="ประเภททุนการศึกษา"
@@ -105,38 +107,40 @@ export default function ScholarshipTypesPage() {
       />
 
       {/* Search Bar with Total Count */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-card border border-border/80 rounded-2xl p-3 shadow-xs">
-        <div className="flex items-center gap-2 px-2 text-xs font-semibold text-muted-foreground">
-          <Layers className="h-4 w-4 text-primary" />
-          <span>ประเภททุนทั้งหมด</span>
-          <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary font-mono font-bold">
-            {meta.total}
-          </span>
-        </div>
-
-        {/* Search Input */}
-        <form onSubmit={handleSearchSubmit} className="relative flex-1 max-w-md w-full">
-          <Input
-            leftIcon={<Search className="h-4 w-4" />}
-            value={searchTerm}
-            onChange={(e) => {
-              setSearchTerm(e.target.value);
-              setPage(1);
-            }}
-            placeholder="ค้นหาชื่อประเภททุน..."
-          />
-          {searchTerm && (
-            <button
-              type="button"
-              onClick={handleClearSearch}
-              className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground rounded-md"
-              title="ล้างข้อความค้นหา"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </form>
-      </div>
+      <FilterBar
+        left={
+          <div className="flex items-center gap-2 px-2 text-xs font-semibold text-muted-foreground">
+            <Layers className="h-4 w-4 text-primary" />
+            <span>ประเภททุนทั้งหมด</span>
+            <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary font-mono font-bold">
+              {meta.total}
+            </span>
+          </div>
+        }
+        search={
+          <form onSubmit={handleSearchSubmit} className="w-full">
+            <Input
+              leftIcon={<Search className="h-4 w-4" />}
+              value={searchTerm}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setPage(1);
+              }}
+              placeholder="ค้นหาชื่อประเภททุน..."
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={handleClearSearch}
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground rounded-md"
+                title="ล้างข้อความค้นหา"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </form>
+        }
+      />
 
       {/* Error Alert with Retry */}
       {error && (
@@ -233,7 +237,7 @@ export default function ScholarshipTypesPage() {
                         variant="ghost"
                         size="sm"
                         onClick={() => setDeletingType(item)}
-                        className="h-9 w-9 p-0 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-xl border border-rose-200/60 dark:border-rose-900/40 shrink-0"
+                        className="h-8 w-8 p-0 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-xl border border-rose-200/60 dark:border-rose-900/40 shrink-0"
                         title="ลบประเภททุนนี้"
                       >
                         <Trash2 className="h-4 w-4" />
@@ -244,7 +248,7 @@ export default function ScholarshipTypesPage() {
                         variant="ghost"
                         size="sm"
                         disabled
-                        className="h-9 w-9 p-0 text-muted-foreground/35 bg-muted/20 border border-border/40 rounded-xl shrink-0"
+                        className="h-8 w-8 p-0 text-muted-foreground/35 bg-muted/20 border border-border/40 rounded-xl shrink-0"
                         title="ไม่สามารถลบประเภททุนที่ผูกกับรอบการประเมินที่เปิดหรือปิดรอบแล้วได้"
                       >
                         <Trash2 className="h-4 w-4" />
@@ -360,7 +364,7 @@ export default function ScholarshipTypesPage() {
                           <Button
                             variant="outline"
                             size="sm"
-                            className="min-w-[110px] justify-center whitespace-nowrap bg-primary/5 text-primary border-primary/20 hover:bg-primary hover:text-white hover:border-transparent font-medium shrink-0 text-xs px-2.5"
+                            className="min-w-[120px] justify-center whitespace-nowrap bg-primary/5 text-primary border-primary/20 hover:bg-primary hover:text-white hover:border-transparent font-medium shrink-0 text-xs px-2.5"
                             rightIcon={<ArrowRight className="h-3 w-3 shrink-0" />}
                             leftIcon={<Sliders className="h-3.5 w-3.5 shrink-0" />}
                           >

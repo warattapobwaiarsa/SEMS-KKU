@@ -56,7 +56,7 @@ export function CriteriaStatusFilterTabs({
             key={tab.id}
             type="button"
             onClick={() => onSelectStatus(tab.id)}
-            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all shrink-0 cursor-pointer ${
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all shrink-0 whitespace-nowrap cursor-pointer ${
               isActive
                 ? tab.activeColor
                 : 'text-muted-foreground hover:text-foreground hover:bg-muted/70'

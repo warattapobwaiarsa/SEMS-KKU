@@ -74,7 +74,7 @@ export function RoundStageIndicator({ status }: RoundStageIndicatorProps) {
 
       {/* Single Clear Status Label */}
       <span
-        className={`text-xs font-semibold px-2.5 py-0.5 rounded-md min-w-[96px] text-center ${
+        className={`inline-flex items-center justify-center text-xs font-semibold px-2.5 py-0.5 min-h-6 rounded-full min-w-[96px] text-center ${
           isOpen
             ? 'text-emerald-700 bg-emerald-50 border border-emerald-200'
             : isClosed

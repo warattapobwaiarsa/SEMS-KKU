@@ -676,7 +676,7 @@ export default function CreateScholarshipRoundPage() {
   };
 
   return (
-    <div className="flex flex-col gap-6 w-full max-w-7xl mx-auto pb-16">
+    <div className="flex flex-col gap-6 w-full max-w-7xl mx-auto pb-12">
       {/* Page Header */}
       <PageHeader
         title="สร้างรอบทุนการศึกษาใหม่"

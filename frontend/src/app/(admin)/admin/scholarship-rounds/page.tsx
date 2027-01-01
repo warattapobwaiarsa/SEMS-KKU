@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { ScholarshipRoundListItem } from '@/types/rounds';
 import { fetchRoundsList } from '@/services/rounds.service';
 import {
+  ADMIN_PAGE_CONTAINER_CLASS,
+  FilterBar,
   PageHeader,
   Pagination,
   Button,
@@ -104,7 +106,7 @@ export default function ScholarshipRoundsPage() {
   };
 
   return (
-    <div className="flex flex-col gap-6 w-full max-w-7xl mx-auto pb-12">
+    <div className={ADMIN_PAGE_CONTAINER_CLASS}>
       {/* Standard Page Header */}
       <PageHeader
         title="รอบทุนการศึกษา"
@@ -118,37 +120,38 @@ export default function ScholarshipRoundsPage() {
       />
 
       {/* Filter and Search Bar with Segmented Tabs */}
-      <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 bg-card border border-border/80 rounded-2xl p-3 shadow-xs">
-        {/* Segmented Status Tabs */}
-        <RoundStatusFilterTabs
-          currentStatus={statusFilter}
-          onSelectStatus={(status) => {
-            setStatusFilter(status);
-            setPage(1);
-          }}
-          counts={statusCounts}
-        />
-
-        {/* Search Input */}
-        <form onSubmit={handleSearchSubmit} className="relative flex-1 max-w-md w-full">
-          <Input
-            leftIcon={<Search className="h-4 w-4" />}
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="ค้นหาชื่อรอบทุน"
+      <FilterBar
+        left={
+          <RoundStatusFilterTabs
+            currentStatus={statusFilter}
+            onSelectStatus={(status) => {
+              setStatusFilter(status);
+              setPage(1);
+            }}
+            counts={statusCounts}
           />
-          {searchTerm && (
-            <button
-              type="button"
-              onClick={() => { setSearchTerm(''); setPage(1); }}
-              className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground rounded-md"
-              title="ล้างข้อความค้นหา"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </form>
-      </div>
+        }
+        search={
+          <form onSubmit={handleSearchSubmit} className="w-full">
+            <Input
+              leftIcon={<Search className="h-4 w-4" />}
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="ค้นหาชื่อรอบทุน"
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => { setSearchTerm(''); setPage(1); }}
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground rounded-md"
+                title="ล้างข้อความค้นหา"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </form>
+        }
+      />
 
       {/* Error Alert with Retry */}
       {error && (
@@ -279,7 +282,7 @@ export default function ScholarshipRoundsPage() {
                         variant="ghost"
                         size="sm"
                         onClick={() => setDeletingRound(round)}
-                        className="h-9 w-9 p-0 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-xl border border-rose-200/60 dark:border-rose-900/40 shrink-0"
+                        className="h-8 w-8 p-0 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-xl border border-rose-200/60 dark:border-rose-900/40 shrink-0"
                         title="ลบรอบทุนแบบร่างนี้"
                       >
                         <Trash2 className="h-4 w-4" />
@@ -290,7 +293,7 @@ export default function ScholarshipRoundsPage() {
                         variant="ghost"
                         size="sm"
                         disabled
-                        className="h-9 w-9 p-0 text-muted-foreground/35 bg-muted/20 border border-border/40 rounded-xl shrink-0"
+                        className="h-8 w-8 p-0 text-muted-foreground/35 bg-muted/20 border border-border/40 rounded-xl shrink-0"
                         title={
                           round.status === 'OPEN'
                             ? 'ไม่สามารถลบรอบทุนที่กำลังเปิดรับประเมินได้'
@@ -432,7 +435,7 @@ export default function ScholarshipRoundsPage() {
                           <Button
                             variant="outline"
                             size="sm"
-                            className="min-w-[110px] justify-center whitespace-nowrap bg-primary/5 text-primary border-primary/20 hover:bg-primary hover:text-white hover:border-transparent font-medium shrink-0 text-xs px-2.5"
+                            className="min-w-[120px] justify-center whitespace-nowrap bg-primary/5 text-primary border-primary/20 hover:bg-primary hover:text-white hover:border-transparent font-medium shrink-0 text-xs px-2.5"
                             rightIcon={<ArrowRight className="h-3 w-3 shrink-0" />}
                             leftIcon={<Sliders className="h-3.5 w-3.5 shrink-0" />}
                           >

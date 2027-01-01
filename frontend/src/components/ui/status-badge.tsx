@@ -81,7 +81,7 @@ export function StatusBadge({ label, variant, icon, className = '' }: StatusBadg
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full border shadow-2xs ${config.container} ${className}`}
+      className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-0.5 min-h-6 rounded-full border shadow-2xs ${config.container} ${className}`}
     >
       <IconComponent className={`h-3.5 w-3.5 ${config.iconClass}`} />
       <span>{label}</span>

@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { FileSpreadsheet, UserPlus } from 'lucide-react';
-import { Alert, Button, PageHeader } from '@/components/ui';
+import { ADMIN_PAGE_CONTAINER_CLASS, Alert, Button, PageHeader } from '@/components/ui';
 import {
   UsersFilterBar,
   type UserFilterTab,
@@ -111,7 +111,7 @@ export default function UsersPage() {
   };
 
   return (
-    <div className="flex flex-col gap-6 w-full max-w-7xl mx-auto pb-12">
+    <div className={ADMIN_PAGE_CONTAINER_CLASS}>
       <PageHeader
         title="ผู้ใช้งาน"
         action={
